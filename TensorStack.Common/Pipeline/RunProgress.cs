@@ -19,7 +19,7 @@ namespace TensorStack.Common.Pipeline
         public RunProgress(string message, long timestamp)
         {
             Message = message;
-            Elapsed = Stopwatch.GetElapsedTime(timestamp);
+            Elapsed = timestamp > 0 ? Stopwatch.GetElapsedTime(timestamp) : TimeSpan.Zero;
         }
 
         /// <summary>

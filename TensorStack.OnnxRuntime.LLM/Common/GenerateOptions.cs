@@ -18,7 +18,6 @@ namespace TensorStack.OnnxRuntime.LLM.Common
         public float Temperature { get; set; } = 1.0f;
         public float LengthPenalty { get; set; } = 1.0f;
         public EarlyStopping EarlyStopping { get; set; }
-        public int DiversityLength { get; set; } = 20;
         public bool OutputLastHiddenStates { get; set; }
     }
 }

@@ -17,7 +17,15 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Florence
 
     public record FlorenceSearchOptions : FlorenceOptions
     {
+        /// <summary>
+        /// Initializes a new instance of the <see cref="FlorenceSearchOptions"/> class.
+        /// </summary>
         public FlorenceSearchOptions() { }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="FlorenceSearchOptions"/> class from Florence options.
+        /// </summary>
+        /// <param name="options">The options to copy.</param>
         public FlorenceSearchOptions(FlorenceOptions options) : base(options) { }
     }
 

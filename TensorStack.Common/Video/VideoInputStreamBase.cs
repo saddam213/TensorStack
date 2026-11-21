@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Adam Clark. All rights reserved.
 // Licensed under the Apache 2.0 License.
 using System;
+using TensorStack.Common.Audio;
 using TensorStack.Common.Tensor;
 
 namespace TensorStack.Common.Video
@@ -60,5 +61,14 @@ namespace TensorStack.Common.Video
         /// </summary>
         public ImageTensor Thumbnail => _videoInfo.Thumbnail;
 
+        /// <summary>
+        /// Gets the audio track information, null when the video has no audio.
+        /// </summary>
+        public AudioInfo Audio => _videoInfo.Audio;
+
+        /// <summary>
+        /// Gets a value indicating whether the video has an audio track.
+        /// </summary>
+        public bool HasAudio => _videoInfo.HasAudio;
     }
 }

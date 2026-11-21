@@ -1,10 +1,5 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <!--Microsoft.ML.Tokenizers prerelease dependency warning-->
-    <NoWarn>$(NoWarn);NU5104</NoWarn>
-  </PropertyGroup>
-
   <!--Projects-->
   <ItemGroup Condition=" '$(Configuration)' == 'Debug'">
     <ProjectReference Include="..\TensorStack.Common\TensorStack.Common.csproj" />
@@ -20,8 +15,7 @@
   <!--Common Packages-->
   <ItemGroup>
     <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
-    <PackageReference Include="Microsoft.ML.Tokenizers" Version="2.0.0-preview.1.25125.4" />
-    <PackageReference Include="System.Linq.Async" Version="7.0.1" />
+    <PackageReference Include="Microsoft.ML.Tokenizers" Version="3.0.0" />
   </ItemGroup>
 
   <!--Nuget Settings-->
@@ -31,19 +25,16 @@
     <Product>$(AssemblyName)</Product>
     <PackageIcon>Icon.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <Description>Text generation for .NET using ONNX Runtime.</Description>
+    <Description>Text generation, speech recognition, text to speech and vision-language pipelines for .NET using ONNX Runtime.</Description>
   </PropertyGroup>
   <ItemGroup Condition="'$(Configuration)' == 'Debug'">
     <None Remove="README.md" />
-    <None Remove="*/*/README.md" />
     <None Remove="Icon.png" />
   </ItemGroup>
   <ItemGroup Condition="'$(Configuration)' == 'Release'">
     <None Include="README.md">
       <Pack>True</Pack>
       <PackagePath>\</PackagePath>
-    </None>
-    <None Update="*/*/README.md">
     </None>
     <None Include="..\Assets\Icon.png">
       <Pack>True</Pack>

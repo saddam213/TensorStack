@@ -2,6 +2,7 @@
 // Licensed under the Apache 2.0 License.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -24,8 +25,7 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Phi
         /// <summary>
         /// Initializes a new instance of the <see cref="Phi3Pipeline"/> class.
         /// </summary>
-        /// <param name="tokenizerConfig">The tokenizer configuration.</param>
-        /// <param name="decoderConfig">The decoder configuration.</param>
+        /// <param name="configuration">The configuration.</param>
         public Phi3Pipeline(Phi3Config configuration)
             : base(configuration.Tokenizer, configuration.DecoderConfig)
         {
@@ -39,18 +39,17 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Phi
         /// Runs the GreedySearch inference
         /// </summary>
         /// <param name="options">The options.</param>
+        /// <param name="progressCallback">The progress callback.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns></returns>
         public virtual async Task<GenerateResult> RunAsync(GenerateOptions options, IProgress<GenerateProgress> progressCallback = null, CancellationToken cancellationToken = default)
         {
             await TokenizePromptAsync(options);
-            var sequence = await GreedySearchAsync(options, progressCallback, cancellationToken);
-            using (sequence)
+            using (var sequence = await GreedySearchAsync(options, progressCallback, cancellationToken))
             {
                 return new GenerateResult
                 {
                     Score = sequence.Score,
-                    Result = Tokenizer.Decode(sequence.Tokens)
+                    Result = Tokenizer.Decode(GetOutputTokens(sequence))
                 };
             }
         }
@@ -67,27 +66,45 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Phi
             await TokenizePromptAsync(options);
 
             var sequences = await BeamSearchAsync(options, progressCallback, cancellationToken);
-            var results = new GenerateResult[sequences.Length];
-            for (int beam = 0; beam < sequences.Length; beam++)
+            try
             {
-                var sequence = sequences[beam];
-                using (sequence)
+                var results = new GenerateResult[sequences.Length];
+                for (int beam = 0; beam < sequences.Length; beam++)
                 {
                     results[beam] = new GenerateResult
                     {
                         Beam = beam,
-                        Score = sequence.Score,
-                        PenaltyScore = sequence.PenaltyScore,
-                        Result = Tokenizer.Decode(sequence.Tokens)
+                        Score = sequences[beam].Score,
+                        PenaltyScore = sequences[beam].PenaltyScore,
+                        Result = Tokenizer.Decode(GetOutputTokens(sequences[beam]))
                     };
                 }
+                return results;
             }
-            return results;
+            finally
+            {
+                sequences.Dispose();
+            }
         }
 
 
         /// <summary>
-        /// Gets the token processors.
+        /// Tokenize the prompt, BOS is added at the start.
+        /// </summary>
+        /// <param name="options">The options.</param>
+        protected override async Task TokenizePromptAsync(GenerateOptions options)
+        {
+            var tokenizerResult = await Tokenizer.EncodeAsync(options.Prompt);
+            var promptIds = tokenizerResult.InputIds.Memory.ToArray();
+            long[] inputIds = promptIds.Length > 0 && promptIds[0] == Tokenizer.BOS
+                ? promptIds
+                : [Tokenizer.BOS, .. promptIds];
+            TokenizerOutput = new TokenizerResult(inputIds, Enumerable.Repeat(1L, inputIds.Length).ToArray());
+        }
+
+
+        /// <summary>
+        /// Gets the token processors, the lengths count generated tokens.
         /// </summary>
         /// <param name="options">The options.</param>
         /// <returns>ITokenProcessor[].</returns>
@@ -97,34 +114,50 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Phi
             [
                 new EOSTokenProcessor
                 (
-                    options.MinLength, // min length
+                    options.MinLength + 1, // + the seed token
                     Tokenizer.EOS,
                     32000, // <|endoftext|>
-                    32001, // <|assistant|> 
+                    32001, // <|assistant|>
                     32007  // <|end|>
                 ),
-                new MaxLengthTokenProcessor(options.MaxLength)
+                new MaxLengthTokenProcessor(options.MaxLength + 1)
             ];
         }
 
 
         /// <summary>
-        /// Initialize the Decoder cache
+        /// Gets the generated tokens, the first sequence token is the last prompt token.
+        /// </summary>
+        /// <param name="sequence">The sequence.</param>
+        protected override IEnumerable<long> GetOutputTokens(Sequence sequence)
+        {
+            return sequence.Tokens.Skip(1);
+        }
+
+
+        /// <summary>
+        /// Initialize the Decoder cache, pre-fills every prompt token except the last, which seeds the sequence.
         /// </summary>
         /// <param name="options">The options.</param>
         /// <returns>A Task&lt;Sequence&gt; representing the asynchronous operation.</returns>
         protected override async Task<Sequence> InitializeAsync(GenerateOptions options)
         {
             var modelMetadata = await Decoder.LoadAsync();
-            var kvCache = new KVCacheDecoder(modelMetadata, DecoderConfig.NumHeads, DecoderConfig.NumLayers, DecoderConfig.HiddenSize, DecoderConfig.NumKVHeads, options.MaxLength);
-            var sequence = new Sequence(kvCache, Tokenizer.BOS);
-            sequence.Initialize(TokenizerOutput.Length);
+            var (numLayers, numKVHeads, headDimension) = GetCacheDimensions(modelMetadata);
+            var kvCache = new KVCacheDecoder(modelMetadata, numLayers, numKVHeads, headDimension);
+            var promptIds = TokenizerOutput.InputIds.Memory.ToArray();
+            var sequence = new Sequence(kvCache, promptIds[^1]);
+            sequence.Initialize(0);
 
-            var position = TokenizerOutput.Length;
-            var inputIds = TokenizerOutput.InputIds;
-            var positionIds = GetPositionIds(modelMetadata, 0, position);
-            var attentionMask = new Tensor<long>([1, position], 1);
-            RunDecoderInternal(modelMetadata, sequence, inputIds, positionIds, attentionMask, false);
+            // Pre-fill
+            var prefillLength = promptIds.Length - 1;
+            if (prefillLength > 0)
+            {
+                var inputIds = new Tensor<long>(promptIds[..prefillLength], [1, prefillLength]);
+                var positionIds = GetPositionIds(modelMetadata, 0, prefillLength);
+                var attentionMask = new Tensor<long>([1, prefillLength], 1);
+                RunDecoderInternal(modelMetadata, sequence, inputIds, positionIds, attentionMask, false);
+            }
             return sequence;
         }
 
@@ -136,11 +169,12 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Phi
         /// <returns>A Task&lt;Tensor`1&gt; representing the asynchronous operation.</returns>
         protected override async Task<Tensor<float>> RunDecoderAsync(Sequence sequence)
         {
+            // The newest token's index in the full prompt + generated stream
             var modelMetadata = await Decoder.LoadAsync();
-            var position = TokenizerOutput.Length + sequence.Tokens.Count;
+            var position = TokenizerOutput.Length - 1 + sequence.Tokens.Count - 1;
             var inputIds = new Tensor<long>([1, 1], sequence.Tokens[^1]);
             var positionIds = GetPositionIds(modelMetadata, position);
-            var attentionMask = new Tensor<long>([1, position], 1);
+            var attentionMask = new Tensor<long>([1, position + 1], 1);
             return RunDecoderInternal(modelMetadata, sequence, inputIds, positionIds, attentionMask, true);
         }
 
@@ -151,20 +185,15 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Phi
         /// <param name="modelMetadata">The model metadata.</param>
         /// <param name="sequence">The sequence.</param>
         /// <param name="inputIds">The input ids.</param>
-        /// <param name="positionIds">The position ids.</param>
+        /// <param name="positionIds">The position ids, null when the model has none.</param>
         /// <param name="attentionMask">The attention mask.</param>
-        /// <param name="useBranchCache">if set to <c>true</c> [use branch cache].</param>
-        private Tensor<float> RunDecoderInternal(ModelMetadata modelMetadata, Sequence sequence, Tensor<long> inputIds, Tensor<long> positionIds, Tensor<long> attentionMask, bool useBranchCache)
+        /// <param name="returnLogits">if set to <c>true</c> return the logits of the last position, otherwise null.</param>
+        private Tensor<float> RunDecoderInternal(ModelMetadata modelMetadata, Sequence sequence, Tensor<long> inputIds, Tensor<long> positionIds, Tensor<long> attentionMask, bool returnLogits)
         {
             using (var parameters = new ModelParameters(modelMetadata))
             {
-                // Inputs
-                parameters.AddInput(inputIds);
-                if (positionIds != null)
-                    parameters.AddInput(positionIds);
-                parameters.AddInput(attentionMask);
-                foreach (var pastKeyValue in sequence.Cache)
-                    parameters.AddInput(pastKeyValue, false);
+                // Inputs, bound by name in model order
+                AddDecoderInputs(parameters, modelMetadata, sequence, inputIds, attentionMask, positionIds);
 
                 // Outputs
                 foreach (var output in modelMetadata.Outputs)
@@ -174,14 +203,33 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Phi
                 var modelResult = Decoder.RunInference(parameters);
                 using (var logitsResult = modelResult[0])
                 {
-                    var dimension = logitsResult.GetDimensions();
-                    var logits = logitsResult.ToTensor(dimension[1..]);
-                    var presentKeyValues = modelResult.ToArray()[1..];
+                    var cacheLength = sequence.Cache.Length;
+                    var presentKeyValues = modelResult.Skip(1).Take(cacheLength).ToArray();
+                    foreach (var unusedOutput in modelResult.Skip(1 + cacheLength))
+                        unusedOutput.Dispose();
 
-                    sequence.UpdateCache(presentKeyValues, useBranchCache);
-                    return logits;
+                    sequence.UpdateCache(presentKeyValues, true);
+                    if (!returnLogits)
+                        return default;
+
+                    var dimension = logitsResult.GetDimensions();
+                    return logitsResult.ToTensor(dimension[1..]);
                 }
             }
+        }
+
+
+        /// <summary>
+        /// Creates the tokenizer, from the tokenizer.json when the model has one, otherwise the SentencePiece model file.
+        /// </summary>
+        /// <param name="modelPath">The model path.</param>
+        /// <param name="tokenizerModel">The SentencePiece model file name.</param>
+        private static ITokenizer CreateTokenizer(string modelPath, string tokenizerModel)
+        {
+            if (File.Exists(TokenizerJson.GetPath(modelPath)))
+                return new SentencePieceBPETokenizer(new TokenizerConfig { BOS = 1, EOS = 2, Path = modelPath });
+
+            return new T5Tokenizer(new TokenizerConfig { BOS = 1, EOS = 2, Path = Path.Combine(modelPath, tokenizerModel) });
         }
 
 
@@ -190,46 +238,24 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Phi
         /// </summary>
         /// <param name="provider">The provider.</param>
         /// <param name="modelPath">The model path.</param>
+        /// <param name="modelType">The model type, the cache dimensions are read from the model and this is the fallback.</param>
         /// <param name="tokenizerModel">The tokenizer model.</param>
         /// <param name="decoderModel">The decoder model.</param>
         /// <returns>Phi3Pipeline.</returns>
         public static Phi3Pipeline Create(ExecutionProvider provider, string modelPath, PhiType modelType, string tokenizerModel = "tokenizer.model", string decoderModel = "model.onnx")
         {
-            var numHeads = 32;
-            var numLayers = 32;
-            var hiddenSize = 3072;
-            var numKVHeads = 32;
             var vocabSize = 32064;
-            if (modelType == PhiType.Mini)
+            var (numHeads, numLayers, hiddenSize, numKVHeads) = modelType switch
             {
-                numHeads = 32;
-                numLayers = 32;
-                hiddenSize = 3072;
-                numKVHeads = 32;
-            }
-            else if (modelType == PhiType.Small)
-            {
-                numHeads = 32;
-                numLayers = 32;
-                hiddenSize = 4096;
-                numKVHeads = 8;
-            }
-            else if (modelType == PhiType.Medium)
-            {
-                numHeads = 40;
-                numLayers = 40;
-                hiddenSize = 5120;
-                numKVHeads = 10;
-            }
+                PhiType.Base or PhiType.Mini => (32, 32, 3072, 32),
+                PhiType.Medium => (40, 40, 5120, 10),
+                PhiType.Small => throw new NotSupportedException("Phi-3-small uses a tiktoken tokenizer, which is not supported"),
+                _ => throw new ArgumentOutOfRangeException(nameof(modelType), modelType, "Unsupported Phi model type")
+            };
 
             var config = new Phi3Config
             {
-                Tokenizer = new T5Tokenizer(new TokenizerConfig
-                {
-                    BOS = 1,
-                    EOS = 2,
-                    Path = Path.Combine(modelPath, tokenizerModel)
-                }),
+                Tokenizer = CreateTokenizer(modelPath, tokenizerModel),
                 DecoderConfig = new DecoderConfig
                 {
                     Path = Path.Combine(modelPath, decoderModel),

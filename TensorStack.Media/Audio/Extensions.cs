@@ -44,48 +44,25 @@ namespace TensorStack.Media.Audio
             if (audioTensor.SampleRate == sampleRate)
                 return audioTensor;
 
-            // Channels
+            // Mono
+            if (audioTensor.Channels == 1)
+                return new AudioTensor(AudioResampler.Resample(audioTensor.Span, audioTensor.SampleRate, sampleRate), 1, sampleRate);
+
+            // Channels, each channel is resampled on its own and interleaved again
             var channels = audioTensor.Channels;
-            var sourceCount = audioTensor.Samples;
-            var sampleCount = AudioResampler.GetSampleCount(sourceCount, audioTensor.SampleRate, sampleRate);
+            var sampleCount = AudioResampler.GetSampleCount(audioTensor.Samples, audioTensor.SampleRate, sampleRate);
             var samples = new float[channels * sampleCount];
             for (int channel = 0; channel < channels; channel++)
             {
-                var channelSamples = AudioResampler.Resample(audioTensor.Memory.Span.Slice(channel * sourceCount, sourceCount), audioTensor.SampleRate, sampleRate);
-                channelSamples.CopyTo(samples.AsSpan(channel * sampleCount, sampleCount));
-            }
-
-            // Result
-            return new AudioTensor(new Tensor<float>(samples, [channels, sampleCount]), sampleRate);
-        }
-
-
-        /// <summary>
-        /// Mixes the audio channels down to mono.
-        /// </summary>
-        /// <param name="audioTensor">The audio tensor.</param>
-        /// <returns>The mono audio, the same instance when the audio is already mono.</returns>
-        public static AudioTensor ToMono(this AudioTensor audioTensor)
-        {
-            if (audioTensor.Channels == 1)
-                return audioTensor;
-
-            // Mix
-            var channels = audioTensor.Channels;
-            var sampleCount = audioTensor.Samples;
-            var source = audioTensor.Memory.Span;
-            var samples = new float[sampleCount];
-            for (int channel = 0; channel < channels; channel++)
-            {
-                var channelSamples = source.Slice(channel * sampleCount, sampleCount);
+                var channelSamples = AudioResampler.Resample(audioTensor.GetChannel(channel), audioTensor.SampleRate, sampleRate);
                 for (int i = 0; i < sampleCount; i++)
                 {
-                    samples[i] += channelSamples[i] / channels;
+                    samples[i * channels + channel] = channelSamples[i];
                 }
             }
 
             // Result
-            return new AudioTensor(new Tensor<float>(samples, [1, sampleCount]), audioTensor.SampleRate);
+            return new AudioTensor(samples, channels, sampleRate);
         }
     }
 }

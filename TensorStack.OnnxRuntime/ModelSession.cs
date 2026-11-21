@@ -97,8 +97,8 @@ namespace TensorStack.OnnxRuntime
         /// <returns></returns>
         public async Task UnloadAsync()
         {
-            // TODO: deadlock on model dispose when no synchronization context exists(console app)
-            // Task.Yield seems to force a context switch resolving any issues, revist this
+            // Disposing a session on one of its own OnnxRuntime threads deadlocks, RunInferenceAsync now leaves that thread
+            // before returning, this yield keeps unload safe for any caller still running on one
             await Task.Yield();
 
             if (_session is not null)
@@ -139,12 +139,23 @@ namespace TensorStack.OnnxRuntime
         {
             try
             {
-                return new DisposableList<OrtValue>(await _session.RunAsync(parameters.RunOptions, parameters.InputNames, parameters.InputValues, parameters.OutputNames, parameters.OutputValues));
+                var results = await _session.RunAsync(parameters.RunOptions, parameters.InputNames, parameters.InputValues, parameters.OutputNames, parameters.OutputValues);
+
+                // RunAsync completes on an OnnxRuntime thread, leave it so the caller never disposes a session from its own thread (deadlock without a synchronization context)
+                await Task.Yield();
+                return new DisposableList<OrtValue>(results);
             }
             catch (OnnxRuntimeException ex)
             {
+                // A failed run also completes on the OnnxRuntime thread, leave it before the caller unwinds and disposes
+                await Task.Yield();
                 if (ex.Message.Contains("Exiting due to terminate flag"))
                     throw new OperationCanceledException("Inference was canceled.", ex);
+                throw;
+            }
+            catch
+            {
+                await Task.Yield();
                 throw;
             }
         }

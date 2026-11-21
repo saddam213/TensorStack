@@ -5,7 +5,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using TensorStack.Common;
 using TensorStack.Common.Tensor;
-using TensorStack.OnnxRuntime;
 using TensorStack.OnnxRuntime.LLM.Cache;
 using TensorStack.OnnxRuntime.LLM.Common;
 
@@ -14,12 +13,9 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines
     public abstract class EncoderDecoderPipeline<O> : DecoderPipeline<O> where O : GenerateOptions
     {
         /// <summary>
-        /// Initializes a new instance of the <see cref="EncoderDecoderPipeline"/> class.
+        /// Initializes a new instance of the <see cref="EncoderDecoderPipeline{O}"/> class.
         /// </summary>
-        /// <param name="config">The configuration.</param>
-        /// <param name="tokenizerConfig">The tokenizer configuration.</param>
-        /// <param name="encoderConfig">The encoder configuration.</param>
-        /// <param name="decoderConfig">The decoder configuration.</param>
+        /// <param name="configuration">The configuration with the tokenizer, encoder and decoder.</param>
         public EncoderDecoderPipeline(TransformerConfig configuration)
             : base(configuration.Tokenizer, configuration.DecoderConfig)
         {
@@ -54,10 +50,9 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines
 
 
         /// <summary>
-        /// Tokenize the prompt
+        /// Tokenize the prompt and run the encoder.
         /// </summary>
         /// <param name="options">The options.</param>
-        /// <returns>A Task representing the asynchronous operation.</returns>
         protected override async Task TokenizePromptAsync(O options)
         {
             await base.TokenizePromptAsync(options);
@@ -66,9 +61,18 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines
 
 
         /// <summary>
-        /// Run encoder model.
+        /// Releases the per-run tokenizer and encoder outputs so the pipeline does not hold them between runs.
         /// </summary>
-        /// <param name="tokenizerOutput">The tokenizer output.</param>
+        protected virtual void ResetState()
+        {
+            TokenizerOutput = null;
+            EncoderOutput = null;
+        }
+
+
+        /// <summary>
+        /// Run encoder model on the tokenizer output.
+        /// </summary>
         protected virtual async Task<Tensor<float>> RunEncoderAsync()
         {
             var modelMetadata = await Encoder.LoadAsync();
@@ -76,7 +80,7 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines
             {
                 parameters.AddInput(TokenizerOutput.InputIds);
                 parameters.AddInput(TokenizerOutput.Mask);
-                parameters.AddOutput([1, TokenizerOutput.Length, EncoderConfig.HiddenSize]);
+                parameters.AddOutput([1, TokenizerOutput.Length, GetEncoderHiddenSize(modelMetadata)]);
                 using (var results = await Encoder.RunInferenceAsync(parameters))
                 {
                     return results[0].ToTensor();
@@ -86,11 +90,9 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines
 
 
         /// <summary>
-        /// Run decoder model
+        /// Run decoder model for the newest token.
         /// </summary>
         /// <param name="sequence">The sequence.</param>
-        /// <param name="tokenizerOutput">The tokenizer output.</param>
-        /// <param name="encoderOutput">The encoder output.</param>
         protected override async Task<Tensor<float>> RunDecoderAsync(Sequence sequence)
         {
             var modelMetadata = await Decoder.LoadAsync();
@@ -131,9 +133,57 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines
         /// <returns>A Task&lt;Sequence&gt; representing the asynchronous operation.</returns>
         protected override async Task<Sequence> InitializeAsync(O options)
         {
+            return new Sequence(await CreateCacheAsync(), Tokenizer.BOS);
+        }
+
+
+        /// <summary>
+        /// Creates the decoder cache, the dimensions are read from the decoder model.
+        /// </summary>
+        protected async Task<KVCacheEncoderDecoder> CreateCacheAsync()
+        {
             var modelMetadata = await Decoder.LoadAsync();
-            var kvCache = new KVCacheEncoderDecoder(modelMetadata, DecoderConfig.NumHeads, DecoderConfig.NumLayers, DecoderConfig.HiddenSize);
-            return new Sequence(kvCache, Tokenizer.BOS);
+            var (numLayers, numHeads, headDimension) = GetEncoderDecoderCacheDimensions(modelMetadata);
+            return new KVCacheEncoderDecoder(modelMetadata, numHeads, numLayers, numHeads * headDimension);
+        }
+
+
+        /// <summary>
+        /// Gets the encoder-decoder KV cache dimensions from the past_key_values.{i}.decoder.key inputs [batch, heads, sequence, headDimension],
+        /// falling back to the configuration when they are dynamic.
+        /// </summary>
+        /// <param name="metadata">The decoder metadata.</param>
+        protected (int NumLayers, int NumHeads, int HeadDimension) GetEncoderDecoderCacheDimensions(ModelMetadata metadata)
+        {
+            var pastKeys = metadata.Inputs
+                .Where(x => x.Name.StartsWith("past_key_values.") && x.Name.EndsWith(".decoder.key"))
+                .ToArray();
+
+            var numLayers = pastKeys.Length > 0 ? pastKeys.Length : DecoderConfig.NumLayers;
+            var numHeads = DecoderConfig.NumHeads;
+            var headDimension = DecoderConfig.HiddenSize / DecoderConfig.NumHeads;
+            if (pastKeys.Length > 0)
+            {
+                var dimensions = pastKeys[0].Dimensions;
+                if (dimensions.Length == 4 && dimensions[1] > 0)
+                    numHeads = dimensions[1];
+                if (dimensions.Length == 4 && dimensions[3] > 0)
+                    headDimension = dimensions[3];
+            }
+            return (numLayers, numHeads, headDimension);
+        }
+
+
+        /// <summary>
+        /// Gets the encoder hidden size from the last_hidden_state output, falling back to the configuration when it is dynamic.
+        /// </summary>
+        /// <param name="metadata">The encoder metadata.</param>
+        protected int GetEncoderHiddenSize(ModelMetadata metadata)
+        {
+            var dimensions = metadata.Outputs[0].Dimensions;
+            return dimensions.Length == 3 && dimensions[2] > 0
+                ? dimensions[2]
+                : EncoderConfig.HiddenSize;
         }
 
 

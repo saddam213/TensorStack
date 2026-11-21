@@ -44,7 +44,7 @@ namespace TensorStack.Common
         public static async Task<TextInput> CreateAsync(string filename, Encoding encoding = default, CancellationToken cancellationToken = default)
         {
             encoding ??= Encoding.UTF8;
-            return new TextInput(await File.ReadAllTextAsync(filename, encoding, cancellationToken));
+            return new TextInput(await File.ReadAllTextAsync(filename, encoding, cancellationToken), filename);
         }
     }
 

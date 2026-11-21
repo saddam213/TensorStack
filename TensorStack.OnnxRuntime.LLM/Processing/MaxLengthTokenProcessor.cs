@@ -2,15 +2,14 @@
 // Licensed under the Apache 2.0 License.
 namespace TensorStack.OnnxRuntime.LLM.Processing
 {
-
-    public class MaxLengthTokenProcessor : ITokenProcessor
+    public sealed class MaxLengthTokenProcessor : ITokenProcessor
     {
         private readonly int _maxLength;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="MaxLengthTokenProcessor"/> class.
         /// </summary>
-        /// <param name="maxLength">The maximum length.</param>
+        /// <param name="maxLength">The maximum sequence length.</param>
         public MaxLengthTokenProcessor(int maxLength)
         {
             _maxLength = maxLength;
@@ -18,13 +17,13 @@ namespace TensorStack.OnnxRuntime.LLM.Processing
 
 
         /// <summary>
-        /// Processes the specified beam search result.
+        /// Checks whether the sequence reached the maximum length.
         /// </summary>
-        /// <param name="beamSearchResult">The beam search result.</param>
-        /// <returns>System.Boolean[].</returns>
-        public bool Process(Sequence beamSearchResult)
+        /// <param name="sequence">The sequence.</param>
+        /// <returns><c>true</c> if the sequence is complete.</returns>
+        public bool Process(Sequence sequence)
         {
-            return beamSearchResult.Tokens.Count >= _maxLength;
+            return sequence.Tokens.Count >= _maxLength;
         }
     }
 }

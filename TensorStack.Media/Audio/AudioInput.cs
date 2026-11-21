@@ -17,9 +17,11 @@ namespace TensorStack.Media.Audio
         /// <summary>
         /// Initializes a new instance of the <see cref="AudioInput"/> class.
         /// </summary>
-        /// <param name="filename">The filename.</param>
-        public AudioInput(string filename, string audioCodec = "pcm_s16le", int sampleRate = 16000, int channels = 1)
-            : this(filename, AudioManager.LoadTensor(filename, audioCodec, sampleRate, channels)) { }
+        /// <param name="filename">The audio or video filename.</param>
+        /// <param name="sampleRate">The sample rate to convert to.</param>
+        /// <param name="channels">The channels to convert to.</param>
+        public AudioInput(string filename, int sampleRate = 16000, int channels = 1)
+            : this(filename, AudioManager.LoadTensor(filename, sampleRate, channels)) { }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="AudioInput"/> class.
@@ -75,11 +77,13 @@ namespace TensorStack.Media.Audio
         /// <summary>
         /// Create a AudioInput asynchronously
         /// </summary>
-        /// <param name="filename">The filename.</param>
+        /// <param name="filename">The audio or video filename.</param>
+        /// <param name="sampleRate">The sample rate to convert to.</param>
+        /// <param name="channels">The channels to convert to.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        public static async Task<AudioInput> CreateAsync(string filename, string audioCodec = "pcm_s16le", int sampleRate = 16000, int channels = 1, CancellationToken cancellationToken = default)
+        public static async Task<AudioInput> CreateAsync(string filename, int sampleRate = 16000, int channels = 1, CancellationToken cancellationToken = default)
         {
-            return new AudioInput(filename, await AudioManager.LoadTensorAsync(filename, audioCodec, sampleRate, channels, cancellationToken));
+            return new AudioInput(filename, await AudioManager.LoadTensorAsync(filename, sampleRate, channels, cancellationToken));
         }
     }
 }

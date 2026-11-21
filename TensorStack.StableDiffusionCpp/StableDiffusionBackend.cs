@@ -3,10 +3,10 @@ using System;
 using System.Formats.Tar;
 using System.IO;
 using System.IO.Compression;
-using System.Net.Http;
 using System.Threading.Tasks;
 using TensorStack.Common;
 using TensorStack.Common.Common;
+using TensorStack.Common.Pipeline;
 using TensorStack.StableDiffusionCpp.Common;
 using TensorStack.StableDiffusionCpp.Native;
 
@@ -15,7 +15,7 @@ namespace TensorStack.StableDiffusionCpp
     /// <summary>
     /// Install/Manage StableDiffusion.cpp environment 
     /// </summary>
-    public class StableDiffusionBackend : Backend<PipelineProgress>, IVendorBackend
+    public class StableDiffusionBackend : Backend, IVendorBackend
     {
         private ILogger _logger;
 
@@ -190,16 +190,8 @@ namespace TensorStack.StableDiffusionCpp
         private async Task DownloadRequirementsAsync(string[] requirements, string workingDirectory)
         {
             LogProgress("Download Environment...");
-            using (var httpClient = new HttpClient())
-            {
-                foreach (var requirement in requirements)
-                {
-                    var name = Path.GetFileName(requirement);
-                    var destination = Path.Combine(workingDirectory, name);
-                    LogProgress($"Downloading {name}...");
-                    await DownloadFileAsync(httpClient, requirement, destination);
-                }
-            }
+            var files = Array.ConvertAll(requirements, x => new FileDownload(x, Path.Combine(workingDirectory, Path.GetFileName(x))));
+            await DownloadAsync(files);
             LogProgress("Download Environment Complete.");
         }
 
@@ -315,27 +307,6 @@ namespace TensorStack.StableDiffusionCpp
                 else
                 {
                     await TarFile.ExtractToDirectoryAsync(gzip, environmentDirectory, overwriteFiles: true);
-                }
-            }
-        }
-
-
-        /// <summary>
-        /// Download file
-        /// </summary>
-        /// <param name="httpClient">The HTTP client.</param>
-        /// <param name="sourceUrl">The source URL.</param>
-        /// <param name="destinationFile">The destination file.</param>
-        private static async Task DownloadFileAsync(HttpClient httpClient, string sourceUrl, string destinationFile)
-        {
-            const int bufferSize = 1024 * 1024;
-            using (var response = await httpClient.GetAsync(sourceUrl, HttpCompletionOption.ResponseHeadersRead))
-            {
-                response.EnsureSuccessStatusCode();
-                await using (var inputStream = await response.Content.ReadAsStreamAsync())
-                await using (var outputStream = new FileStream(destinationFile, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: bufferSize, useAsync: true))
-                {
-                    await inputStream.CopyToAsync(outputStream, bufferSize);
                 }
             }
         }

@@ -1,13 +1,11 @@
 ﻿// Copyright (c) Adam Clark. All rights reserved.
 // Licensed under the Apache 2.0 License.
-using System;
 using System.Collections.Generic;
-using System.Linq;
 using TensorStack.Common.Tensor;
 
 namespace TensorStack.OnnxRuntime.LLM.Processing
 {
-    public class NoRepeatNGramLogitsProcessor : ILogitsProcessor
+    public sealed class NoRepeatNGramLogitsProcessor : ILogitsProcessor
     {
         private readonly int _noRepeatNgramSize;
 
@@ -22,43 +20,45 @@ namespace TensorStack.OnnxRuntime.LLM.Processing
 
 
         /// <summary>
-        /// Processes the specified inputs logita.
+        /// Bans every token that would complete an n-gram already present in the inputs.
         /// </summary>
-        /// <param name="inputs">The inputs.</param>
+        /// <param name="inputIds">The inputs.</param>
         /// <param name="logits">The logits.</param>
         public void Process(List<long> inputIds, Tensor<float> logits)
         {
-            var nGramWindow = inputIds.TakeLast(_noRepeatNgramSize - 1).ToList();
-            for (int tokenIndex = 0; tokenIndex < inputIds.Count; tokenIndex++)
+            var ngramSize = _noRepeatNgramSize;
+            if (ngramSize <= 0 || inputIds.Count + 1 < ngramSize)
+                return;
+
+            var vocabSize = logits.Dimensions[^1];
+            var prefixStart = inputIds.Count - (ngramSize - 1);
+            for (int start = 0; start + ngramSize <= inputIds.Count; start++)
             {
-                if (IsRepeatingNGram(nGramWindow, tokenIndex, inputIds, _noRepeatNgramSize))
-                {
-                    logits[0, tokenIndex] = float.NegativeInfinity;
-                }
+                if (!IsPrefixMatch(inputIds, start, prefixStart, ngramSize - 1))
+                    continue;
+
+                var bannedToken = inputIds[start + ngramSize - 1];
+                if (bannedToken >= 0 && bannedToken < vocabSize)
+                    logits[0, (int)bannedToken] = float.NegativeInfinity;
             }
         }
 
 
         /// <summary>
-        /// Determines whether same sequence of tokens appears too frequently.
+        /// Determines whether the tokens at the start index match the current prefix.
         /// </summary>
-        /// <param name="nGramWindow">The n gram window.</param>
-        /// <param name="currentToken">The current token.</param>
-        /// <param name="tokenHistory">The token history.</param>
-        /// <param name="nGramSize">Size of the n gram.</param>
-        private static bool IsRepeatingNGram(List<long> nGramWindow, int currentToken, List<long> tokenHistory, int nGramSize)
+        /// <param name="inputIds">The input ids.</param>
+        /// <param name="start">The start index of the candidate n-gram.</param>
+        /// <param name="prefixStart">The start index of the current prefix.</param>
+        /// <param name="length">The prefix length.</param>
+        private static bool IsPrefixMatch(List<long> inputIds, int start, int prefixStart, int length)
         {
-            var newNGram = new List<long>(nGramWindow) { currentToken };
-            for (int i = 0; i <= tokenHistory.Count - nGramSize; i++)
+            for (int i = 0; i < length; i++)
             {
-                var existingNGram = tokenHistory.Skip(i).Take(nGramSize).ToList();
-                if (newNGram.SequenceEqual(existingNGram))
-                {
-                    return true; // Found a repeating n-gram
-                }
+                if (inputIds[start + i] != inputIds[prefixStart + i])
+                    return false;
             }
-            return false;
+            return true;
         }
     }
 }
-

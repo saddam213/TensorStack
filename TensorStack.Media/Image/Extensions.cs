@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Adam Clark. All rights reserved.
 // Licensed under the Apache 2.0 License.
 using SkiaSharp;
+using System;
 using System.Threading.Tasks;
 using TensorStack.Common;
 using TensorStack.Common.Tensor;
@@ -68,6 +69,21 @@ namespace TensorStack.Media.Image
         /// <returns>Tensor&lt;System.Single&gt;.</returns>
         public static ImageTensor ToTensor(this SKBitmap bitmap)
         {
+            ArgumentNullException.ThrowIfNull(bitmap);
+
+            // Convert to straight BGRA, decoded bitmaps can be Gray8 (1 byte per pixel), Rgba8888 or premultiplied
+            if (bitmap.ColorType != SKColorType.Bgra8888 || bitmap.AlphaType == SKAlphaType.Premul)
+            {
+                using (var converted = new SKBitmap(new SKImageInfo(bitmap.Width, bitmap.Height, SKColorType.Bgra8888, SKAlphaType.Unpremul)))
+                using (var pixmap = bitmap.PeekPixels())
+                {
+                    if (pixmap == null || !pixmap.ReadPixels(converted.Info, converted.GetPixels(), converted.RowBytes))
+                        throw new Exception($"Unsupported image format {bitmap.ColorType}.");
+
+                    return converted.ToTensor();
+                }
+            }
+
             int width = bitmap.Width;
             int height = bitmap.Height;
             var tensor = new ImageTensor(height, width);
@@ -107,7 +123,7 @@ namespace TensorStack.Media.Image
         {
             var height = tensor.Dimensions[2];
             var width = tensor.Dimensions[3];
-            var bitmap = new SKBitmap(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
+            var bitmap = new SKBitmap(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
             unsafe
             {
                 byte* ptr = (byte*)bitmap.GetPixels();

@@ -1,17 +1,17 @@
 ﻿using Microsoft.Extensions.Logging;
 using System;
+using System.Formats.Tar;
 using System.IO;
 using System.IO.Compression;
-using System.Net.Http;
 using System.Threading.Tasks;
-using TensorStack.LlamaCpp.Common;
-using TensorStack.LlamaCpp.Native;
 using TensorStack.Common;
 using TensorStack.Common.Common;
+using TensorStack.Common.Pipeline;
+using TensorStack.LlamaCpp.Native;
 
 namespace TensorStack.LlamaCpp
 {
-    public class LlamaCppBackend : Backend<PipelineProgress>, IVendorBackend
+    public class LlamaCppBackend : Backend, IVendorBackend
     {
         private ILogger _logger;
 
@@ -184,16 +184,8 @@ namespace TensorStack.LlamaCpp
         private async Task DownloadRequirementsAsync(string[] requirements, string workingDirectory)
         {
             LogProgress("Download Environment...");
-            using (var httpClient = new HttpClient())
-            {
-                foreach (var requirement in requirements)
-                {
-                    var name = Path.GetFileName(requirement);
-                    var destination = Path.Combine(workingDirectory, name);
-                    LogProgress($"Downloading {name}...");
-                    await DownloadFileAsync(httpClient, requirement, destination);
-                }
-            }
+            var files = Array.ConvertAll(requirements, x => new FileDownload(x, Path.Combine(workingDirectory, Path.GetFileName(x))));
+            await DownloadAsync(files);
             LogProgress("Download Environment Complete.");
         }
 
@@ -216,15 +208,33 @@ namespace TensorStack.LlamaCpp
                     continue;
 
                 LogProgress($"Unpacking {filename}...");
-                if (Path.GetExtension(requirementFile).Equals(".zip", StringComparison.OrdinalIgnoreCase))
-                {
-                    await ExtractZipAsync(requirementFile, environmentDirectory);
-                    FileHelper.DeleteFile(requirementFile);
-                }
-                else
-                {
-                    File.Move(requirementFile, Path.Combine(environmentDirectory, filename), true);
-                }
+                await UnpackRequirementAsync(requirementFile, environmentDirectory, workingDirectory);
+            }
+        }
+
+
+        /// <summary>
+        /// Unpacks the requirement.
+        /// </summary>
+        /// <param name="sourceFile">The source file.</param>
+        /// <param name="environmentDirectory">The environment directory.</param>
+        /// <param name="workingDirectory">The working directory.</param>
+        private static async Task UnpackRequirementAsync(string sourceFile, string environmentDirectory, string workingDirectory)
+        {
+            var extension = Path.GetExtension(sourceFile);
+            if (extension.Equals(".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                await ExtractZipAsync(sourceFile, environmentDirectory);
+                FileHelper.DeleteFile(sourceFile);
+            }
+            else if (extension.Equals(".gz", StringComparison.OrdinalIgnoreCase))
+            {
+                await ExtractTarGzAsync(sourceFile, environmentDirectory, workingDirectory);
+                FileHelper.DeleteFile(sourceFile);
+            }
+            else
+            {
+                File.Move(sourceFile, Path.Combine(environmentDirectory, Path.GetFileName(sourceFile)), true);
             }
         }
 
@@ -263,23 +273,81 @@ namespace TensorStack.LlamaCpp
 
 
         /// <summary>
-        /// Download file
+        /// Extract tar gz contents.
         /// </summary>
-        /// <param name="httpClient">The HTTP client.</param>
-        /// <param name="sourceUrl">The source URL.</param>
-        /// <param name="destinationFile">The destination file.</param>
-        private static async Task DownloadFileAsync(HttpClient httpClient, string sourceUrl, string destinationFile)
+        /// <param name="sourceFile">The source file.</param>
+        /// <param name="environmentDirectory">The environment directory.</param>
+        /// <param name="workingDirectory">The working directory.</param>
+        private static async Task ExtractTarGzAsync(string sourceFile, string environmentDirectory, string workingDirectory)
         {
-            const int bufferSize = 1024 * 1024;
-            using (var response = await httpClient.GetAsync(sourceUrl, HttpCompletionOption.ResponseHeadersRead))
+            using (var file = File.OpenRead(sourceFile))
+            using (var gzip = new GZipStream(file, CompressionMode.Decompress))
             {
-                response.EnsureSuccessStatusCode();
-                await using (var inputStream = await response.Content.ReadAsStreamAsync())
-                await using (var outputStream = new FileStream(destinationFile, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: bufferSize, useAsync: true))
+                if (IsBinFolderOnly(sourceFile))
                 {
-                    await inputStream.CopyToAsync(outputStream, bufferSize);
+                    var tempDirectory = CreateTempDirectory(workingDirectory);
+                    try
+                    {
+                        await TarFile.ExtractToDirectoryAsync(gzip, tempDirectory, overwriteFiles: true);
+                        var binDirectory = FileHelper.FindDirectory(tempDirectory, "bin");
+                        if (binDirectory?.Exists == true)
+                        {
+                            MoveDirectoryContents(binDirectory, environmentDirectory);
+                        }
+                    }
+                    finally
+                    {
+                        FileHelper.DeleteDirectory(tempDirectory);
+                    }
+                }
+                else
+                {
+                    await TarFile.ExtractToDirectoryAsync(gzip, environmentDirectory, overwriteFiles: true);
                 }
             }
+        }
+
+
+        /// <summary>
+        /// Moves the directory contents.
+        /// </summary>
+        /// <param name="source">The source.</param>
+        /// <param name="destination">The destination.</param>
+        private static void MoveDirectoryContents(DirectoryInfo source, string destination)
+        {
+            foreach (var file in source.EnumerateFiles())
+            {
+                file.MoveTo(Path.Combine(destination, file.Name), true);
+            }
+
+            foreach (var directory in source.EnumerateDirectories())
+            {
+                directory.MoveTo(Path.Combine(destination, directory.Name));
+            }
+        }
+
+
+        /// <summary>
+        /// Creates the temporary directory.
+        /// </summary>
+        /// <param name="directory">The directory.</param>
+        /// <returns>System.String.</returns>
+        private static string CreateTempDirectory(string directory)
+        {
+            var tempDirectory = new DirectoryInfo(Path.Combine(directory, Path.GetFileNameWithoutExtension(Path.GetRandomFileName())));
+            tempDirectory.Create();
+            return tempDirectory.FullName;
+        }
+
+
+        /// <summary>
+        /// Determines whether to extract just the bin folder from the archive
+        /// </summary>
+        /// <param name="sourceFile">The source file.</param>
+        /// <returns><c>true</c> if only extract bin contents; otherwise, <c>false</c>.</returns>
+        private static bool IsBinFolderOnly(string sourceFile)
+        {
+            return sourceFile.Contains("therock-dist-windows");
         }
 
 
@@ -294,32 +362,33 @@ namespace TensorStack.LlamaCpp
                 VendorType.Nvidia => new BackendConfig
                 {
                     Name = "cuda",
-                    Version = "12359",
+                    Version = "12532",
                     Directory = "LlamaCpp",
                     Requirements =
                     [
-                        "https://github.com/ggml-org/llama.cpp/releases/download/b12359/llama-b12359-bin-win-cuda-12.4-x64.zip",
-                        "https://github.com/ggml-org/llama.cpp/releases/download/b12359/cudart-llama-bin-win-cuda-12.4-x64.zip"
+                        "https://github.com/ggml-org/llama.cpp/releases/download/b12532/cudart-llama-bin-win-cuda-13.5-x64.zip",
+                        "https://github.com/ggml-org/llama.cpp/releases/download/b12532/llama-b12532-bin-win-cuda-13.5-x64.zip"
                     ]
                 },
                 VendorType.AMD => new BackendConfig
                 {
                     Name = "rocm",
-                    Version = "12359",
+                    Version = "12532",
                     Directory = "LlamaCpp",
                     Requirements =
                     [
-                        "https://github.com/ggml-org/llama.cpp/releases/download/b12359/llama-b12359-bin-win-rocm-10.0-x64.zip"
+                        "https://github.com/ggml-org/llama.cpp/releases/download/b12532/llama-b12532-bin-win-rocm-10.0-x64.zip",
+                        "https://stable.repo.amd.com/rocm/core/tarball/therock-dist-windows-multiarch-10.1.0.tar.gz"
                     ]
                 },
                 _ => new BackendConfig
                 {
                     Name = "vulkan",
-                    Version = "12359",
+                    Version = "12532",
                     Directory = "LlamaCpp",
                     Requirements =
                     [
-                        "https://github.com/ggml-org/llama.cpp/releases/download/b12359/llama-b12359-bin-win-vulkan-x64.zip"
+                        "https://github.com/ggml-org/llama.cpp/releases/download/b12532/llama-b12532-bin-win-vulkan-x64.zip"
                     ]
                 },
             };

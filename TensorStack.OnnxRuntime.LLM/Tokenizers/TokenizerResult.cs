@@ -6,6 +6,13 @@ namespace TensorStack.OnnxRuntime.LLM.Tokenizers
 {
     public record TokenizerResult
     {
+        /// <summary>
+        /// Initializes a new instance of the <see cref="TokenizerResult"/> class.
+        /// </summary>
+        /// <param name="inputIds">The input ids [1, length].</param>
+        /// <param name="mask">The attention mask [1, length].</param>
+        /// <param name="weights">The optional token weights.</param>
+        /// <param name="normalizedInput">The optional normalized input text.</param>
         public TokenizerResult(Tensor<long> inputIds, Tensor<long> mask, Tensor<float> weights = default, string normalizedInput = default)
         {
             Mask = mask;
@@ -14,6 +21,14 @@ namespace TensorStack.OnnxRuntime.LLM.Tokenizers
             NormalizedInput = normalizedInput;
         }
 
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="TokenizerResult"/> class.
+        /// </summary>
+        /// <param name="inputIds">The input ids.</param>
+        /// <param name="mask">The attention mask.</param>
+        /// <param name="weights">The optional token weights.</param>
+        /// <param name="normalizedInput">The optional normalized input text.</param>
         public TokenizerResult(long[] inputIds, long[] mask, float[] weights = default, string normalizedInput = default)
         {
             Mask = new Tensor<long>(mask, [1, mask.Length]);

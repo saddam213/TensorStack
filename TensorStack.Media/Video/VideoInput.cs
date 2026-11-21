@@ -2,9 +2,8 @@
 using System.Threading.Tasks;
 using TensorStack.Common.Tensor;
 using TensorStack.Common.Video;
-using TensorStack.Media.Video;
 
-namespace TensorStack.Media.Windows.Video
+namespace TensorStack.Media.Video
 {
     public sealed class VideoInput : VideoInputBase
     {
@@ -42,7 +41,8 @@ namespace TensorStack.Media.Windows.Video
         /// <param name="filename">The filename.</param>
         public override void Save(string filename)
         {
-            SaveAsync(filename).GetAwaiter().GetResult();
+            // Run on the thread pool, blocking on SaveAsync from a UI thread would deadlock on its own continuations
+            Task.Run(() => SaveAsync(filename)).GetAwaiter().GetResult();
         }
 
 

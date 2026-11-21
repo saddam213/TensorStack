@@ -1,177 +1,269 @@
-﻿using MathNet.Numerics.IntegralTransforms;
+﻿// Copyright (c) Adam Clark. All rights reserved.
+// Licensed under the Apache 2.0 License.
+using MathNet.Numerics.IntegralTransforms;
 using MathNet.Numerics.LinearAlgebra;
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using System.Numerics;
 using TensorStack.Common.Tensor;
 
 namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
 {
-    public class PreProcessor
+    /// <summary>
+    /// Whisper audio pre-processing, splits audio into chunks of up to 30 seconds.
+    /// </summary>
+    public sealed class PreProcessor
     {
-        private readonly int _nfft = 400;
-        private readonly int _nFreqs = 201;
-        private readonly int _numMels = 80;
-        private readonly int _hopLength = 160;
-        private readonly int _windowLength = 400;
+        public const int SampleRate = 16000;
+        private const int FFTSize = 400;
+        private const int HopLength = 160;
+        private const int FrequencyBins = FFTSize / 2 + 1;
+        private const int ChunkSamples = SampleRate * 30;
+        private const int ChunkFrames = ChunkSamples / HopLength;
+        private const int MinChunkSamples = SampleRate / 10;
+        private const int SilenceWindowSamples = SampleRate / 50;
+        private const int MaxSilenceSearchSamples = SampleRate * 2;
+        private readonly int _numMels;
         private readonly Matrix<float> _melFilters;
         private readonly float[] _window;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="PreProcessor"/> class.
         /// </summary>
-        /// <param name="melFilterPath">The MelFilters path</param>
-        public PreProcessor(string melFilterPath)
+        /// <param name="numMels">The number of mel bins, 80 or 128 (large-v3).</param>
+        public PreProcessor(int numMels = 80)
         {
-            _window = HannWindow(_windowLength);
-            _melFilters = LoadMelFilters(melFilterPath);
+            _numMels = numMels;
+            _window = HannWindow(FFTSize);
+            _melFilters = CreateMelFilters(numMels);
+        }
+
+        /// <summary>
+        /// Gets the number of mel bins.
+        /// </summary>
+        public int NumMels => _numMels;
+
+
+        /// <summary>
+        /// Splits the audio into chunks and computes the log-mel spectrogram of each.
+        /// </summary>
+        /// <param name="audioTensor">The input audio, 16 kHz.</param>
+        /// <param name="chunkSeconds">The target chunk length in seconds, at most 30.</param>
+        /// <returns>The log-mel spectrogram of each chunk, [1, numMels, 3000].</returns>
+        public IReadOnlyList<Tensor<float>> ProcessInput(AudioTensor audioTensor, float chunkSeconds)
+        {
+            if (audioTensor.SampleRate != SampleRate)
+                throw new ArgumentException($"Whisper requires {SampleRate} Hz audio, the input is {audioTensor.SampleRate} Hz.", nameof(audioTensor));
+
+            var samples = GetMonoSamples(audioTensor); // Mono
+            var chunkSamples = chunkSeconds <= 0
+                ? ChunkSamples
+                : Math.Clamp((int)Math.Round(chunkSeconds * SampleRate), SampleRate, ChunkSamples);
+
+            var results = new List<Tensor<float>>();
+            foreach (var (start, length) in GetChunks(samples, chunkSamples))
+                results.Add(LogMelSpectrogram(samples.AsSpan(start, length)));
+
+            return results.AsReadOnly();
         }
 
 
         /// <summary>
-        /// Processes the specified input audio.
+        /// Gets the chunk ranges, each chunk ends at the quietest point near its target length so words are not cut in half.
         /// </summary>
-        /// <param name="inputAudio">The input audio.</param>
-        /// <param name="nFrames">The n frames.</param>
-        /// <returns>Tensor&lt;System.Single&gt;[].</returns>
-        public IReadOnlyList<Tensor<float>> ProcessInput(AudioTensor audioTensor, int chunkSize = 28, int nFrames = 3000)
+        /// <param name="samples">The samples.</param>
+        /// <param name="chunkSamples">The target chunk length in samples.</param>
+        private static IEnumerable<(int Start, int Length)> GetChunks(float[] samples, int chunkSamples)
         {
-            var batches = new List<Tensor<float>>();
-            foreach (var audioChunk in audioTensor.Chunk(chunkSize))
+            var start = 0;
+            var searchLength = Math.Min(MaxSilenceSearchSamples, chunkSamples / 4);
+            while (start < samples.Length)
             {
-                var audioData = audioChunk.Span;
-                int totalFrames = 1 + (audioData.Length + _nfft - 1) / _hopLength;
-
-                var stft = STFT(audioData, totalFrames);
-                var melSpec = MelSpectrogram(stft);
-
-                // Convert to batches of [1, numMels, nFrames]
-                int numBatches = (int)Math.Ceiling((double)melSpec.RowCount / nFrames);
-
-                for (int b = 0; b < numBatches; b++)
+                // Last chunk, a short overrun is kept in this chunk rather than becoming a tiny chunk of its own
+                var remaining = samples.Length - start;
+                if (remaining <= chunkSamples || (remaining <= chunkSamples + Math.Max(searchLength, MinChunkSamples) && remaining <= ChunkSamples))
                 {
-                    var batch = new Tensor<float>([1, _numMels, nFrames]);
-                    for (int t = 0; t < nFrames; t++)
-                    {
-                        int srcRow = b * nFrames + t;
-                        if (srcRow >= melSpec.RowCount)
-                            break;
+                    yield return (start, remaining);
+                    yield break;
+                }
 
-                        for (int m = 0; m < _numMels; m++)
-                            batch[0, m, t] = melSpec[srcRow, m];
-                    }
-                    batches.Add(batch);
+                // Cut at the quietest window before the target end
+                var targetEnd = start + chunkSamples;
+                var end = FindQuietestPoint(samples, targetEnd - searchLength, targetEnd);
+                yield return (start, end - start);
+                start = end;
+            }
+        }
+
+
+        /// <summary>
+        /// Finds the centre of the lowest energy window within the range.
+        /// </summary>
+        /// <param name="samples">The samples.</param>
+        /// <param name="rangeStart">The range start.</param>
+        /// <param name="rangeEnd">The range end.</param>
+        private static int FindQuietestPoint(float[] samples, int rangeStart, int rangeEnd)
+        {
+            var bestPoint = rangeEnd;
+            var bestEnergy = double.MaxValue;
+            for (int windowStart = rangeEnd - SilenceWindowSamples; windowStart >= rangeStart; windowStart -= SilenceWindowSamples / 2)
+            {
+                var energy = 0d;
+                for (int i = windowStart; i < windowStart + SilenceWindowSamples; i++)
+                    energy += samples[i] * samples[i];
+
+                if (energy < bestEnergy)
+                {
+                    bestEnergy = energy;
+                    bestPoint = windowStart + SilenceWindowSamples / 2;
                 }
             }
-            return batches.AsReadOnly();
+            return bestPoint;
         }
 
 
         /// <summary>
-        /// Runs the Mel spectrogram.
+        /// Computes the log-mel spectrogram, the samples are zero padded to 30 seconds first.
         /// </summary>
-        /// <param name="stft">The STFT.</param>
-        /// <returns>Matrix&lt;System.Single&gt;.</returns>
-        private Matrix<float> MelSpectrogram(float[,] stft)
+        /// <param name="samples">The samples, at most 30 seconds.</param>
+        /// <returns>The spectrogram, [1, numMels, 3000].</returns>
+        private Tensor<float> LogMelSpectrogram(ReadOnlySpan<float> samples)
         {
-            var magMatrix = Matrix<float>.Build.DenseOfArray(stft);  // [frames, nFreqs]
-            var melSpec = magMatrix * _melFilters;                   // [frames, nMels]
+            // Pad
+            var audio = new float[ChunkSamples];
+            samples[..Math.Min(samples.Length, ChunkSamples)].CopyTo(audio);
 
-            // Log10 + clip + normalize
-            melSpec.MapInplace(x => MathF.Log10(MathF.Max(x, 1e-10f)));
-            float maxVal = melSpec.Enumerate().Max();
-            melSpec.MapInplace(x => MathF.Max(x, maxVal - 8.0f));
-            melSpec.MapInplace(x => (x + 4.0f) / 4.0f);
-            return melSpec;
-        }
-
-
-        /// <summary>
-        /// Runs STFT
-        /// </summary>
-        /// <param name="audioData">The audio data.</param>
-        /// <param name="totalFrames">The total frames.</param>
-        /// <returns>System.Single[,].</returns>
-        private float[,] STFT(ReadOnlySpan<float> audioData, int totalFrames)
-        {
-            var magnitudes = new float[totalFrames, _nfft / 2 + 1];
-            for (int n = 0, i = 0; i < audioData.Length; i += _hopLength, n++)
+            // STFT power, centred frames with reflect padding, the final (3001st) frame is dropped
+            var power = Matrix<float>.Build.Dense(ChunkFrames, FrequencyBins);
+            var frame = new Complex[FFTSize];
+            for (int t = 0; t < ChunkFrames; t++)
             {
-                var frame = new Complex[_nfft];
-                for (int j = 0; j < _nfft; j++)
+                var offset = t * HopLength - FFTSize / 2;
+                for (int j = 0; j < FFTSize; j++)
                 {
-                    int idx = i + j - _nfft / 2;
-                    if (idx < 0) idx = -idx;
-                    else if (idx >= audioData.Length) idx = audioData.Length - (idx - audioData.Length) - 1;
+                    var index = offset + j;
+                    if (index < 0)
+                        index = -index;
+                    else if (index >= audio.Length)
+                        index = 2 * audio.Length - 2 - index;
 
-                    frame[j] = new Complex(audioData[idx] * _window[j], 0);
+                    frame[j] = new Complex(audio[index] * _window[j], 0);
                 }
 
                 Fourier.Forward(frame, FourierOptions.Matlab);
-                for (int f = 0; f < _nfft / 2 + 1; f++)
-                    magnitudes[n, f] = (float)(frame[f].Magnitude * frame[f].Magnitude);
-            }
-            return magnitudes;
-        }
-
-
-        /// <summary>
-        /// Loads the mel filters.
-        /// </summary>
-        /// <param name="path">The path.</param>
-        /// <returns>Matrix&lt;System.Single&gt;.</returns>
-        /// <exception cref="System.IO.InvalidDataException">Not a valid npy file</exception>
-        private Matrix<float> LoadMelFilters(string melFilterPath)
-        {
-            if (!File.Exists(melFilterPath))
-                throw new ArgumentException($"Whisper MelFilters required, (see: https://github.com/openai/whisper/tree/main/whisper/assets/Mel_filters.npz)");
-
-            using (var zip = System.IO.Compression.ZipFile.OpenRead(melFilterPath))
-            {
-                var entry = zip.GetEntry($"mel_{_numMels}.npy"); // 80, 128
-                using (var stream = entry.Open())
-                using (var reader = new BinaryReader(stream))
+                for (int f = 0; f < FrequencyBins; f++)
                 {
-                    // Skip NPY header
-                    var magic = reader.ReadBytes(6);
-                    if (magic[0] != 0x93)
-                        throw new InvalidDataException("Not a valid npy file");
-
-                    reader.ReadBytes(2); // version
-                    var headerLen = reader.ReadUInt16();
-                    reader.ReadBytes(headerLen); // skip header
-
-                    // Read floats
-                    var buffer = new byte[4];
-                    var floats = new List<float>();
-                    while (reader.BaseStream.Read(buffer, 0, 4) == 4)
-                        floats.Add(BitConverter.ToSingle(buffer, 0));
-
-                    var matrix = Matrix<float>.Build.Dense(_nFreqs, _numMels);
-                    for (int m = 0; m < _numMels; m++)
-                        for (int f = 0; f < _nFreqs; f++)
-                            matrix[f, m] = floats[m * _nFreqs + f];
-
-                    return matrix;
+                    var magnitude = frame[f].Magnitude;
+                    power[t, f] = (float)(magnitude * magnitude);
                 }
             }
+
+            // Mel, log10, clamp to 8 below the max and normalize
+            var melSpec = power * _melFilters; // [frames, numMels]
+            melSpec.MapInplace(x => MathF.Log10(MathF.Max(x, 1e-10f)));
+            var maxValue = float.NegativeInfinity;
+            foreach (var value in melSpec.Enumerate())
+                maxValue = MathF.Max(maxValue, value);
+            var minValue = maxValue - 8.0f;
+
+            // Result
+            var result = new Tensor<float>([1, _numMels, ChunkFrames]);
+            var resultSpan = result.Memory.Span;
+            for (int m = 0; m < _numMels; m++)
+            {
+                for (int t = 0; t < ChunkFrames; t++)
+                    resultSpan[m * ChunkFrames + t] = (MathF.Max(melSpec[t, m], minValue) + 4.0f) / 4.0f;
+            }
+            return result;
         }
 
 
         /// <summary>
-        /// Create Hann window.
+        /// Gets the samples as mono, channels are averaged.
         /// </summary>
-        /// <param name="size">The size.</param>
-        /// <returns>System.Single[].</returns>
-        private static float[] HannWindow(int size)
+        /// <param name="audioTensor">The audio tensor.</param>
+        private static float[] GetMonoSamples(AudioTensor audioTensor)
         {
-            var w = new float[size];
-            for (int i = 0; i < size; i++)
-                w[i] = 0.5f * (1 - MathF.Cos(2 * MathF.PI * i / (size - 1)));
-            return w;
+            return audioTensor.ToMono().Span.ToArray();
         }
 
+
+        /// <summary>
+        /// Computes the mel filters as librosa.filters.mel(sr=16000, n_fft=400, n_mels) does, which produced OpenAI's mel_filters.npz:
+        /// Slaney mel scale from 0 to 8000 Hz, triangular filters with Slaney (area) normalization.
+        /// </summary>
+        /// <param name="numMels">The number of mel bins.</param>
+        /// <returns>The filters, [201, numMels].</returns>
+        private static Matrix<float> CreateMelFilters(int numMels)
+        {
+            // Mel band edges, numMels + 2 points evenly spaced on the mel scale
+            var minMel = HzToMel(0);
+            var maxMel = HzToMel(SampleRate / 2.0);
+            var melPoints = new double[numMels + 2];
+            for (int i = 0; i < melPoints.Length; i++)
+                melPoints[i] = MelToHz(minMel + (maxMel - minMel) * i / (numMels + 1));
+
+            // Triangular filters over the FFT bin frequencies
+            var matrix = Matrix<float>.Build.Dense(FrequencyBins, numMels);
+            for (int m = 0; m < numMels; m++)
+            {
+                var lower = melPoints[m];
+                var center = melPoints[m + 1];
+                var upper = melPoints[m + 2];
+                var normalization = 2.0 / (upper - lower);
+                for (int f = 0; f < FrequencyBins; f++)
+                {
+                    var frequency = (double)f * SampleRate / FFTSize;
+                    var rising = (frequency - lower) / (center - lower);
+                    var falling = (upper - frequency) / (upper - center);
+                    matrix[f, m] = (float)(Math.Max(0, Math.Min(rising, falling)) * normalization);
+                }
+            }
+            return matrix;
+        }
+
+
+        /// <summary>
+        /// Converts hertz to the Slaney mel scale, linear below 1 kHz and logarithmic above.
+        /// </summary>
+        /// <param name="hz">The frequency in hertz.</param>
+        private static double HzToMel(double hz)
+        {
+            const double linearStep = 200.0 / 3.0;
+            const double logStart = 1000.0;
+            var logStep = Math.Log(6.4) / 27.0;
+            return hz < logStart
+                ? hz / linearStep
+                : logStart / linearStep + Math.Log(hz / logStart) / logStep;
+        }
+
+
+        /// <summary>
+        /// Converts the Slaney mel scale to hertz.
+        /// </summary>
+        /// <param name="mel">The mel value.</param>
+        private static double MelToHz(double mel)
+        {
+            const double linearStep = 200.0 / 3.0;
+            const double logStart = 1000.0;
+            var logStep = Math.Log(6.4) / 27.0;
+            var logStartMel = logStart / linearStep;
+            return mel < logStartMel
+                ? mel * linearStep
+                : logStart * Math.Exp(logStep * (mel - logStartMel));
+        }
+
+
+        /// <summary>
+        /// Creates a periodic Hann window (torch.hann_window default).
+        /// </summary>
+        /// <param name="size">The size.</param>
+        private static float[] HannWindow(int size)
+        {
+            var window = new float[size];
+            for (int i = 0; i < size; i++)
+                window[i] = 0.5f * (1 - MathF.Cos(2 * MathF.PI * i / size));
+            return window;
+        }
     }
 }

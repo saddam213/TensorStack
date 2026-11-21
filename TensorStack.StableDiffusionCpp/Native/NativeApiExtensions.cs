@@ -592,7 +592,7 @@ namespace TensorStack.StableDiffusionCpp.Native
             var totalSamples = checked(channels * samples);
             fixed (float* data = audio.Span)
             {
-                // The library copies the data
+                // The library copies the data, shapes list the contiguous dimension first so [C,N] is interleaved, the same as AudioTensor
                 var shape = stackalloc long[] { channels, samples };
                 var result = NativeApi.sd_tensor_create(NativeApi.sd_tensor_type_t.SD_TENSOR_F32, 2, shape, data, (nuint)totalSamples * sizeof(float));
                 if (result == null)
@@ -687,11 +687,10 @@ namespace TensorStack.StableDiffusionCpp.Native
             if (data == null)
                 throw new ArgumentNullException(nameof(audio));
 
+            // The native [C,N] tensor is interleaved (contiguous dimension first), the same as AudioTensor
             var totalSamples = checked(channels * samples);
-            var managedTensor = new Tensor<float>([channels, samples]);
             var unmanagedTensor = new ReadOnlySpan<float>(data, totalSamples);
-            unmanagedTensor.CopyTo(managedTensor.Memory.Span);
-            return managedTensor.AsAudioTensor(sampleRate);
+            return new AudioTensor(unmanagedTensor.ToArray(), channels, sampleRate);
         }
 
 

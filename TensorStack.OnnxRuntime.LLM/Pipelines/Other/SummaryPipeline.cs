@@ -1,11 +1,14 @@
 // Copyright (c) Adam Clark. All rights reserved.
 // Licensed under the Apache 2.0 License.
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using TensorStack.Common.Pipeline;
 using TensorStack.OnnxRuntime.LLM.Common;
+using TensorStack.OnnxRuntime.LLM.Processing;
 using TensorStack.OnnxRuntime.LLM.Tokenizers;
 
 namespace TensorStack.OnnxRuntime.LLM.Pipelines.Other
@@ -31,17 +34,21 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Other
         /// <returns>A Task&lt;GenerateResult&gt; representing the asynchronous operation.</returns>
         public async Task<GenerateResult> RunAsync(GenerateOptions options, IProgress<GenerateProgress> progressCallback = null, CancellationToken cancellationToken = default)
         {
-            await TokenizePromptAsync(options);
-
-            var sequence = await GreedySearchAsync(options, progressCallback, cancellationToken);
-            using (sequence)
+            try
             {
-                return new GenerateResult
+                await TokenizePromptAsync(options);
+                using (var sequence = await GreedySearchAsync(options, progressCallback, cancellationToken))
                 {
-                    Score = sequence.Score,
-                    PenaltyScore = sequence.PenaltyScore,
-                    Result = Tokenizer.Decode(sequence.Tokens)
-                };
+                    return new GenerateResult
+                    {
+                        Score = sequence.Score,
+                        Result = Tokenizer.Decode(GetOutputTokens(sequence)).Trim()
+                    };
+                }
+            }
+            finally
+            {
+                ResetState();
             }
         }
 
@@ -54,25 +61,74 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Other
         /// <param name="cancellationToken">The cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
         public async Task<GenerateResult[]> RunAsync(SearchOptions options, IProgress<GenerateProgress> progressCallback = null, CancellationToken cancellationToken = default)
         {
-            await TokenizePromptAsync(options);
-
-            var sequences = await BeamSearchAsync(options, progressCallback, cancellationToken);
-            var results = new GenerateResult[sequences.Length];
-            for (int beam = 0; beam < sequences.Length; beam++)
+            try
             {
-                var sequence = sequences[beam];
-                using (sequence)
+                await TokenizePromptAsync(options);
+                var sequences = await BeamSearchAsync(options, progressCallback, cancellationToken);
+                try
                 {
-                    results[beam] = new GenerateResult
+                    var results = new GenerateResult[sequences.Length];
+                    for (int beam = 0; beam < sequences.Length; beam++)
                     {
-                        Beam = beam,
-                        Score = sequence.Score,
-                        PenaltyScore = sequence.PenaltyScore,
-                        Result = Tokenizer.Decode(sequence.Tokens)
-                    };
+                        results[beam] = new GenerateResult
+                        {
+                            Beam = beam,
+                            Score = sequences[beam].Score,
+                            PenaltyScore = sequences[beam].PenaltyScore,
+                            Result = Tokenizer.Decode(GetOutputTokens(sequences[beam])).Trim()
+                        };
+                    }
+                    return results;
+                }
+                finally
+                {
+                    sequences.Dispose();
                 }
             }
-            return results;
+            finally
+            {
+                ResetState();
+            }
+        }
+
+
+        /// <summary>
+        /// Tokenize the prompt and run the encoder, T5 inputs end with EOS (&lt;/s&gt;) and have no BOS.
+        /// </summary>
+        /// <param name="options">The options.</param>
+        protected override async Task TokenizePromptAsync(GenerateOptions options)
+        {
+            var tokenizerResult = await Tokenizer.EncodeAsync(options.Prompt);
+            var promptIds = tokenizerResult.InputIds.Memory.ToArray();
+            long[] inputIds = promptIds.Length > 0 && promptIds[^1] == Tokenizer.EOS
+                ? promptIds
+                : [.. promptIds, Tokenizer.EOS];
+            TokenizerOutput = new TokenizerResult(inputIds, Enumerable.Repeat(1L, inputIds.Length).ToArray());
+            EncoderOutput = await RunEncoderAsync();
+        }
+
+
+        /// <summary>
+        /// Gets the token processors, the lengths count generated tokens.
+        /// </summary>
+        /// <param name="options">The options.</param>
+        protected override ITokenProcessor[] GetTokenProcessors(GenerateOptions options)
+        {
+            return
+            [
+                new EOSTokenProcessor(options.MinLength + 1, Tokenizer.EOS), // + the decoder start token
+                new MaxLengthTokenProcessor(options.MaxLength + 1)
+            ];
+        }
+
+
+        /// <summary>
+        /// Gets the generated tokens, without the decoder start token (&lt;pad&gt;).
+        /// </summary>
+        /// <param name="sequence">The sequence.</param>
+        protected override IEnumerable<long> GetOutputTokens(Sequence sequence)
+        {
+            return sequence.Tokens.Skip(1);
         }
 
 
@@ -103,6 +159,7 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Other
         /// <returns>SummaryPipeline.</returns>
         public static SummaryPipeline Create(ExecutionProvider encoderProvider, ExecutionProvider decoderProvider, string modelPath, string tokenizerModel = "spiece.model", string decoderModel = "decoder_model_merged.onnx", string encoderModel = "encoder_model.onnx")
         {
+            // t5-small, the cache and hidden sizes are read from the models and these are the fallback
             var config = new SummaryConfig
             {
                 Tokenizer = new T5Tokenizer(new TokenizerConfig

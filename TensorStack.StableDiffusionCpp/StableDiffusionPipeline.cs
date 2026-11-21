@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using TensorStack.Common;
+using TensorStack.Common.Pipeline;
 using TensorStack.Common.Tensor;
 using TensorStack.StableDiffusionCpp.Common;
 using TensorStack.StableDiffusionCpp.Native;

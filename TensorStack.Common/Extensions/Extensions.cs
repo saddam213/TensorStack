@@ -101,11 +101,12 @@ namespace TensorStack.Common
 
         public static int IndexOf<T>(this IReadOnlyList<T> list, Func<T, bool> itemSelector) where T : IEquatable<T>
         {
-            var item = list.FirstOrDefault(itemSelector);
-            if (item == null)
-                return -1;
-
-            return IndexOf(list, item);
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (itemSelector(list[i]))
+                    return i;
+            }
+            return -1;
         }
 
 

@@ -1,6 +1,7 @@
 // Copyright (c) Adam Clark. All rights reserved.
 // Licensed under the Apache 2.0 License.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -10,6 +11,7 @@ using TensorStack.Common.Pipeline;
 using TensorStack.Common.Tensor;
 using TensorStack.OnnxRuntime;
 using TensorStack.OnnxRuntime.LLM.Common;
+using TensorStack.OnnxRuntime.LLM.Processing;
 using TensorStack.OnnxRuntime.LLM.Tokenizers;
 
 namespace TensorStack.OnnxRuntime.LLM.Pipelines.Florence
@@ -18,6 +20,8 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Florence
          IPipeline<GenerateResult, FlorenceOptions, GenerateProgress>,
          IPipeline<GenerateResult[], FlorenceSearchOptions, GenerateProgress>
     {
+        private const int StartLength = 2;
+        private const int MaxTargetPositions = 1024;
         private readonly FlorenceConfig _configuration;
         private readonly PreProcessor _preProcessor;
         private readonly PostProcessor _postProcessor;
@@ -28,12 +32,7 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Florence
         /// <summary>
         /// Initializes a new instance of the <see cref="FlorencePipeline"/> class.
         /// </summary>
-        /// <param name="configuration">The configuration.</param>
-        /// <param name="tokenizerPath">The tokenizer path.</param>
-        /// <param name="embedsConfig">The embeds configuration.</param>
-        /// <param name="encoderConfig">The encoder configuration.</param>
-        /// <param name="visionConfig">The vision configuration.</param>
-        /// <param name="decoderConfig">The decoder configuration.</param>
+        /// <param name="configuration">The configuration with the tokenizer, embeds, vision, encoder and decoder models.</param>
         public FlorencePipeline(FlorenceConfig configuration)
             : base(configuration)
         {
@@ -50,7 +49,7 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Florence
         /// </summary>
         public override async Task LoadAsync(CancellationToken cancellationToken = default)
         {
-            await base.UnloadAsync(cancellationToken);
+            await base.LoadAsync(cancellationToken);
             await Task.WhenAll
             (
                 _modelEmbeds.LoadAsync(cancellationToken: cancellationToken),
@@ -82,57 +81,130 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Florence
         /// <returns>A Task&lt;GenerateResult&gt; representing the asynchronous operation.</returns>
         public virtual async Task<GenerateResult> RunAsync(FlorenceOptions options, IProgress<GenerateProgress> progressCallback = null, CancellationToken cancellationToken = default)
         {
-            var textPrompt = _preProcessor.ProcessPrompt(options);
-            var imagePrompt = _preProcessor.ProcessImage(options);
-
-            TokenizerOutput = await Tokenizer.EncodeAsync(textPrompt);
-            var embedsOutput = await RunTextEmbedAsync(TokenizerOutput.InputIds);
-            _visionOutput = await RunVisionEncoderAsync(embedsOutput, imagePrompt);
-            EncoderOutput = await RunEncoderAsync();
-
-            var sequence = await GreedySearchAsync(options, progressCallback, cancellationToken);
-            using (sequence)
+            try
             {
-                var processedBeamOutput = _postProcessor.Process(options, sequence.Tokens);
-                return new GenerateResult
+                await EncodeInputsAsync(options);
+                using (var sequence = await GreedySearchAsync(options, progressCallback, cancellationToken))
                 {
-                    Score = sequence.Score,
-                    Result = processedBeamOutput.Result,
-                    CoordinateResults = processedBeamOutput.CoordinateResults
-                };
+                    var processedOutput = _postProcessor.Process(options, GetOutputTokens(sequence).ToArray());
+                    return new GenerateResult
+                    {
+                        Score = sequence.Score,
+                        Result = processedOutput.Result,
+                        CoordinateResults = processedOutput.CoordinateResults
+                    };
+                }
+            }
+            finally
+            {
+                ResetState();
             }
         }
 
 
+        /// <summary>
+        /// Run Florence pipeline with beam search
+        /// </summary>
+        /// <param name="options">The options.</param>
+        /// <param name="progressCallback">The progress callback.</param>
+        /// <param name="cancellationToken">The cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
+        /// <returns>The results, best first.</returns>
         public virtual async Task<GenerateResult[]> RunAsync(FlorenceSearchOptions options, IProgress<GenerateProgress> progressCallback = null, CancellationToken cancellationToken = default)
         {
-            var textPrompt = _preProcessor.ProcessPrompt(options);
-            var imagePrompt = _preProcessor.ProcessImage(options);
-
-            TokenizerOutput = await Tokenizer.EncodeAsync(textPrompt);
-            var embedsOutput = await RunTextEmbedAsync(TokenizerOutput.InputIds);
-            _visionOutput = await RunVisionEncoderAsync(embedsOutput, imagePrompt);
-            EncoderOutput = await RunEncoderAsync();
-
-            var sequences = await BeamSearchAsync(options, progressCallback, cancellationToken);
-            var results = new GenerateResult[sequences.Length];
-            for (int beam = 0; beam < sequences.Length; beam++)
+            try
             {
-                var sequence = sequences[beam];
-                using (sequence)
+                await EncodeInputsAsync(options);
+                var sequences = await BeamSearchAsync(options, progressCallback, cancellationToken);
+                try
                 {
-                    var processedBeamOutput = _postProcessor.Process(options, sequence.Tokens);
-                    results[beam] = new GenerateResult
+                    var results = new GenerateResult[sequences.Length];
+                    for (int beam = 0; beam < sequences.Length; beam++)
                     {
-                        Beam = beam,
-                        Score = sequence.Score,
-                        PenaltyScore = sequence.PenaltyScore,
-                        Result = processedBeamOutput.Result,
-                        CoordinateResults = processedBeamOutput.CoordinateResults
-                    };
+                        var processedOutput = _postProcessor.Process(options, GetOutputTokens(sequences[beam]).ToArray());
+                        results[beam] = new GenerateResult
+                        {
+                            Beam = beam,
+                            Score = sequences[beam].Score,
+                            PenaltyScore = sequences[beam].PenaltyScore,
+                            Result = processedOutput.Result,
+                            CoordinateResults = processedOutput.CoordinateResults
+                        };
+                    }
+                    return results;
+                }
+                finally
+                {
+                    sequences.Dispose();
                 }
             }
-            return results;
+            finally
+            {
+                ResetState();
+            }
+        }
+
+
+        /// <summary>
+        /// Tokenizes the task prompt and runs the text embed, vision encoder and encoder models.
+        /// </summary>
+        /// <param name="options">The options.</param>
+        private async Task EncodeInputsAsync(FlorenceOptions options)
+        {
+            // Prompt
+            var textPrompt = _preProcessor.ProcessPrompt(options);
+            var imagePrompt = _preProcessor.ProcessImage(options);
+            TokenizerOutput = await Tokenizer.EncodeAsync(textPrompt);
+
+            // Vision + text embeds
+            var embedsOutput = await RunTextEmbedAsync(TokenizerOutput.InputIds);
+            _visionOutput = await RunVisionEncoderAsync(embedsOutput, imagePrompt);
+
+            // Encoder
+            EncoderOutput = await RunEncoderAsync();
+        }
+
+
+        /// <summary>
+        /// Releases the per-run tokenizer, vision and encoder outputs.
+        /// </summary>
+        protected override void ResetState()
+        {
+            base.ResetState();
+            _visionOutput = null;
+        }
+
+
+        /// <summary>
+        /// Initialize the decoder, the sequence starts with the decoder start token (&lt;/s&gt;) and the forced BOS (&lt;s&gt;) as Florence-2 is BART based.
+        /// </summary>
+        /// <param name="options">The options.</param>
+        protected override async Task<Sequence> InitializeAsync(FlorenceOptions options)
+        {
+            return new Sequence(await CreateCacheAsync(), Tokenizer.EOS, Tokenizer.BOS);
+        }
+
+
+        /// <summary>
+        /// Gets the token processors, the lengths count generated tokens and are limited to the decoder positional embedding.
+        /// </summary>
+        /// <param name="options">The options.</param>
+        protected override ITokenProcessor[] GetTokenProcessors(FlorenceOptions options)
+        {
+            return
+            [
+                new EOSTokenProcessor(options.MinLength + StartLength, Tokenizer.EOS),
+                new MaxLengthTokenProcessor(Math.Clamp(options.MaxLength + StartLength, StartLength + 1, MaxTargetPositions))
+            ];
+        }
+
+
+        /// <summary>
+        /// Gets the generated tokens, without the decoder start and BOS tokens.
+        /// </summary>
+        /// <param name="sequence">The sequence.</param>
+        protected override IEnumerable<long> GetOutputTokens(Sequence sequence)
+        {
+            return sequence.Tokens.Skip(StartLength);
         }
 
 
@@ -163,9 +235,12 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Florence
         /// <returns>A Task&lt;Tensor`1&gt; representing the asynchronous operation.</returns>
         protected override async Task<Tensor<float>> RunDecoderAsync(Sequence sequence)
         {
+            // The first run takes every start token, later runs only the newest token
             var modelMetadata = await Decoder.LoadAsync();
-            var useCacheBranch = sequence.Initialize(TokenizerOutput.Length);
-            var inputIds = new Tensor<long>(new long[] { sequence.Tokens[^1] }, [1, 1]);
+            var useCacheBranch = sequence.Initialize(sequence.Length);
+            var inputIds = useCacheBranch
+                ? new Tensor<long>(new long[] { sequence.Tokens[^1] }, [1, 1])
+                : new Tensor<long>(sequence.Tokens.ToArray(), [1, sequence.Length]);
             var inputEmbeds = await RunTextEmbedAsync(inputIds);
             using (var parameters = new ModelParameters(modelMetadata))
             {
@@ -185,11 +260,16 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Florence
                 var modelResult = Decoder.RunInference(parameters);
                 using (var logitsResult = modelResult[0])
                 {
-                    var logits = logitsResult.ToTensor();
-                    var presentKeyValues = modelResult.ToArray()[1..];
+                    // Logits for the last position only
+                    var dimension = logitsResult.GetDimensions();
+                    var logits = logitsResult.ToTensor(dimension[1..]);
+                    if (!useCacheBranch)
+                        logits = logits.Split().LastOrDefault();
 
+                    // Cache, the cache takes ownership of the present values
+                    var presentKeyValues = modelResult.Skip(1).ToArray();
                     sequence.UpdateCache(presentKeyValues, useCacheBranch);
-                    return logits.Reshape([logits.Dimensions[0], logits.Dimensions[2]]);
+                    return logits;
                 }
             }
         }
@@ -243,8 +323,9 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Florence
 
 
         /// <summary>
-        /// Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.
+        /// Releases the embeds and vision models with the base models.
         /// </summary>
+        /// <param name="disposing"><c>true</c> when called from Dispose.</param>
         protected override void Dispose(bool disposing)
         {
             if (disposing)
@@ -261,6 +342,7 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Florence
         /// </summary>
         /// <param name="provider">The provider.</param>
         /// <param name="modelPath">The model path.</param>
+        /// <param name="modelType">Type of the model.</param>
         /// <param name="encoderModel">The encoder model.</param>
         /// <param name="decoderModel">The decoder model.</param>
         /// <param name="embedModel">The embed model.</param>

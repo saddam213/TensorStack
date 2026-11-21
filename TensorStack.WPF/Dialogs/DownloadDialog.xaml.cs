@@ -4,6 +4,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using TensorStack.Common;
+using TensorStack.Common.Common;
 using TensorStack.WPF.Controls;
 using TensorStack.WPF.Services;
 
@@ -15,7 +16,7 @@ namespace TensorStack.WPF.Dialogs
     public partial class DownloadDialog : DialogControl
     {
         private readonly DownloadService _downloadService;
-        private readonly Progress<DownloadProgress> _downloadCallback;
+        private readonly Progress<FileDownloadProgress> _downloadCallback;
         private string _message;
         private double _progress;
         private string _downloadSource;
@@ -32,7 +33,7 @@ namespace TensorStack.WPF.Dialogs
         public DownloadDialog(DownloadService downloadService)
         {
             _downloadService = downloadService;
-            _downloadCallback = new Progress<DownloadProgress>(OnDownloadProgress);
+            _downloadCallback = new Progress<FileDownloadProgress>(OnDownloadProgress);
             NoCommand = new AsyncRelayCommand(CloseAsync);
             YesCommand = new AsyncRelayCommand(Yes);
             InitializeComponent();
@@ -132,7 +133,7 @@ namespace TensorStack.WPF.Dialogs
         }
 
 
-        private void OnDownloadProgress(DownloadProgress progress)
+        private void OnDownloadProgress(FileDownloadProgress progress)
         {
             Progress = progress.TotalProgress;
             TotalSize = progress.TotalSize / 1024.0 / 1024.0;

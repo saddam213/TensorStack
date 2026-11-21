@@ -4,10 +4,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
-using System.Net.Http;
 using System.Threading.Tasks;
 using TensorStack.Common;
 using TensorStack.Common.Common;
+using TensorStack.Common.Pipeline;
 using TensorStack.HuggingFace.Common;
 
 namespace TensorStack.HuggingFace
@@ -15,7 +15,7 @@ namespace TensorStack.HuggingFace
     /// <summary>
     /// Install/Manage Python portable installation and virtual environment creation
     /// </summary>
-    public class HuggingFaceBackend : Backend<PipelineProgress>, IVendorBackend
+    public class HuggingFaceBackend : Backend, IVendorBackend
     {
         private ILogger _logger;
         private string _pythonPath;
@@ -223,15 +223,7 @@ namespace TensorStack.HuggingFace
             if (!File.Exists(downloadPath))
             {
                 LogProgress($"Download Python {_pythonVersion}...");
-                using (var httpClient = new HttpClient())
-                using (var response = await httpClient.GetAsync(pythonUrl))
-                {
-                    response.EnsureSuccessStatusCode();
-                    using (var stream = new FileStream(downloadPath, FileMode.Create, FileAccess.Write, FileShare.None))
-                    {
-                        await response.Content.CopyToAsync(stream);
-                    }
-                }
+                await DownloadAsync([new FileDownload(pythonUrl, downloadPath)]);
                 LogProgress("Python Download Complete.");
             }
 

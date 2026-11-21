@@ -1,10 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
-using TensorStack.Common.Pipeline;
 using TensorStack.Common.Tensor;
 
-namespace TensorStack.LlamaCpp.Common
+namespace TensorStack.Common.Pipeline
 {
     public record PipelineProgress : IRunProgress
     {

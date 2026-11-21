@@ -17,12 +17,13 @@ namespace TensorStack.OnnxRuntime.LLM
         /// Initializes a new instance of the <see cref="Sequence"/> class.
         /// </summary>
         /// <param name="cache">The cache.</param>
-        /// <param name="bos">The bos.</param>
+        /// <param name="startSequence">The start tokens, e.g. BOS or a decoder prompt.</param>
         public Sequence(IKVCache cache, params List<long> startSequence)
         {
             _cache = cache;
             Tokens = startSequence;
         }
+
 
         /// <summary>
         /// Initializes a new instance of the <see cref="Sequence"/> class.
@@ -63,7 +64,7 @@ namespace TensorStack.OnnxRuntime.LLM
         public Tensor<float> LastHiddenState => _lastHiddenState;
 
         /// <summary>
-        /// Gets or sets the sequnece score.
+        /// Gets or sets the sequence score, the sum of the token log probabilities.
         /// </summary>
         public float Score { get; set; }
 
@@ -79,9 +80,10 @@ namespace TensorStack.OnnxRuntime.LLM
 
 
         /// <summary>
-        /// Initializes the sequence with the specified initial length.
+        /// Initializes the cache with the specified initial length if it is not initialized yet.
         /// </summary>
         /// <param name="initialLength">The initial length.</param>
+        /// <returns><c>true</c> if the cache was already initialized, i.e. the decoder should use the cache branch.</returns>
         public bool Initialize(int initialLength)
         {
             var isInitialized = _cache.IsInitialized;
@@ -92,15 +94,22 @@ namespace TensorStack.OnnxRuntime.LLM
 
 
         /// <summary>
-        /// Updates the cache.
+        /// Updates the cache, the cache takes ownership of the values.
         /// </summary>
-        /// <param name="currentValues">The current values.</param>
-        /// <param name="useBranchCache">if set to <c>true</c> use branch cache.</param>
+        /// <param name="currentValues">The present key/values.</param>
+        /// <param name="useBranchCache">if set to <c>true</c> the decoder ran with the cache branch.</param>
+        /// <param name="lastHiddenState">The last hidden state, if captured.</param>
         public void UpdateCache(OrtValue[] currentValues, bool useBranchCache, Tensor<float> lastHiddenState = default)
         {
             _lastHiddenState = lastHiddenState;
             _cache.Update(currentValues, useBranchCache);
         }
+
+
+        /// <summary>
+        /// Gets the sequence this one was branched from, set until <see cref="AttachCache(bool)"/> is called.
+        /// </summary>
+        public Sequence Parent { get; private set; }
 
 
         /// <summary>
@@ -114,6 +123,39 @@ namespace TensorStack.OnnxRuntime.LLM
 
 
         /// <summary>
+        /// Branches this sequence without copying the cache, call <see cref="AttachCache(bool)"/> before running it.
+        /// Lets beam search score many candidates and only copy the cache of the ones it keeps.
+        /// </summary>
+        /// <returns>The branched sequence.</returns>
+        public Sequence Branch()
+        {
+            return new Sequence([.. Tokens], Score, null) { Parent = this };
+        }
+
+
+        /// <summary>
+        /// Attaches the parent's cache to a branched sequence.
+        /// </summary>
+        /// <param name="takeOwnership">if set to <c>true</c> the parent's cache is moved instead of cloned, the parent is left without one.</param>
+        public void AttachCache(bool takeOwnership)
+        {
+            if (Parent is null)
+                return;
+
+            if (takeOwnership)
+            {
+                _cache = Parent._cache;
+                Parent._cache = null;
+            }
+            else
+            {
+                _cache = Parent._cache.Clone();
+            }
+            Parent = null;
+        }
+
+
+        /// <summary>
         /// Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.
         /// </summary>
         public void Dispose()
@@ -121,6 +163,7 @@ namespace TensorStack.OnnxRuntime.LLM
             Tokens.Clear();
             _cache?.Dispose();
             _cache = null;
+            Parent = null;
         }
     }
 }

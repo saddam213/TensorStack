@@ -1,4 +1,4 @@
-// Copyright (c) Adam Clark. All rights reserved.
+﻿// Copyright (c) Adam Clark. All rights reserved.
 // Licensed under the Apache 2.0 License.
 using System;
 using System.Collections.Generic;
@@ -7,89 +7,43 @@ namespace TensorStack.OnnxRuntime.LLM
 {
     public sealed class SequenceComparer : IEqualityComparer<Sequence>
     {
-        private readonly HashSet<long> _specialTokens;
-        private int _compareLength;
-
         /// <summary>
-        /// Initializes a new instance of the <see cref="SequenceComparer"/> class.
+        /// Determines whether the sequences have identical tokens.
         /// </summary>
-        /// <param name="specialTokens">The special tokens.</param>
-        /// <param name="compareLength">Length of the compare.</param>
-        public SequenceComparer(IReadOnlyDictionary<long, string> specialTokens, int compareLength = int.MaxValue)
-        {
-            _specialTokens = [.. specialTokens.Keys];
-            _compareLength = Math.Max(1, compareLength);
-        }
-
-
-        /// <summary>
-        /// Determines whether the specified objects are equal.
-        /// </summary>
-        /// <param name="x">The first object of type <paramref name="T" /> to compare.</param>
-        /// <param name="y">The second object of type <paramref name="T" /> to compare.</param>
-        /// <returns><see langword="true" /> if the specified objects are equal; otherwise, <see langword="false" />.</returns>
+        /// <param name="x">The first sequence.</param>
+        /// <param name="y">The second sequence.</param>
+        /// <returns><c>true</c> if the sequences are duplicates; otherwise, <c>false</c>.</returns>
         public bool Equals(Sequence x, Sequence y)
         {
-            if (x == null || y == null)
+            if (ReferenceEquals(x, y))
+                return true;
+            if (x is null || y is null)
                 return false;
 
-            int cx = 0, cy = 0;
-            var xt = x.Tokens;
-            var yt = y.Tokens;
-            int xi = 0, yi = 0;
-            while (xi < xt.Count && yi < yt.Count && cx < _compareLength && cy < _compareLength)
+            var xTokens = x.Tokens;
+            var yTokens = y.Tokens;
+            if (xTokens.Count != yTokens.Count)
+                return false;
+
+            for (int i = xTokens.Count - 1; i >= 0; i--)
             {
-                while (xi < xt.Count && _specialTokens.Contains(xt[xi])) xi++;
-                while (yi < yt.Count && _specialTokens.Contains(yt[yi])) yi++;
-
-                if (xi >= xt.Count || yi >= yt.Count)
-                    break;
-
-                if (xt[xi] != yt[yi])
+                if (xTokens[i] != yTokens[i])
                     return false;
-
-                xi++; yi++;
-                cx++; cy++;
             }
-
-            return cx == cy;
+            return true;
         }
 
 
         /// <summary>
-        /// Returns a hash code for this instance.
+        /// Returns a hash code of the sequence tokens.
         /// </summary>
-        /// <param name="obj">The <see cref="T:System.Object" /> for which a hash code is to be returned.</param>
-        /// <returns>A hash code for this instance, suitable for use in hashing algorithms and data structures like a hash table.</returns>
-        public int GetHashCode(Sequence obj)
+        /// <param name="sequence">The sequence.</param>
+        public int GetHashCode(Sequence sequence)
         {
-            unchecked
-            {
-                var hash = 17;
-                var count = 0;
-                var tokens = obj.Tokens;
-                for (int i = 0; i < tokens.Count && count < _compareLength; i++)
-                {
-                    var t = tokens[i];
-                    if (_specialTokens.Contains(t))
-                        continue;
-
-                    hash = hash * 23 + t.GetHashCode();
-                    count++;
-                }
-                return hash;
-            }
+            var hash = new HashCode();
+            foreach (var token in sequence.Tokens)
+                hash.Add(token);
+            return hash.ToHashCode();
         }
-
-
-        /// <summary>
-        /// Sets the length.
-        /// </summary>
-        /// <param name="length">The length.</param>
-        public void SetLength(int length)
-        {
-            _compareLength = Math.Max(1, length);
-        }
-
     }
 }

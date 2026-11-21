@@ -5,8 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 
 namespace TensorStack.OnnxRuntime.LLM.Tokenizers
@@ -16,6 +14,7 @@ namespace TensorStack.OnnxRuntime.LLM.Tokenizers
         private readonly TokenizerConfig _configuration;
         private readonly SentencePieceTokenizer _tokenizer;
         private readonly IReadOnlyDictionary<long, string> _specialTokens;
+        private readonly Dictionary<long, string> _vocabulary;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="T5Tokenizer"/> class.
@@ -25,7 +24,10 @@ namespace TensorStack.OnnxRuntime.LLM.Tokenizers
         {
             _configuration = configuration;
             _tokenizer = CreateTokenizer();
-            _specialTokens = _tokenizer.SpecialTokens.ToDictionary(k => (long)k.Value, v => v.Key);
+            _specialTokens = (_tokenizer.SpecialTokens ?? new Dictionary<string, int>()).ToDictionary(k => (long)k.Value, v => v.Key);
+            _vocabulary = new Dictionary<long, string>();
+            foreach (var entry in _tokenizer.Vocabulary)
+                _vocabulary.TryAdd(entry.Value, entry.Key);
         }
 
         /// <summary>
@@ -108,7 +110,7 @@ namespace TensorStack.OnnxRuntime.LLM.Tokenizers
         /// <param name="considerSpecialTokens">if set to <c>true</c> [consider special tokens].</param>
         public string Decode(int token, bool considerSpecialTokens = false)
         {
-            return Decode(token);
+            return Decode((long)token, considerSpecialTokens);
         }
 
 
@@ -119,59 +121,36 @@ namespace TensorStack.OnnxRuntime.LLM.Tokenizers
         /// <param name="considerSpecialTokens">if set to <c>true</c> [consider special tokens].</param>
         public string Decode(long token, bool considerSpecialTokens = false)
         {
-            var vocabResult = _tokenizer.Vocabulary.FirstOrDefault(x => x.Value == token);
-            if (vocabResult.Key is not null)
-                return vocabResult.Key.Replace('▁', ' ');
+            if (_specialTokens.TryGetValue(token, out var specialToken))
+                return considerSpecialTokens ? specialToken : string.Empty;
 
-            if (considerSpecialTokens)
-            {
-                var specialToken = _tokenizer.SpecialTokens.FirstOrDefault(x => x.Value == token);
-                if (specialToken.Key is not null)
-                    return specialToken.Key.Replace('▁', ' ');
-            }
+            if (_vocabulary.TryGetValue(token, out var vocabToken))
+                return vocabToken.Replace('▁', ' ');
+
             return string.Empty;
         }
 
 
         /// <summary>
-        /// Creates the tokenizer.
+        /// Creates the tokenizer, a Unigram tokenizer.json (T5) is preferred, otherwise the SentencePiece model file is read.
+        /// The configuration path is the model file or its folder, Microsoft.ML.Tokenizers 3.0 fails to load T5 spiece.model files.
         /// </summary>
-        /// <returns>SentencePieceTokenizer.</returns>
         private SentencePieceTokenizer CreateTokenizer()
         {
-            var specialTokens = GetSpecialTokens(_configuration.Path);
-            using (var fileStream = File.OpenRead(_configuration.Path))
+            var folder = Directory.Exists(_configuration.Path) ? _configuration.Path : Path.GetDirectoryName(_configuration.Path);
+            var tokenizerJson = TokenizerJson.Load(folder);
+            if (string.Equals(tokenizerJson?.ModelType, "Unigram", StringComparison.OrdinalIgnoreCase))
             {
-                return SentencePieceTokenizer.Create(fileStream, addBeginOfSentence: false, addEndOfSentence: true, specialTokens);
-            }
-        }
-
-
-        /// <summary>
-        /// Gets the special tokens.
-        /// </summary>
-        /// <param name="tokeizerModelPath">The tokeizer model path.</param>
-        private Dictionary<string, int> GetSpecialTokens(string tokeizerModelPath)
-        {
-            try
-            {
-                var tokenizerConfig = Path.Combine(Path.GetDirectoryName(tokeizerModelPath), "tokenizer.json");
-                if (!File.Exists(tokenizerConfig))
-                    return null;
-
-                using (var tokenizerConfigFile = File.OpenRead(tokenizerConfig))
+                using (var jsonStream = File.OpenRead(TokenizerJson.GetPath(folder)))
                 {
-                    var sentencePieceConfig = JsonSerializer.Deserialize<SentencePieceConfig>(tokenizerConfigFile);
-                    if (sentencePieceConfig is null || sentencePieceConfig.AddedTokens is null)
-                        return null;
-
-
-                    return sentencePieceConfig.AddedTokens.ToDictionary(k => k.Content, v => v.Id);
+                    return SentencePieceTokenizer.CreateFromTokenizerJson(jsonStream, addBeginningOfSentence: false, addEndOfSentence: true);
                 }
             }
-            catch (Exception)
+
+            var specialTokens = tokenizerJson?.AddedTokens.ToDictionary(k => k.Value, v => (int)v.Key);
+            using (var fileStream = File.OpenRead(_configuration.Path))
             {
-                return null;
+                return SentencePieceTokenizer.Create(fileStream, addBeginningOfSentence: false, addEndOfSentence: true, specialTokens);
             }
         }
 
@@ -179,25 +158,6 @@ namespace TensorStack.OnnxRuntime.LLM.Tokenizers
         /// <summary>
         /// Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.
         /// </summary>
-        public void Dispose()
-        {
-        }
-
-
-        private record SentencePieceConfig
-        {
-            [JsonPropertyName("added_tokens")]
-            public AddedToken[] AddedTokens { get; set; }
-        }
-
-
-        private record AddedToken
-        {
-            [JsonPropertyName("id")]
-            public int Id { get; set; }
-
-            [JsonPropertyName("content")]
-            public string Content { get; set; }
-        }
+        public void Dispose() { }
     }
 }

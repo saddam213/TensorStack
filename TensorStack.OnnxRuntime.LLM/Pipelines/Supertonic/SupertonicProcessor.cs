@@ -1,4 +1,6 @@
-﻿using System;
+﻿// Copyright (c) Adam Clark. All rights reserved.
+// Licensed under the Apache 2.0 License.
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -11,9 +13,9 @@ using TensorStack.Common.Tensor;
 namespace TensorStack.OnnxRuntime.LLM.Pipelines.Supertonic
 {
     /// <summary>
-    /// Handle input text & voice styles for Supertonic.
+    /// Handles the input text and voice styles for Supertonic.
     /// </summary>
-    public class SupertonicProcessor
+    public sealed class SupertonicProcessor
     {
         private readonly IReadOnlyDictionary<int, long> _indexer;
         private readonly IReadOnlyDictionary<string, VoiceStyle> _voiceStyles;
@@ -23,16 +25,15 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Supertonic
         /// </summary>
         /// <param name="indexerPath">The indexer path.</param>
         /// <param name="voiceStylePath">The voice style path.</param>
-        /// <exception cref="System.Exception">No valid indexer file found</exception>
-        /// <exception cref="System.Exception">No valid voice files found</exception>
+        /// <exception cref="InvalidDataException">The indexer is empty or no voice style file is valid.</exception>
         public SupertonicProcessor(string indexerPath, string voiceStylePath)
         {
             _indexer = LoadIndexer(indexerPath);
             _voiceStyles = LoadVoiceStyles(voiceStylePath);
             if (_indexer.Count == 0)
-                throw new Exception("No valid indexer file found");
+                throw new InvalidDataException("No valid indexer file found");
             if (_voiceStyles.Count == 0)
-                throw new Exception("No valid voice files found");
+                throw new InvalidDataException("No valid voice files found");
         }
 
         /// <summary>
@@ -42,14 +43,17 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Supertonic
 
 
         /// <summary>
-        /// Gets the TextIds in processable chunks.
+        /// Gets the text ids in processable chunks.
         /// </summary>
         /// <param name="textInput">The text input.</param>
-        /// <returns>List&lt;Tensor&lt;System.Int64&gt;&gt;.</returns>
+        /// <param name="language">The language tag (e.g. en, ko), null for models without language tags.</param>
+        /// <returns>The text ids [1, length] of each chunk.</returns>
         public List<Tensor<long>> GetTextIds(string textInput, string language)
         {
+            // Korean packs more speech per character
+            var maxLength = string.Equals(language, "ko", StringComparison.OrdinalIgnoreCase) ? 120 : 300;
             var textInputChunks = new List<Tensor<long>>();
-            foreach (var textInputChunk in ChunkText(textInput))
+            foreach (var textInputChunk in ChunkText(textInput, maxLength))
             {
                 textInputChunks.Add(GetTextIdsInternal(textInputChunk, language));
             }
@@ -61,20 +65,21 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Supertonic
         /// Gets the voice style.
         /// </summary>
         /// <param name="styleName">Name of the style.</param>
-        /// <returns>VoiceStyle.</returns>
+        /// <returns>The style, or the first style by name when it is not found.</returns>
         public VoiceStyle GetVoiceStyle(string styleName)
         {
-            if (string.IsNullOrEmpty(styleName) || !_voiceStyles.ContainsKey(styleName))
-                return _voiceStyles.Values.First();
+            if (!string.IsNullOrEmpty(styleName) && _voiceStyles.TryGetValue(styleName, out var voiceStyle))
+                return voiceStyle;
 
-            return _voiceStyles[styleName];
+            return _voiceStyles.Values.First();
         }
 
 
         /// <summary>
-        /// Gets the textds.
+        /// Gets the text ids of one chunk.
         /// </summary>
         /// <param name="textInput">The text input.</param>
+        /// <param name="language">The language tag, or null.</param>
         private Tensor<long> GetTextIdsInternal(string textInput, string language)
         {
             var processedText = PreprocessText(textInput, language);
@@ -112,7 +117,7 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Supertonic
 
             foreach (var paragraph in paragraphs)
             {
-                var sentences = sentenceRegex.Split(paragraph);
+                var sentences = sentenceRegex.Split(paragraph).SelectMany(s => SplitLongSentence(s, maxLen));
                 string currentChunk = "";
 
                 foreach (var sentence in sentences)
@@ -150,6 +155,37 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Supertonic
             }
 
             return chunks;
+        }
+
+
+        /// <summary>
+        /// Splits a sentence longer than the max length, at the last comma, or else the last space, before the limit.
+        /// </summary>
+        /// <param name="sentence">The sentence.</param>
+        /// <param name="maxLen">The maximum length.</param>
+        private static IEnumerable<string> SplitLongSentence(string sentence, int maxLen)
+        {
+            var remaining = sentence.Trim();
+            while (remaining.Length > maxLen)
+            {
+                var splitIndex = remaining.LastIndexOf(", ", maxLen - 1, StringComparison.Ordinal);
+                if (splitIndex > 0)
+                {
+                    splitIndex += 1; // keep the comma
+                }
+                else
+                {
+                    splitIndex = remaining.LastIndexOf(' ', maxLen - 1);
+                    if (splitIndex <= 0)
+                        splitIndex = maxLen;
+                }
+
+                yield return remaining[..splitIndex].Trim();
+                remaining = remaining[splitIndex..].Trim();
+            }
+
+            if (remaining.Length > 0)
+                yield return remaining;
         }
 
 
@@ -216,10 +252,10 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Supertonic
 
 
         /// <summary>
-        /// Preprocesses the text.
+        /// Preprocesses the text, matching the reference Supertonic UnicodeProcessor.
         /// </summary>
         /// <param name="text">The text.</param>
-        /// <returns>System.String.</returns>
+        /// <param name="language">The language tag wrapped around the text, or null.</param>
         private static string PreprocessText(string text, string language)
         {
             // TODO: Need advanced normalizer for better performance
@@ -318,31 +354,39 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Supertonic
 
 
         /// <summary>
-        /// Creates a tensor from VoiceData.
+        /// Creates a tensor from the voice data.
         /// </summary>
         /// <param name="styleData">The style data.</param>
-        /// <returns>Tensor&lt;System.Single&gt;.</returns>
+        /// <exception cref="InvalidDataException">The data is missing or does not match its dimensions.</exception>
         private static Tensor<float> CreateTensor(VoiceDataJson styleData)
         {
-            var idx = 0;
-            var dims = styleData.Dimensions;
+            var dims = styleData?.Dimensions;
+            var data = styleData?.Data;
+            if (dims is null || dims.Length != 3 || data is null || data.Length != dims[0] || data.Any(d => d is null || d.Length != dims[1] || d.Any(t => t is null || t.Length != dims[2])))
+                throw new InvalidDataException("Voice style data does not match its dimensions");
+
+            var index = 0;
             var tensor = new Tensor<float>(dims);
+            var span = tensor.Memory.Span;
             for (int b = 0; b < dims[0]; b++)
                 for (int d = 0; d < dims[1]; d++)
                     for (int t = 0; t < dims[2]; t++)
-                        tensor.Memory.Span[idx++] = styleData.Data[b][d][t];
+                        span[index++] = data[b][d][t];
             return tensor;
         }
 
 
         /// <summary>
-        /// Loads the voice styles.
+        /// Loads the voice styles, ordered by name, files that are not valid voice styles are skipped.
         /// </summary>
         /// <param name="stylePath">The style path.</param>
         private static Dictionary<string, VoiceStyle> LoadVoiceStyles(string stylePath)
         {
             var voiceStyles = new Dictionary<string, VoiceStyle>();
-            foreach (var styleFile in Directory.EnumerateFiles(stylePath, "*.json", SearchOption.TopDirectoryOnly))
+            var styleFiles = Directory
+                .EnumerateFiles(stylePath, "*.json", SearchOption.TopDirectoryOnly)
+                .Order(StringComparer.OrdinalIgnoreCase);
+            foreach (var styleFile in styleFiles)
             {
                 try
                 {
@@ -354,11 +398,10 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Supertonic
                         var name = Path.GetFileNameWithoutExtension(styleFile);
                         voiceStyles.Add(name, new VoiceStyle(name, globalTensor, dropoutTensor));
                     }
-
                 }
-                catch (Exception)
+                catch (Exception ex) when (ex is JsonException or IOException or InvalidDataException)
                 {
-                    // TODO:
+                    // Not a voice style file (other json in the folder, or a truncated download), skip it
                 }
             }
             return voiceStyles;

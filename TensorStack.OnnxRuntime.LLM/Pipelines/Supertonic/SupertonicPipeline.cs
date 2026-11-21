@@ -1,8 +1,9 @@
-﻿using System;
+﻿// Copyright (c) Adam Clark. All rights reserved.
+// Licensed under the Apache 2.0 License.
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using TensorStack.Common;
@@ -19,7 +20,7 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Supertonic
         /// <summary>
         /// Initializes a new instance of the <see cref="SupertonicPipeline"/> class.
         /// </summary>
-        /// <param name="config">The configuration.</param>
+        /// <param name="configuration">The configuration.</param>
         public SupertonicPipeline(SupertonicConfig configuration)
         {
             Configuration = configuration;
@@ -30,12 +31,12 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Supertonic
             Decoder = new ModelSession(configuration.DecoderConfig);
         }
 
-        public SupertonicConfig Configuration { get; init; }
-        public SupertonicProcessor Processor { get; init; }
-        public ModelSession Prediction { get; init; }
-        public ModelSession Encoder { get; init; }
-        public ModelSession Estimator { get; init; }
-        public ModelSession Decoder { get; init; }
+        public SupertonicConfig Configuration { get; }
+        public SupertonicProcessor Processor { get; }
+        public ModelSession Prediction { get; }
+        public ModelSession Encoder { get; }
+        public ModelSession Estimator { get; }
+        public ModelSession Decoder { get; }
         public IEnumerable<string> VoiceStyles => Processor.VoiceStyles;
 
 
@@ -74,11 +75,18 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Supertonic
         /// <param name="cancellationToken">The cancellation token.</param>
         public async Task<AudioTensor> RunAsync(SupertonicOptions options, IProgress<RunProgress> progressCallback = null, CancellationToken cancellationToken = default)
         {
-            var totalDuration = 0.0f;
+            if (string.IsNullOrWhiteSpace(options.TextInput))
+                throw new ArgumentException("No text to speak", nameof(options));
+            if (options.Speed <= 0)
+                throw new ArgumentOutOfRangeException(nameof(options), options.Speed, "Speed must be greater than 0");
+
             var audioBuffer = new List<float>();
             var voiceStyle = Processor.GetVoiceStyle(options.VoiceStyle);
-            var silenceLength = (int)(options.SilenceDuration * Configuration.SampleRate);
+            var silenceLength = (int)(Math.Max(0, options.SilenceDuration) * Configuration.SampleRate);
             var silenceBuffer = new float[silenceLength];
+
+            // One random source per run, so each chunk gets its own noise
+            var random = options.Seed > 0 ? new Random(options.Seed) : new Random();
 
             // Process text
             var textChunks = Processor.GetTextIds(options.TextInput, options.Language);
@@ -92,24 +100,18 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Supertonic
 
             foreach (var textIds in textChunks)
             {
-                var result = await RunInferenceAsync(textIds, voiceStyle, options.Seed, options.Steps, options.Speed, relayProgressCallback, cancellationToken);
-                if (audioBuffer.Count == 0)
-                {
-                    audioBuffer.AddRange(result.Audio.Memory.Span);
-                    totalDuration = result.Duration;
-                }
-                else
-                {
+                cancellationToken.ThrowIfCancellationRequested();
+                var result = await RunInferenceAsync(textIds, voiceStyle, random, options.Steps, options.Speed, relayProgressCallback, cancellationToken);
+
+                // The vocoder pads to whole latent chunks, keep only the predicted duration
+                var audio = result.Audio.Memory.Span;
+                var audioLength = Math.Clamp((int)(result.Duration * Configuration.SampleRate), 0, audio.Length);
+                if (audioBuffer.Count > 0)
                     audioBuffer.AddRange(silenceBuffer);
-                    audioBuffer.AddRange(result.Audio.Memory.Span);
-                    totalDuration += result.Duration + options.SilenceDuration;
-                }
+                audioBuffer.AddRange(audio[..audioLength]);
             }
 
-            var audioSpan = CollectionsMarshal.AsSpan(audioBuffer);
-            var audioTensor = new Tensor<float>([1, audioSpan.Length]);
-            audioSpan.CopyTo(audioTensor.Memory.Span);
-            return audioTensor.AsAudioTensor(Configuration.SampleRate);
+            return new AudioTensor(audioBuffer.ToArray(), 1, Configuration.SampleRate);
         }
 
 
@@ -118,15 +120,17 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Supertonic
         /// </summary>
         /// <param name="textIds">The text ids.</param>
         /// <param name="style">The style.</param>
+        /// <param name="random">The random source for the initial noise.</param>
         /// <param name="totalStep">The total step.</param>
         /// <param name="speed">The speed.</param>
+        /// <param name="progressCallback">The step progress callback.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        private async Task<InferenceResult> RunInferenceAsync(Tensor<long> textIds, VoiceStyle style, int seed, int totalStep, float speed = 1.05f, Action<long> progressCallback = null, CancellationToken cancellationToken = default)
+        private async Task<InferenceResult> RunInferenceAsync(Tensor<long> textIds, VoiceStyle style, Random random, int totalStep, float speed = 1.05f, Action<long> progressCallback = null, CancellationToken cancellationToken = default)
         {
             var predictionResult = await PredictAsync(textIds, style.Dropout, cancellationToken);
             var duration = predictionResult.Memory.Span[0] / speed;
             var encoderResult = await EncodeAsync(textIds, style.Global, cancellationToken);
-            var latents = PrepareLatents(seed, duration);
+            var latents = PrepareLatents(random, duration);
             for (int step = 0; step < totalStep; step++)
             {
                 var timestamp = Stopwatch.GetTimestamp();
@@ -161,6 +165,7 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Supertonic
             }
         }
 
+
         /// <summary>
         /// Run text encoder model
         /// </summary>
@@ -183,6 +188,7 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Supertonic
                 }
             }
         }
+
 
         /// <summary>
         /// Run vector estimate model
@@ -240,13 +246,13 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Supertonic
         /// <summary>
         /// Prepares the latents.
         /// </summary>
+        /// <param name="random">The random source.</param>
         /// <param name="duration">The duration.</param>
-        private Tensor<float> PrepareLatents(int seed, float duration)
+        private Tensor<float> PrepareLatents(Random random, float duration)
         {
-            var random = seed > 0 ? new Random(seed) : new Random();
-            var audioLength = duration * Configuration.SampleRate;
+            var audioLength = Math.Max(1, (int)(duration * Configuration.SampleRate));
             var chunkSize = Configuration.BaseChunkSize * Configuration.ChunkCompressFactor;
-            var latentLen = (int)((audioLength + chunkSize - 1) / chunkSize);
+            var latentLen = (audioLength + chunkSize - 1) / chunkSize;
             var latentDim = Configuration.LatentDim * Configuration.ChunkCompressFactor;
             var latents = random.NextTensor([1, latentDim, latentLen]);
             return latents;
@@ -306,6 +312,7 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Supertonic
             };
             return new SupertonicPipeline(config);
         }
+
 
         private record InferenceResult(Tensor<float> Audio, float Duration);
     }

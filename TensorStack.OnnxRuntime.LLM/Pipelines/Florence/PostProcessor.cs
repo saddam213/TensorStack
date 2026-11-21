@@ -9,7 +9,7 @@ using TensorStack.OnnxRuntime.LLM.Common;
 
 namespace TensorStack.OnnxRuntime.LLM.Pipelines.Florence
 {
-    public class PostProcessor
+    public sealed class PostProcessor
     {
         private readonly FlorenceTokenizer _tokenizer;
         private readonly FlorenceConfig _configuration;
@@ -42,7 +42,7 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Florence
 
             return new GenerateResult
             {
-                Result = _tokenizer.Decode(tokens, false)
+                Result = _tokenizer.Decode(tokens, false).Trim()
             };
         }
 
@@ -86,103 +86,129 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Florence
             var results = new List<CoordinateResult>();
             foreach (var tokenId in tokens)
             {
-                if (!_tokenizer.TryGetCoordinate(tokenId, out var coordinate))
+                if (_tokenizer.TryGetCoordinate(tokenId, out var coordinate))
                 {
-                    if (currentCoordinates.Count > 0)
-                    {
-                        var label = _tokenizer.Decode(currentLabel, false);
-                        foreach (var box in currentCoordinates.Chunk(chunkSize))
-                        {
-                            if (box.Length != chunkSize)
-                                continue;
-
-                            var coordinates = box.Chunk(2).Select(x => new Coordinate<int>(x)).ToArray();
-                            var coordinatesScaled = _coordinateScaler.ScaleUp(coordinates, sourceImage);
-                            var coordinateBox = _coordinateScaler.ScaleUp([new CoordinateBox<int>(box)], sourceImage);
-                            results.Add(new CoordinateResult
-                            {
-                                Label = label,
-                                CoordinateBox = coordinateBox.First(),
-                                Coordinates = coordinatesScaled,
-                                CoordinateType = coordinateType
-                            });
-                        }
-
-                        currentLabel.Clear();
-                        currentCoordinates.Clear();
-                    }
-
-                    currentLabel.Add(tokenId);
+                    currentCoordinates.Add(coordinate);
                     continue;
                 }
 
-                currentCoordinates.Add(coordinate);
+                // A label token ends the previous label's coordinates
+                AddBoxes(results, currentLabel, currentCoordinates, sourceImage, coordinateType, chunkSize);
+                currentLabel.Add(tokenId);
             }
+
+            // Output that ended without EOS (max length)
+            AddBoxes(results, currentLabel, currentCoordinates, sourceImage, coordinateType, chunkSize);
             return results;
         }
 
 
         /// <summary>
-        /// Parses the polygon from the supplied tokens.
+        /// Adds the boxes of the current label to the results and clears the label and coordinates.
+        /// </summary>
+        /// <param name="results">The results.</param>
+        /// <param name="currentLabel">The current label tokens.</param>
+        /// <param name="currentCoordinates">The current coordinates.</param>
+        /// <param name="sourceImage">The source image.</param>
+        /// <param name="coordinateType">Type of the coordinate.</param>
+        /// <param name="chunkSize">The number of values per box.</param>
+        private void AddBoxes(List<CoordinateResult> results, List<long> currentLabel, List<int> currentCoordinates, ImageTensor sourceImage, CoordinateType coordinateType, int chunkSize)
+        {
+            if (currentCoordinates.Count == 0)
+                return;
+
+            var label = _tokenizer.Decode(currentLabel, false).Trim();
+            foreach (var box in currentCoordinates.Chunk(chunkSize))
+            {
+                if (box.Length != chunkSize)
+                    continue;
+
+                var coordinates = box.Chunk(2).Select(x => new Coordinate<int>(x)).ToArray();
+                var coordinatesScaled = _coordinateScaler.ScaleUp(coordinates, sourceImage);
+                var coordinateBox = _coordinateScaler.ScaleUp([new CoordinateBox<int>(box)], sourceImage);
+                results.Add(new CoordinateResult
+                {
+                    Label = label,
+                    CoordinateBox = coordinateBox.First(),
+                    Coordinates = coordinatesScaled,
+                    CoordinateType = coordinateType
+                });
+            }
+
+            currentLabel.Clear();
+            currentCoordinates.Clear();
+        }
+
+
+        /// <summary>
+        /// Parses the polygons from the supplied tokens.
         /// </summary>
         /// <param name="tokens">The tokens.</param>
-        /// <param name="sourceImage">The source Imagetensor.</param>
-        /// <returns></returns>
-        public List<CoordinateResult> ExtractCoordinatePolygons(IReadOnlyCollection<long> tokens, ImageTensor sourceImage)
+        /// <param name="sourceImage">The source image.</param>
+        private List<CoordinateResult> ExtractCoordinatePolygons(IReadOnlyCollection<long> tokens, ImageTensor sourceImage)
         {
             var currentLabel = new List<long>();
             var currentCoordinates = new List<int>();
             var results = new List<CoordinateResult>();
-            var index = 0;
             foreach (var tokenId in tokens)
             {
-                index++;
-                if (!_tokenizer.TryGetCoordinate(tokenId, out var coordinate) || index == tokens.Count)
+                if (_tokenizer.TryGetCoordinate(tokenId, out var coordinate))
                 {
-                    if (currentCoordinates.Count > 0)
-                    {
-                        var coordinates = new List<Coordinate<int>>();
-                        var label = _tokenizer.Decode(currentLabel, false);
-                        foreach (var position in currentCoordinates.Chunk(2))
-                        {
-                            if (position.Length != 2)
-                                continue;
-
-                            coordinates.Add(new Coordinate<int>(position[0], position[1]));
-                        }
-
-                        if (coordinates.Count == 0)
-                            return new List<CoordinateResult>();
-
-                        var scaledCoordinates = _coordinateScaler.ScaleUp(coordinates.ToArray(), sourceImage);
-                        var coordinateBox = new CoordinateBox<int>
-                        (
-                            coordinates.Min(x => x.PosX),
-                            coordinates.Min(x => x.PosY),
-                            coordinates.Max(x => x.PosX),
-                            coordinates.Max(x => x.PosY)
-                        );
-                        var scaledCoordinateBox = _coordinateScaler.ScaleUp([coordinateBox], sourceImage).First();
-                        results.Add(new CoordinateResult
-                        {
-                            Label = label,
-                            CoordinateBox = scaledCoordinateBox,
-                            Coordinates = scaledCoordinates,
-                            CoordinateType = CoordinateType.Polygon
-                        });
-
-                        currentLabel.Clear();
-                        currentCoordinates.Clear();
-                    }
-
-                    currentLabel.Add(tokenId);
+                    currentCoordinates.Add(coordinate);
                     continue;
                 }
 
-                currentCoordinates.Add(coordinate);
+                // A non-coordinate token (label, <sep>, EOS) ends the current polygon
+                AddPolygon(results, currentLabel, currentCoordinates, sourceImage);
+                currentLabel.Add(tokenId);
             }
 
+            // Output that ended without EOS (max length)
+            AddPolygon(results, currentLabel, currentCoordinates, sourceImage);
             return results;
+        }
+
+
+        /// <summary>
+        /// Adds the current polygon to the results and clears the label and coordinates.
+        /// </summary>
+        /// <param name="results">The results.</param>
+        /// <param name="currentLabel">The current label tokens.</param>
+        /// <param name="currentCoordinates">The current coordinates.</param>
+        /// <param name="sourceImage">The source image.</param>
+        private void AddPolygon(List<CoordinateResult> results, List<long> currentLabel, List<int> currentCoordinates, ImageTensor sourceImage)
+        {
+            if (currentCoordinates.Count == 0)
+                return;
+
+            var label = _tokenizer.Decode(currentLabel, false).Trim();
+            var coordinates = currentCoordinates
+                .Chunk(2)
+                .Where(x => x.Length == 2)
+                .Select(x => new Coordinate<int>(x[0], x[1]))
+                .ToArray();
+
+            currentLabel.Clear();
+            currentCoordinates.Clear();
+            if (coordinates.Length == 0)
+                return;
+
+            var scaledCoordinates = _coordinateScaler.ScaleUp(coordinates, sourceImage);
+            var coordinateBox = new CoordinateBox<int>
+            (
+                coordinates.Min(x => x.PosX),
+                coordinates.Min(x => x.PosY),
+                coordinates.Max(x => x.PosX),
+                coordinates.Max(x => x.PosY)
+            );
+            var scaledCoordinateBox = _coordinateScaler.ScaleUp([coordinateBox], sourceImage).First();
+            results.Add(new CoordinateResult
+            {
+                Label = label,
+                CoordinateBox = scaledCoordinateBox,
+                Coordinates = scaledCoordinates,
+                CoordinateType = CoordinateType.Polygon
+            });
         }
 
 

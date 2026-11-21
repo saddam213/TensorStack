@@ -19,57 +19,56 @@ namespace TensorStack.OnnxRuntime.LLM.Tokenizers
         long EOS { get; }
 
         /// <summary>
-        /// Gets the Special Tokens
+        /// Gets the special tokens.
         /// </summary>
         IReadOnlyDictionary<long, string> SpecialTokens { get; }
 
         /// <summary>
-        /// Encodes the specified string to tokens.
+        /// Encodes the specified text to tokens.
         /// </summary>
-        /// <param name="tokens">The tokens.</param>
-        /// <param name="considerSpecialTokens">if set to <c>true</c> decode special tokens.</param>
+        /// <param name="input">The input text.</param>
         Task<TokenizerResult> EncodeAsync(ReadOnlySpan<char> input);
 
         /// <summary>
         /// Decodes the specified token.
         /// </summary>
         /// <param name="token">The token.</param>
+        /// <param name="considerSpecialTokens">if set to <c>true</c> special tokens are decoded.</param>
         string Decode(int token, bool considerSpecialTokens = false);
 
         /// <summary>
         /// Decodes the specified token.
         /// </summary>
         /// <param name="token">The token.</param>
+        /// <param name="considerSpecialTokens">if set to <c>true</c> special tokens are decoded.</param>
         string Decode(long token, bool considerSpecialTokens = false);
 
         /// <summary>
-        /// Decodes the specified tokens to string.
+        /// Decodes the specified tokens to text.
         /// </summary>
         /// <param name="tokens">The tokens.</param>
-        /// <param name="considerSpecialTokens">if set to <c>true</c> decode special tokens.</param>
+        /// <param name="considerSpecialTokens">if set to <c>true</c> special tokens are decoded.</param>
         string Decode(IEnumerable<int> tokens, bool considerSpecialTokens = false);
 
         /// <summary>
-        /// Decodes the specified tokens to string.
+        /// Decodes the specified tokens to text.
         /// </summary>
         /// <param name="tokens">The tokens.</param>
-        /// <param name="considerSpecialTokens">if set to <c>true</c> decode special tokens.</param>
+        /// <param name="considerSpecialTokens">if set to <c>true</c> special tokens are decoded.</param>
         string Decode(IEnumerable<long> tokens, bool considerSpecialTokens = false);
 
         /// <summary>
-        /// Decodes the specified tokens to string.
+        /// Decodes the specified tokens to text.
         /// </summary>
         /// <param name="tokens">The tokens.</param>
-        /// <param name="considerSpecialTokens">if set to <c>true</c> decode special tokens.</param>
+        /// <param name="considerSpecialTokens">if set to <c>true</c> special tokens are decoded.</param>
         Task<string> DecodeAsync(IEnumerable<int> tokens, bool considerSpecialTokens = false);
 
         /// <summary>
-        /// Decodes the specified tokens to string.
+        /// Decodes the specified tokens to text.
         /// </summary>
         /// <param name="tokens">The tokens.</param>
-        /// <param name="considerSpecialTokens">if set to <c>true</c> decode special tokens.</param>
+        /// <param name="considerSpecialTokens">if set to <c>true</c> special tokens are decoded.</param>
         Task<string> DecodeAsync(IEnumerable<long> tokens, bool considerSpecialTokens = false);
-
-
     }
 }

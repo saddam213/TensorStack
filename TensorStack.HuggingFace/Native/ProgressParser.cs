@@ -1,34 +1,19 @@
 ﻿using System;
 using System.Globalization;
-using System.Text.Json.Serialization;
 using TensorStack.Common.Pipeline;
 using TensorStack.Common.Tensor;
 
-namespace TensorStack.HuggingFace.Common
+namespace TensorStack.HuggingFace.Native
 {
-    public record PipelineProgress : IRunProgress
+    internal static class ProgressParser
     {
-        public string Key { get; init; }
-        public string Subkey { get; init; }
-        public string ElapsedKey { get; init; }
-        public DateTime Timestamp { get; init; }
-        public float Elapsed { get; init; }
-        public int Value { get; init; }
-        public int Maximum { get; init; }
-        public int BatchValue { get; init; }
-        public int BatchMaximum { get; init; }
-        public string Message { get; init; }
-
-        [JsonIgnore]
-        public Tensor<float> Tensor { get; init; }
-
-        public float IterationsPerSecond => Elapsed > 0 ? 1000f / Elapsed : 0;
-        public float SecondsPerIteration => Elapsed > 0 ? Elapsed / 1000f : 0;
-
-        public readonly static IProgress<PipelineProgress> ConsoleCallback = new Progress<PipelineProgress>(Console.WriteLine);
-
-
-        public static PipelineProgress Create(string inputData, Tensor<float> tensor)
+        /// <summary>
+        /// Parses a pipeline notification.
+        /// </summary>
+        /// <param name="inputData">The input data.</param>
+        /// <param name="tensor">The tensor.</param>
+        /// <returns>PipelineProgress, or null if invalid.</returns>
+        internal static PipelineProgress ParseNotification(string inputData, Tensor<float> tensor)
         {
             if (string.IsNullOrWhiteSpace(inputData))
                 return null;
@@ -50,12 +35,17 @@ namespace TensorStack.HuggingFace.Common
                 BatchValue = int.Parse(parameters[7], CultureInfo.InvariantCulture),
                 BatchMaximum = int.Parse(parameters[8], CultureInfo.InvariantCulture),
                 Message = parameters[9],
-                Tensor = tensor
+                Tensors = tensor == null ? null : [tensor]
             };
         }
 
 
-        public static PipelineProgress Create(string inputData)
+        /// <summary>
+        /// Parses a generated token.
+        /// </summary>
+        /// <param name="inputData">The input data.</param>
+        /// <returns>PipelineProgress, or null if invalid.</returns>
+        internal static PipelineProgress ParseToken(string inputData)
         {
             if (string.IsNullOrWhiteSpace(inputData))
                 return null;

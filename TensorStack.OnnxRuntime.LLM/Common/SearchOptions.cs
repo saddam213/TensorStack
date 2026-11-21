@@ -4,7 +4,15 @@ namespace TensorStack.OnnxRuntime.LLM.Common
 {
     public record SearchOptions : GenerateOptions
     {
+        /// <summary>
+        /// Initializes a new instance of the <see cref="SearchOptions"/> class.
+        /// </summary>
         public SearchOptions() { }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="SearchOptions"/> class from generate options.
+        /// </summary>
+        /// <param name="options">The options to copy.</param>
         public SearchOptions(GenerateOptions options) : base(options) { }
     }
 }

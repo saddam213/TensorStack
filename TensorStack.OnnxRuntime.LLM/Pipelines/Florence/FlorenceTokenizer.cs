@@ -2,21 +2,20 @@
 // Licensed under the Apache 2.0 License.
 using System;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using TensorStack.Common;
 using TensorStack.OnnxRuntime.LLM.Tokenizers;
 
 namespace TensorStack.OnnxRuntime.LLM.Pipelines.Florence
 {
-    public sealed partial class FlorenceTokenizer : BPETokenizer
+    public sealed class FlorenceTokenizer : BPETokenizer
     {
         private readonly MapCollection<long, int> _coordinateMap;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="FlorenceTokenizer"/> class.
         /// </summary>
-        /// <param name="config">The configuration.</param>
+        /// <param name="configuration">The configuration.</param>
         public FlorenceTokenizer(TokenizerConfig configuration)
             : base(configuration)
         {
@@ -25,10 +24,9 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Florence
 
 
         /// <summary>
-        /// Encodes the specified string to tokens.
+        /// Encodes the specified text to tokens.
         /// </summary>
-        /// <param name="tokens">The tokens.</param>
-        /// <param name="considerSpecialTokens">if set to <c>true</c> decode special tokens.</param>
+        /// <param name="text">The text.</param>
         public override Task<TokenizerResult> EncodeAsync(ReadOnlySpan<char> text)
         {
             return EncodeAsync(text, default);
@@ -36,10 +34,10 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Florence
 
 
         /// <summary>
-        /// Encodes the specified string to tokens.
+        /// Encodes the specified text to tokens, with the coordinates appended as &lt;loc_N&gt; tokens.
         /// </summary>
-        /// <param name="tokens">The tokens.</param>
-        /// <param name="considerSpecialTokens">if set to <c>true</c> decode special tokens.</param>
+        /// <param name="text">The text.</param>
+        /// <param name="coordinates">The coordinates (0-999), or null.</param>
         public Task<TokenizerResult> EncodeAsync(ReadOnlySpan<char> text, int[] coordinates)
         {
             return Task.FromResult(EncodeString(text, coordinates));
@@ -47,11 +45,11 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Florence
 
 
         /// <summary>
-        /// Tries the get coordinate.
+        /// Tries to get the coordinate (0-999) of a &lt;loc_N&gt; token.
         /// </summary>
         /// <param name="tokenId">The token identifier.</param>
         /// <param name="coordinate">The coordinate.</param>
-        /// <returns><c>true</c> if XXXX, <c>false</c> otherwise.</returns>
+        /// <returns><c>true</c> if the token is a location token, <c>false</c> otherwise.</returns>
         public bool TryGetCoordinate(long tokenId, out int coordinate)
         {
             return _coordinateMap.TryGetValue(tokenId, out coordinate);
@@ -59,64 +57,48 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Florence
 
 
         /// <summary>
-        /// Creates the pre-tokenize regex.
+        /// Pre-tokenize with the GPT-2 (BART) regex, special tokens such as &lt;loc_123&gt; are kept whole.
         /// </summary>
-        /// <returns>Regex.</returns>
-        protected override Regex CreatePreTokenizeRegex()
+        /// <param name="input">The input.</param>
+        protected override string[] PreTokenize(ReadOnlySpan<char> input)
         {
-            return FlorencePreTokenizeRegex();
+            return PreTokenizeWithSpecialTokens(input);
         }
 
 
         /// <summary>
-        /// Encodes the string.
+        /// Encodes the string, &lt;s&gt; text [coordinates] &lt;/s&gt;.
         /// </summary>
         /// <param name="input">The input.</param>
         /// <param name="coordinates">The coordinates.</param>
         private TokenizerResult EncodeString(ReadOnlySpan<char> input, int[] coordinates)
         {
             var tokenized = StringToTokens(input);
-            if (tokenized.Length == 0)
-                return null;
-
             if (!coordinates.IsNullOrEmpty())
             {
                 var coordinateTokens = ParseCoordinateTokens(coordinates);
-                if (!coordinates.IsNullOrEmpty())
-                {
-                    tokenized = [.. tokenized[..^1], .. coordinateTokens, BOS];
-                }
+                if (coordinateTokens.Length > 0)
+                    tokenized = [.. tokenized[..^1], .. coordinateTokens, EOS];
             }
 
-            var sequenceLength = Math.Min(Configuration.MaxLength, tokenized.Length);
-            var padding = Enumerable.Repeat(0L, sequenceLength - Math.Min(Configuration.MaxLength, tokenized.Length));
+            // Truncate, keeping the EOS
+            if (tokenized.Length > Configuration.MaxLength)
+                tokenized = [.. tokenized[..(Configuration.MaxLength - 1)], EOS];
 
-            var inputIds = tokenized
-                .Take(Configuration.MaxLength)
-                .Select(token => token)
-                .Concat(padding)
-                .ToArray();
-
-            var inputMask = tokenized
-                .Take(Configuration.MaxLength)
-                .Select(o => 1L)
-                .Concat(padding)
-                .ToArray();
-
-            return new TokenizerResult(inputIds, inputMask);
+            var inputMask = Enumerable.Repeat(1L, tokenized.Length).ToArray();
+            return new TokenizerResult(tokenized, inputMask);
         }
 
 
         /// <summary>
-        /// Parses the coordinate.
+        /// Parses the coordinate of a &lt;loc_N&gt; token.
         /// </summary>
-        /// <param name="input">The input.</param>
-        /// <returns>System.Int32.</returns>
-        /// <exception cref="System.Exception">Failed to parse {input} token</exception>
+        /// <param name="input">The token content.</param>
+        /// <exception cref="FormatException">The token is not a location token.</exception>
         private static int ParseCoordinate(string input)
         {
             if (!int.TryParse(input.Replace("<loc_", "").Replace(">", ""), out int position))
-                throw new Exception($"Failed to parse {input} token");
+                throw new FormatException($"Failed to parse {input} token");
 
             return position;
         }
@@ -126,7 +108,7 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Florence
         /// Parses the coordinate tokens.
         /// </summary>
         /// <param name="coordinates">The coordinates.</param>
-        /// <returns>System.Int64[].</returns>
+        /// <returns>The location token ids, empty if any coordinate is out of range.</returns>
         private long[] ParseCoordinateTokens(int[] coordinates)
         {
             var coordinateTokens = new long[coordinates.Length];
@@ -157,13 +139,13 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Florence
         }
 
 
+        /// <summary>
+        /// Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.
+        /// </summary>
         public override void Dispose()
         {
             _coordinateMap.Clear();
             base.Dispose();
         }
-
-        [GeneratedRegex(@"'s|'t|'re|'ve|'m|'ll|'d|<loc_[\p{L}\p{N}_]+>| ?[\p{L}_][\p{L}\p{N}_]*|[^ \s\p{L}\p{N}]+|\s+(?!\S)|\s+", RegexOptions.Compiled)]
-        private static partial Regex FlorencePreTokenizeRegex();
     }
 }

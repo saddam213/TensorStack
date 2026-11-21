@@ -43,6 +43,7 @@ namespace TensorStack.AudioCpp.Native
 
             try
             {
+                SetDllDirectoryW(workingDirectory);
                 Environment.CurrentDirectory = workingDirectory;
                 if (!NativeLibrary.TryLoad(fullLibraryPath, out nint handle))
                     return false;
@@ -193,6 +194,12 @@ namespace TensorStack.AudioCpp.Native
             public int Device;
             public int Threads;
         }
+
+
+        // Kernel32
+        [LibraryImport("kernel32", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static partial bool SetDllDirectoryW(string pathName);
 
 
         // Versioning

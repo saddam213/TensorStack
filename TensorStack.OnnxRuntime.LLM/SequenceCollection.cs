@@ -5,27 +5,28 @@ using System.Collections.Generic;
 
 namespace TensorStack.OnnxRuntime.LLM
 {
-    public class SequenceCollection : IEnumerable<Sequence>
+    public sealed class SequenceCollection : IEnumerable<Sequence>
     {
         private readonly List<Sequence> _sequences;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="SequenceCollection"/> class.
         /// </summary>
-        /// <param name="initalSize">Size of the inital.</param>
-        public SequenceCollection(int initalSize = 1)
+        /// <param name="initialSize">The initial capacity.</param>
+        public SequenceCollection(int initialSize = 1)
         {
-            _sequences = new List<Sequence>(initalSize);
+            _sequences = new List<Sequence>(initialSize);
         }
+
 
         /// <summary>
         /// Initializes a new instance of the <see cref="SequenceCollection"/> class.
         /// </summary>
         /// <param name="initialSequence">The initial sequence.</param>
-        /// <param name="initalSize">Size of the inital.</param>
-        public SequenceCollection(Sequence initialSequence, int initalSize = 1)
+        /// <param name="initialSize">The initial capacity.</param>
+        public SequenceCollection(Sequence initialSequence, int initialSize = 1)
         {
-            _sequences = new List<Sequence>(initalSize) { initialSequence };
+            _sequences = new List<Sequence>(initialSize) { initialSequence };
         }
 
         /// <summary>
@@ -81,6 +82,7 @@ namespace TensorStack.OnnxRuntime.LLM
             _sequences.Dispose();
             _sequences.Clear();
         }
+
 
         /// <summary>
         /// Gets or sets the <see cref="Sequence"/> at the specified index.

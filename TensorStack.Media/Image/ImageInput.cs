@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Adam Clark. All rights reserved.
 // Licensed under the Apache 2.0 License.
 using SkiaSharp;
+using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -17,6 +18,7 @@ namespace TensorStack.Media.Image
     {
         private readonly string _sourceFile;
         private SKBitmap _image;
+        private bool _ownsImage;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ImageInput"/> class.
@@ -25,10 +27,11 @@ namespace TensorStack.Media.Image
         public ImageInput(ImageTensor tensor) : base(tensor)
         {
             _image = tensor.ToBitmap();
+            _ownsImage = true;
         }
 
         /// <summary>
-        /// Initializes a new instance of the <see cref="ImageInput"/> class.
+        /// Initializes a new instance of the <see cref="ImageInput"/> class, the caller keeps ownership of the image.
         /// </summary>
         /// <param name="image">The image.</param>
         public ImageInput(SKBitmap image)
@@ -42,10 +45,12 @@ namespace TensorStack.Media.Image
         /// Initializes a new instance of the <see cref="ImageInput"/> class.
         /// </summary>
         /// <param name="filename">The filename.</param>
+        /// <exception cref="System.Exception">Failed to decode image</exception>
         public ImageInput(string filename)
-            : this(SKBitmap.Decode(filename))
+            : this(SKBitmap.Decode(filename) ?? throw new Exception($"Failed to decode image '{filename}'."))
         {
             _sourceFile = filename;
+            _ownsImage = true;
         }
 
 
@@ -109,16 +114,23 @@ namespace TensorStack.Media.Image
         protected override void OnTensorDataChanged()
         {
             base.OnTensorDataChanged();
+            if (_ownsImage)
+                _image?.Dispose();
+
             _image = this.ToBitmap();
+            _ownsImage = true;
         }
 
 
         /// <summary>
-        /// Releases resources.
+        /// Releases resources, only an owned image is disposed and never from the finalizer.
         /// </summary>
+        /// <param name="disposing"><c>true</c> when called from Dispose, <c>false</c> from the finalizer.</param>
         protected override void Dispose(bool disposing)
         {
-            _image?.Dispose();
+            if (disposing && _ownsImage)
+                _image?.Dispose();
+
             _image = null;
             base.Dispose(disposing);
         }

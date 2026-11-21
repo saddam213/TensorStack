@@ -629,7 +629,7 @@ namespace TensorStack.Common
             var latents = new Tensor<float>(dimensions);
             for (int i = 0; i < latents.Length; i++)
             {
-                var u1 = random.NextSingle();
+                var u1 = 1f - random.NextSingle(); // (0, 1], Log(0) would be infinite
                 var u2 = random.NextSingle();
                 var radius = MathF.Sqrt(-2.0f * MathF.Log(u1));
                 var theta = 2.0f * MathF.PI * u2;
@@ -784,6 +784,12 @@ namespace TensorStack.Common
             }
 
             float range = max - min;
+            if (range <= float.Epsilon)
+            {
+                values.Fill(0f);
+                return values;
+            }
+
             for (int i = 0; i < values.Length; i++)
             {
                 values[i] = Math.Clamp((values[i] - min) / range, 0f, 1f);
@@ -811,6 +817,12 @@ namespace TensorStack.Common
             }
 
             float range = max - min;
+            if (range <= float.Epsilon)
+            {
+                values.Fill(-1f);
+                return values;
+            }
+
             for (int i = 0; i < values.Length; i++)
             {
                 values[i] = Math.Clamp(2 * (values[i] - min) / range - 1, -1f, 1f);
@@ -1099,8 +1111,8 @@ namespace TensorStack.Common
                 var scaleX = (float)targetWidth / sourceWidth;
                 var scaleY = (float)targetHeight / sourceHeight;
                 var scaleFactor = Math.Max(scaleX, scaleY);
-                croppedWidth = (int)(sourceWidth * scaleFactor);
-                croppedHeight = (int)(sourceHeight * scaleFactor);
+                croppedWidth = Math.Max(targetWidth, (int)MathF.Round(sourceWidth * scaleFactor));
+                croppedHeight = Math.Max(targetHeight, (int)MathF.Round(sourceHeight * scaleFactor));
                 cropX = Math.Abs(Math.Max((croppedWidth - targetWidth) / 2, 0));
                 cropY = Math.Abs(Math.Max((croppedHeight - targetHeight) / 2, 0));
             }
@@ -1109,8 +1121,8 @@ namespace TensorStack.Common
                 var scaleX = (float)targetWidth / sourceWidth;
                 var scaleY = (float)targetHeight / sourceHeight;
                 var scaleFactor = Math.Min(scaleX, scaleY);
-                croppedWidth = (int)(sourceWidth * scaleFactor);
-                croppedHeight = (int)(sourceHeight * scaleFactor);
+                croppedWidth = Math.Clamp((int)MathF.Round(sourceWidth * scaleFactor), 1, targetWidth);
+                croppedHeight = Math.Clamp((int)MathF.Round(sourceHeight * scaleFactor), 1, targetHeight);
                 cropX = -(targetWidth - croppedWidth) / 2;
                 cropY = -(targetHeight - croppedHeight) / 2;
             }
@@ -1135,8 +1147,9 @@ namespace TensorStack.Common
             if (resizeMode == ResizeMode.LetterBox)
                 destination.Fill(0f);
 
-            var scaleY = (float)(sourceHeight - 1) / (cropSize.MaxY - 1);
-            var sclaeX = (float)(sourceWidth - 1) / (cropSize.MaxX - 1);
+            // Align corners, a single row/column samples the first source pixel
+            var scaleY = cropSize.MaxY > 1 ? (float)(sourceHeight - 1) / (cropSize.MaxY - 1) : 0f;
+            var sclaeX = cropSize.MaxX > 1 ? (float)(sourceWidth - 1) / (cropSize.MaxX - 1) : 0f;
             Parallel.For(0, cropSize.MaxY, h =>
             {
                 for (var c = 0; c < channels; c++)
@@ -1264,10 +1277,12 @@ namespace TensorStack.Common
         /// <returns>System.Int32.</returns>
         private static int MirrorIndex(int i, int max)
         {
+            if (max == 1)
+                return 0;
             if (i < 0)
-                return -i;
+                return Math.Min(-i, max - 1);
             if (i >= max)
-                return 2 * max - i - 2;
+                return Math.Max(2 * max - i - 2, 0);
             return i;
         }
     }

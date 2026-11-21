@@ -3,8 +3,10 @@
 using OpenCvSharp;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
@@ -17,6 +19,8 @@ namespace TensorStack.Media.Video
 {
     public static class VideoManager
     {
+        private const int MaxSkipFrames = 250;
+
         /// <summary>
         /// Load the video information.
         /// </summary>
@@ -28,13 +32,14 @@ namespace TensorStack.Media.Video
         /// <exception cref="System.Exception">Failed to read video frame.</exception>
         public static VideoInfo LoadVideoInfo(string filename, int thumbSize = 100, float thumbPos = 0.10f)
         {
-            using (var videoReader = new VideoCapture(filename))
+            using (var videoStream = File.OpenRead(filename))
+            using (var videoReader = OpenVideo(videoStream))
             {
                 if (!videoReader.IsOpened())
                     throw new Exception("Failed to open video file.");
 
                 // Seek to n% for thumbnail
-                var totalFrames = (int)videoReader.Get(VideoCaptureProperties.FrameCount);
+                var totalFrames = GetFrameCount(videoReader, filename);
                 var targetFrame = (int)Math.Clamp(totalFrames * thumbPos, 0, totalFrames - 1);
                 videoReader.Set(VideoCaptureProperties.PosFrames, targetFrame);
 
@@ -50,9 +55,10 @@ namespace TensorStack.Media.Video
                         Width = videoReader.FrameWidth,
                         Height = videoReader.FrameHeight,
                         FrameRate = (float)videoReader.Fps,
-                        FrameCount = videoReader.FrameCount,
+                        FrameCount = totalFrames,
                         Thumbnail = thumbFrame.ToTensor(),
-                        VideoCodec = videoReader.FourCC
+                        VideoCodec = videoReader.FourCC,
+                        Audio = AudioManager.LoadInfo(filename)
                     };
                 }
             }
@@ -106,7 +112,7 @@ namespace TensorStack.Media.Video
         public static async Task<VideoSequence> LoadVideoSequenceAsync(string videoFile, int? widthOverride = default, int? heightOverride = default, float? frameRateOverride = default, ResizeMode resizeMode = ResizeMode.Crop, CancellationToken cancellationToken = default)
         {
             var audioTensor = default(AudioTensor);
-            var audioInfo = await AudioManager.LoadInfoAsync(videoFile);
+            var audioInfo = await AudioManager.LoadInfoAsync(videoFile, cancellationToken);
             if (audioInfo != null)
             {
                 audioTensor = await AudioManager.LoadTensorAsync(videoFile, sampleRate: audioInfo.SampleRate, channels: audioInfo.Channels, cancellationToken: cancellationToken);
@@ -116,40 +122,37 @@ namespace TensorStack.Media.Video
 
 
         /// <summary>
-        /// Save video stream as an asynchronous operation.
+        /// Writes the video stream to file, H.264 with the first encoder that works (hardware first), the audio track is added in the same pass.
         /// </summary>
         /// <param name="videoFile">The video file.</param>
-        /// <param name="videoFrames">The image frames.</param>
-        /// <param name="videoCodec">The video codec.</param>
-        /// <param name="widthOverride">The width.</param>
-        /// <param name="heightOverride">The height.</param>
-        /// <param name="framerateOverride">The framerate.</param>
-        /// <param name="cancellationToken">The cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
-        /// <returns>A Task representing the asynchronous operation.</returns>
-        public static async Task WriteVideoStreamAsync(string videoFile, IAsyncEnumerable<VideoFrame> videoFrames, string videoCodec = "mp4v", int? widthOverride = null, int? heightOverride = null, float? frameRateOverride = null, CancellationToken cancellationToken = default)
+        /// <param name="videoFrames">The video frames, every frame must be the same size.</param>
+        /// <param name="widthOverride">The output width, the frames are scaled.</param>
+        /// <param name="heightOverride">The output height, the frames are scaled.</param>
+        /// <param name="frameRateOverride">The frame rate, null for the frame rate of the first frame.</param>
+        /// <param name="audioSourceFile">The audio or video file to take the audio track from, fitted to the video length, null for no audio.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        public static async Task WriteVideoStreamAsync(string videoFile, IAsyncEnumerable<VideoFrame> videoFrames, int? widthOverride = null, int? heightOverride = null, float? frameRateOverride = null, string audioSourceFile = null, CancellationToken cancellationToken = default)
         {
-            var fourcc = VideoWriter.FourCC(videoCodec);
-            await WriteVideoFramesAsync(videoFile, videoFrames, fourcc, widthOverride, heightOverride, frameRateOverride, cancellationToken);
+            await VideoFileWriter.WriteAsync(videoFile, videoFrames, widthOverride, heightOverride, frameRateOverride, audioSourceFile, cancellationToken);
         }
 
 
         /// <summary>
-        /// Write video stream with buffered read/write
+        /// Processes the video stream to file with buffered read, process and write, the audio track is added in the same pass.
         /// </summary>
         /// <param name="videoFile">The video file.</param>
         /// <param name="videoFrames">The video frames.</param>
         /// <param name="frameProcessor">The frame processor.</param>
-        /// <param name="readBuffer">The read buffer.</param>
-        /// <param name="writeBuffer">The write buffer.</param>
-        /// <param name="widthOverride">The width override.</param>
-        /// <param name="heightOverride">The height override.</param>
-        /// <param name="frameRateOverride">The frame rate override.</param>
-        /// <param name="videoCodec">The video codec.</param>
-        /// <param name="cancellationToken">The cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
-        public static async Task WriteVideoStreamAsync(string videoFile, IAsyncEnumerable<VideoFrame> videoFrames, Func<VideoFrame, Task<VideoFrame>> frameProcessor, int readBuffer = 16, int writeBuffer = 16, string videoCodec = "mp4v", int? widthOverride = null, int? heightOverride = null, float? frameRateOverride = null, CancellationToken cancellationToken = default)
+        /// <param name="readBuffer">The read buffer frame count.</param>
+        /// <param name="writeBuffer">The write buffer frame count.</param>
+        /// <param name="widthOverride">The output width, the frames are scaled.</param>
+        /// <param name="heightOverride">The output height, the frames are scaled.</param>
+        /// <param name="frameRateOverride">The frame rate, null for the frame rate of the first frame.</param>
+        /// <param name="audioSourceFile">The audio or video file to take the audio track from, fitted to the video length, null for no audio.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        public static async Task WriteVideoStreamAsync(string videoFile, IAsyncEnumerable<VideoFrame> videoFrames, Func<VideoFrame, Task<VideoFrame>> frameProcessor, int readBuffer = 16, int writeBuffer = 16, int? widthOverride = null, int? heightOverride = null, float? frameRateOverride = null, string audioSourceFile = null, CancellationToken cancellationToken = default)
         {
-            var fourcc = VideoWriter.FourCC(videoCodec);
-            await WriteVideoFramesAsync(videoFile, videoFrames, frameProcessor, readBuffer, writeBuffer, fourcc, widthOverride, heightOverride, frameRateOverride, cancellationToken);
+            await WriteVideoFramesAsync(videoFile, videoFrames, frameProcessor, readBuffer, writeBuffer, widthOverride, heightOverride, frameRateOverride, audioSourceFile, cancellationToken);
         }
 
 
@@ -161,18 +164,18 @@ namespace TensorStack.Media.Video
         /// <param name="widthOverride">The width override.</param>
         /// <param name="heightOverride">The height override.</param>
         /// <param name="resizeMode">The resize mode.</param>
-        /// <param name="startFrameIndex">Start index of the frame.</param>
-        /// <param name="endFrameIndex">End index of the frame.</param>
+        /// <param name="startFrameIndex">The first frame index.</param>
+        /// <param name="endFrameIndex">The end frame index, exclusive, null to read to the end.</param>
         /// <param name="cancellationToken">The cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
         /// <exception cref="System.Exception">Failed to open video file.</exception>
         internal static async IAsyncEnumerable<VideoFrame> ReadStreamAsync(string videoFile, float? frameRateOverride = default, int? widthOverride = default, int? heightOverride = default, ResizeMode resizeMode = ResizeMode.Stretch, int startFrameIndex = 0, int? endFrameIndex = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
-            using (var videoReader = new VideoCapture(videoFile))
+            using (var videoStream = File.OpenRead(videoFile))
+            using (var videoReader = OpenVideo(videoStream))
             {
                 if (!videoReader.IsOpened())
                     throw new Exception("Failed to open video file.");
 
-                await Task.Yield();
                 var sourceFps = (float)videoReader.Fps;
                 var targetFps = frameRateOverride ?? sourceFps;
                 var step = sourceFps / targetFps;
@@ -185,15 +188,21 @@ namespace TensorStack.Media.Video
                 {
                     while (true)
                     {
+                        // Decode on the thread pool, each MoveNextAsync resumes on the caller's context
+                        await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
                         cancellationToken.ThrowIfCancellationRequested();
-                        if (endFrameIndex.HasValue && currentOutputIndex > endFrameIndex.Value)
+                        if (endFrameIndex.HasValue && currentOutputIndex >= endFrameIndex.Value)
                             break;
 
                         var targetRawFrame = (int)Math.Round(currentOutputIndex * step);
                         if (targetRawFrame != lastReadRawFrame)
                         {
-                            if (targetRawFrame != lastReadRawFrame + 1)
+                            // Skip forward by decoding, seek only backward or for long jumps
+                            var skipFrames = targetRawFrame - lastReadRawFrame - 1;
+                            if (skipFrames < 0 || skipFrames > MaxSkipFrames)
                                 videoReader.PosFrames = targetRawFrame;
+                            else
+                                for (int i = 0; i < skipFrames && videoReader.Grab(); i++) { }
 
                             videoReader.Read(frame);
                             lastReadRawFrame = targetRawFrame;
@@ -228,7 +237,8 @@ namespace TensorStack.Media.Video
         /// <exception cref="System.Exception">Failed to open video file.</exception>
         internal static VideoSequence ReadVideoSequence(string videoFile, AudioTensor audio = null, int? widthOverride = default, int? heightOverride = default, float? frameRateOverride = default, ResizeMode resizeMode = ResizeMode.Stretch, CancellationToken cancellationToken = default)
         {
-            using (var videoReader = new VideoCapture(videoFile))
+            using (var videoStream = File.OpenRead(videoFile))
+            using (var videoReader = OpenVideo(videoStream))
             {
                 if (!videoReader.IsOpened())
                     throw new Exception("Failed to open video file.");
@@ -239,7 +249,10 @@ namespace TensorStack.Media.Video
                 var videoNewSize = GetNewVideoSize(widthOverride, heightOverride, videoSize, resizeMode);
                 var videoCropSize = GetCropVideoSize(widthOverride, heightOverride, videoNewSize, resizeMode);
                 var videoframeRate = GetVideoFrameRate(videoReader.Fps, frameRateOverride);
-                var frameSkipInterval = GetFrameInterval(videoReader.Fps, frameRateOverride);
+
+                // Source frames per output frame, a fractional step keeps the duration (30 to 24 fps keeps 4 frames in 5)
+                var frameStep = videoReader.Fps / videoframeRate;
+                var nextFrame = 0d;
                 using (var frame = new Mat())
                 {
                     while (true)
@@ -248,12 +261,13 @@ namespace TensorStack.Media.Video
                         if (!videoReader.Read(frame) || frame.Empty())
                             break;
 
-                        if (frameCount % frameSkipInterval == 0)
+                        if (frameCount >= (int)Math.Round(nextFrame))
                         {
                             if (videoSize != videoNewSize)
                                 Cv2.Resize(frame, frame, videoNewSize);
 
                             frames.Add(frame.Clone());
+                            nextFrame += frameStep;
                         }
                         frameCount++;
                     }
@@ -310,22 +324,21 @@ namespace TensorStack.Media.Video
                     return new Size(currentSize.Width, height.Value);
             }
 
+            // Rounded and never below the target, a truncated size can be one pixel short of the crop
             if (width.HasValue && height.HasValue)
             {
-                var scaleX = (float)width.Value / currentSize.Width;
-                var scaleY = (float)height.Value / currentSize.Height;
-                var scale = Math.Max(scaleX, scaleY);
-                return new Size((int)(currentSize.Width * scale), (int)(currentSize.Height * scale));
+                var scale = Math.Max((double)width.Value / currentSize.Width, (double)height.Value / currentSize.Height);
+                return new Size(Math.Max(width.Value, (int)Math.Round(currentSize.Width * scale)), Math.Max(height.Value, (int)Math.Round(currentSize.Height * scale)));
             }
             else if (width.HasValue)
             {
-                var scaleX = (float)width.Value / currentSize.Width;
-                return new Size((int)(currentSize.Width * scaleX), (int)(currentSize.Height * scaleX));
+                var scaleX = (double)width.Value / currentSize.Width;
+                return new Size(width.Value, Math.Max(1, (int)Math.Round(currentSize.Height * scaleX)));
             }
             else if (height.HasValue)
             {
-                var scaleY = (float)height.Value / currentSize.Height;
-                return new Size((int)(currentSize.Width * scaleY), (int)(currentSize.Height * scaleY));
+                var scaleY = (double)height.Value / currentSize.Height;
+                return new Size(Math.Max(1, (int)Math.Round(currentSize.Width * scaleY)), height.Value);
             }
             return currentSize;
         }
@@ -361,115 +374,85 @@ namespace TensorStack.Media.Video
 
 
         /// <summary>
-        /// Gets the frame interval.
-        /// </summary>
-        /// <param name="framerate">The framerate.</param>
-        /// <param name="newFramerate">The new framerate.</param>
-        /// <returns>System.Int32.</returns>
-        private static int GetFrameInterval(double framerate, float? newFramerate)
-        {
-            if (!newFramerate.HasValue)
-                return 1;
-
-            return (int)(Math.Round(framerate) / Math.Min(Math.Round(newFramerate.Value), Math.Round(framerate)));
-        }
-
-
-        /// <summary>
-        /// Writes the VideoFrames to file
-        /// </summary>
-        /// <param name="videoOutputFile">The video output file.</param>
-        /// <param name="videoFrames">The video frames.</param>
-        /// <param name="fourcc">The fourcc.</param>
-        /// <param name="widthOverride">The width override.</param>
-        /// <param name="heightOverride">The height override.</param>
-        /// <param name="frameRateOverride">The frame rate override.</param>
-        /// <param name="cancellationToken">The cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
-        /// <returns>A Task representing the asynchronous operation.</returns>
-        private static async Task WriteVideoFramesAsync(string videoOutputFile, IAsyncEnumerable<VideoFrame> videoFrames, int fourcc, int? widthOverride = null, int? heightOverride = null, float? frameRateOverride = null, CancellationToken cancellationToken = default)
-        {
-            await Task.Run(async () =>
-            {
-                await using var enumerator = videoFrames.GetAsyncEnumerator(cancellationToken);
-
-                if (!await enumerator.MoveNextAsync())
-                    throw new Exception("No frames to write.");
-
-                var firstFrame = enumerator.Current;
-                var frameSize = new Size(widthOverride ?? firstFrame.Width, heightOverride ?? firstFrame.Height);
-                var frameRate = frameRateOverride ?? firstFrame.SourceFrameRate;
-
-                using (var writer = new VideoWriter(videoOutputFile, fourcc, frameRate, frameSize))
-                {
-                    if (!writer.IsOpened())
-                        throw new Exception("Failed to open VideoWriter..");
-
-                    // Write first
-                    using (var matrix = firstFrame.Frame.ToMatrix())
-                        writer.Write(matrix);
-
-                    // Write the rest
-                    while (await enumerator.MoveNextAsync())
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-
-                        using (var matrix = enumerator.Current.Frame.ToMatrix())
-                            writer.Write(matrix);
-                    }
-                }
-            }, cancellationToken);
-        }
-
-
-        /// <summary>
-        /// Reads frames, processes frames and write frames asynchronously with buffering
+        /// Reads, processes and writes frames with buffering, a failure in any stage cancels the others.
         /// </summary>
         /// <param name="videoOutputFile">The output video file.</param>
         /// <param name="videoFrames">The video frames.</param>
         /// <param name="frameProcessor">The frame processor.</param>
         /// <param name="readBuffer">The read buffer.</param>
         /// <param name="writeBuffer">The write buffer.</param>
-        /// <param name="fourcc">The fourcc.</param>
         /// <param name="widthOverride">The output width override.</param>
         /// <param name="heightOverride">The output height override.</param>
-        /// <param name="frameRateOverride">The output framerate override.</param>
-        /// <param name="cancellationToken">The cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
-        private static async Task WriteVideoFramesAsync(string videoOutputFile, IAsyncEnumerable<VideoFrame> videoFrames, Func<VideoFrame, Task<VideoFrame>> frameProcessor, int readBuffer, int writeBuffer, int fourcc, int? widthOverride = default, int? heightOverride = default, float? frameRateOverride = default, CancellationToken cancellationToken = default)
+        /// <param name="frameRateOverride">The output frame rate override.</param>
+        /// <param name="audioSourceFile">The audio source file, null for no audio.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        private static async Task WriteVideoFramesAsync(string videoOutputFile, IAsyncEnumerable<VideoFrame> videoFrames, Func<VideoFrame, Task<VideoFrame>> frameProcessor, int readBuffer, int writeBuffer, int? widthOverride, int? heightOverride, float? frameRateOverride, string audioSourceFile, CancellationToken cancellationToken)
         {
-            var readChannel = Channel.CreateBounded<VideoFrame>(readBuffer);
-            var writeChannel = Channel.CreateBounded<VideoFrame>(writeBuffer);
-
-            // Read frames
-            var readerTask = Task.Run(async () =>
+            using (var stageCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
             {
-                await foreach (var frame in videoFrames.WithCancellation(cancellationToken))
+                var stageToken = stageCancellation.Token;
+                var readChannel = Channel.CreateBounded<VideoFrame>(readBuffer);
+                var writeChannel = Channel.CreateBounded<VideoFrame>(writeBuffer);
+
+                // Runs a stage, a failure cancels the other stages so none is left waiting on a full channel
+                async Task RunStageAsync(Func<Task> stage)
                 {
-                    await readChannel.Writer.WriteAsync(frame, cancellationToken);
+                    try
+                    {
+                        await stage();
+                    }
+                    catch (Exception)
+                    {
+                        stageCancellation.Cancel();
+                        throw;
+                    }
                 }
-                readChannel.Writer.Complete();
-            }, cancellationToken);
 
-
-            // Process Frames
-            var processTask = Task.Run(async () =>
-            {
-                await foreach (var frame in readChannel.Reader.ReadAllAsync(cancellationToken))
+                // Read frames
+                var readerTask = Task.Run(() => RunStageAsync(async () =>
                 {
-                    var processedFrame = await frameProcessor(frame);
-                    await writeChannel.Writer.WriteAsync(processedFrame, cancellationToken);
+                    await foreach (var frame in videoFrames.WithCancellation(stageToken))
+                    {
+                        await readChannel.Writer.WriteAsync(frame, stageToken);
+                    }
+                    readChannel.Writer.Complete();
+                }), stageToken);
+
+                // Process frames
+                var processTask = Task.Run(() => RunStageAsync(async () =>
+                {
+                    await foreach (var frame in readChannel.Reader.ReadAllAsync(stageToken))
+                    {
+                        var processedFrame = await frameProcessor(frame);
+                        await writeChannel.Writer.WriteAsync(processedFrame, stageToken);
+                    }
+                    writeChannel.Writer.Complete();
+                }), stageToken);
+
+                // Write frames
+                var writeFrames = writeChannel.Reader.ReadAllAsync(stageToken);
+                var writerTask = RunStageAsync(() => VideoFileWriter.WriteAsync(videoOutputFile, writeFrames, widthOverride, heightOverride, frameRateOverride, audioSourceFile, stageToken));
+
+                // Result, the stage that failed first is reported, not the stages it cancelled
+                var stages = new[] { readerTask, processTask, writerTask };
+                try
+                {
+                    await Task.WhenAll(stages);
                 }
-                writeChannel.Writer.Complete();
-            }, cancellationToken);
+                catch (Exception)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var failure = stages
+                        .Where(x => x.IsFaulted)
+                        .Select(x => x.Exception.InnerException)
+                        .FirstOrDefault(x => x is not OperationCanceledException);
+                    if (failure != null)
+                        ExceptionDispatchInfo.Capture(failure).Throw();
 
-
-            // Write Frames
-            var writeFrames = writeChannel.Reader.ReadAllAsync(cancellationToken);
-            var writerTask = WriteVideoFramesAsync(videoOutputFile, writeFrames, fourcc, widthOverride, heightOverride, frameRateOverride, cancellationToken);
-
-            // Block
-            await Task.WhenAll(readerTask, processTask, writerTask);
+                    throw;
+                }
+            }
         }
-
 
 
         /// <summary>
@@ -485,16 +468,13 @@ namespace TensorStack.Media.Video
             int width = matrix.Cols;
             if (cropSize != default)
             {
-                if (width == cropSize.Width)
-                {
-                    cropY = (height - cropSize.Height) / 2;
-                    height = cropSize.Height;
-                }
-                else if (height == cropSize.Height)
-                {
-                    cropX = (width - cropSize.Width) / 2;
-                    width = cropSize.Width;
-                }
+                // Center crop each axis, never larger than the matrix
+                var cropWidth = Math.Min(cropSize.Width, width);
+                var cropHeight = Math.Min(cropSize.Height, height);
+                cropX = (width - cropWidth) / 2;
+                cropY = (height - cropHeight) / 2;
+                width = cropWidth;
+                height = cropHeight;
             }
 
             var scale = 2.0f / 255.0f;
@@ -523,61 +503,35 @@ namespace TensorStack.Media.Video
 
 
         /// <summary>
-        /// Converts Tensor to OpenCv Matrix.
+        /// Opens the video from a stream, the string constructor passes the path as ANSI so non-ANSI paths fail.
         /// </summary>
-        /// <param name="tensor">The tensor.</param>
-        /// <returns>Mat.</returns>
-        internal static unsafe Mat ToMatrix(this Tensor<float> tensor)
+        /// <param name="videoStream">The video file stream, kept open while the capture is used.</param>
+        private static VideoCapture OpenVideo(Stream videoStream)
         {
-            var channels = tensor.Dimensions[1];
-            var height = tensor.Dimensions[2];
-            var width = tensor.Dimensions[3];
+            return new VideoCapture(videoStream, VideoCaptureAPIs.FFMPEG, Array.Empty<int>());
+        }
 
-            var matrix = new Mat(height, width, MatType.CV_8UC3);
-            var source = tensor.Span;
-            var destination = matrix.DataPointer;
-            for (int y = 0; y < height; y++)
+
+        /// <summary>
+        /// Gets the frame count, counted by decoding when the container has no duration (OpenCV reports zero or negative).
+        /// </summary>
+        /// <param name="videoReader">The video reader.</param>
+        /// <param name="filename">The filename, opened again to count the frames.</param>
+        private static int GetFrameCount(VideoCapture videoReader, string filename)
+        {
+            var frameCount = videoReader.Get(VideoCaptureProperties.FrameCount);
+            if (frameCount > 0 && frameCount < int.MaxValue)
+                return (int)frameCount;
+
+            // Unknown, count the frames with a second reader so this one stays at the start
+            var count = 0;
+            using (var countStream = File.OpenRead(filename))
+            using (var countReader = OpenVideo(countStream))
             {
-                for (int x = 0; x < width; x++)
-                {
-                    int offset = y * width + x;
-                    if (channels == 1)
-                    {
-                        byte gray = GetByteValue(source[offset]);
-                        destination[offset * 3 + 0] = gray; // B
-                        destination[offset * 3 + 1] = gray; // G
-                        destination[offset * 3 + 2] = gray; // R
-                    }
-                    else
-                    {
-                        destination[offset * 3 + 0] = GetByteValue(source[2 * width * height + offset]); // B
-                        destination[offset * 3 + 1] = GetByteValue(source[1 * width * height + offset]); // G
-                        destination[offset * 3 + 2] = GetByteValue(source[0 * width * height + offset]); // R
-                    }
-                }
+                while (countReader.Grab())
+                    count++;
             }
-
-            return matrix;
-        }
-
-
-        /// <summary>
-        /// Gets the normalized byte value.
-        /// </summary>
-        /// <param name="value">The value.</param>
-        internal static byte GetByteValue(this float value)
-        {
-            return (byte)Math.Clamp((value + 1.0f) * 0.5f * 255f, 0, 255);
-        }
-
-
-        /// <summary>
-        /// Gets the normalized float value.
-        /// </summary>
-        /// <param name="value">The value.</param>
-        internal static float GetFloatValue(this byte value)
-        {
-            return (value / 255f) * 2.0f - 1.0f;
+            return Math.Max(1, count);
         }
 
 

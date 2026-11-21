@@ -66,8 +66,8 @@ namespace TensorStack.AudioCpp.Native
                 // Audio
                 if (request.Audio != null)
                 {
-                    var samples = request.Audio.ToInterleaved();
-                    fixed (float* samplesPtr = samples)
+                    // AudioTensor data is interleaved, as audio.cpp expects
+                    fixed (float* samplesPtr = request.Audio.Span)
                     {
                         NativeApi.ThrowIfFailed(NativeApi.audiocpp_request_set_audio(nativeRequest, samplesPtr, (nuint)request.Audio.Samples, request.Audio.SampleRate, request.Audio.Channels), "request set audio");
                     }
@@ -79,8 +79,7 @@ namespace TensorStack.AudioCpp.Native
 
                 if (request.VoiceAudio != null)
                 {
-                    var samples = request.VoiceAudio.ToInterleaved();
-                    fixed (float* samplesPtr = samples)
+                    fixed (float* samplesPtr = request.VoiceAudio.Span)
                     {
                         NativeApi.ThrowIfFailed(NativeApi.audiocpp_request_set_voice_audio(nativeRequest, samplesPtr, (nuint)request.VoiceAudio.Samples, request.VoiceAudio.SampleRate, request.VoiceAudio.Channels), "request set voice audio");
                     }
@@ -114,7 +113,7 @@ namespace TensorStack.AudioCpp.Native
             if (NativeApi.audiocpp_result_audio(nativeResult, out var samples, out var frames, out var sampleRate, out var channels) == NativeApi.StatusType.Ok && frames > 0 && channels > 0)
             {
                 var interleaved = new ReadOnlySpan<float>((void*)samples, checked((int)frames * channels));
-                audio = interleaved.ToAudioTensor((int)frames, channels, sampleRate);
+                audio = new AudioTensor(interleaved.ToArray(), channels, sampleRate);
             }
 
             string text = null;
@@ -125,51 +124,6 @@ namespace TensorStack.AudioCpp.Native
                 language = NativeApi.PtrToString(languagePtr);
             }
             return new AudioCppResult { Audio = audio, Text = text, Language = language };
-        }
-
-
-        /// <summary>
-        /// Converts the [Channels, Samples] tensor to interleaved PCM.
-        /// </summary>
-        /// <param name="audio">The audio.</param>
-        internal static float[] ToInterleaved(this AudioTensor audio)
-        {
-            var channels = audio.Channels;
-            var frames = audio.Samples;
-            var source = audio.Memory.Span;
-            var result = new float[checked(frames * channels)];
-            for (int c = 0; c < channels; c++)
-            {
-                var channel = source.Slice(c * frames, frames);
-                for (int i = 0; i < frames; i++)
-                {
-                    result[i * channels + c] = channel[i];
-                }
-            }
-            return result;
-        }
-
-
-        /// <summary>
-        /// Converts interleaved PCM to a [Channels, Samples] tensor.
-        /// </summary>
-        /// <param name="samples">The interleaved samples.</param>
-        /// <param name="frames">The frames per channel.</param>
-        /// <param name="channels">The channels.</param>
-        /// <param name="sampleRate">The sample rate.</param>
-        internal static AudioTensor ToAudioTensor(this ReadOnlySpan<float> samples, int frames, int channels, int sampleRate)
-        {
-            var result = new Tensor<float>([channels, frames]);
-            var destination = result.Memory.Span;
-            for (int c = 0; c < channels; c++)
-            {
-                var channel = destination.Slice(c * frames, frames);
-                for (int i = 0; i < frames; i++)
-                {
-                    channel[i] = samples[i * channels + c];
-                }
-            }
-            return result.AsAudioTensor(sampleRate);
         }
     }
 }

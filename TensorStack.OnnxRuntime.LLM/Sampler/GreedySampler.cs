@@ -1,10 +1,11 @@
-// Copyright(c) TensorStack.All rights reserved. // Licensed under the Apache 2.0 License.
+﻿// Copyright (c) Adam Clark. All rights reserved.
+// Licensed under the Apache 2.0 License.
 using TensorStack.Common.Tensor;
 using TensorStack.OnnxRuntime.LLM.Common;
 
 namespace TensorStack.OnnxRuntime.LLM.Sampler
 {
-    public class GreedySampler : SamplerBase
+    public sealed class GreedySampler : SamplerBase
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="GreedySampler"/> class.
@@ -27,8 +28,9 @@ namespace TensorStack.OnnxRuntime.LLM.Sampler
             ApplyTemperature(logits, temperature);
             var topkLogits = SelectTopK(logits, topK);
             var probabilities = GetProbabilities(topkLogits);
-            var candidates = SelectTopP(probabilities, topP);
-            return candidates.ToArray();
+            var results = SelectTopP(probabilities, topP).ToArray();
+            SetLogProbabilities(logits, results);
+            return results;
         }
 
     }

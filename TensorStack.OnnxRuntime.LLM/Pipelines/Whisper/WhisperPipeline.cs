@@ -4,16 +4,15 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using TensorStack.Common;
 using TensorStack.Common.Pipeline;
 using TensorStack.Common.Tensor;
-using TensorStack.OnnxRuntime;
-using TensorStack.OnnxRuntime.LLM.Cache;
 using TensorStack.OnnxRuntime.LLM.Common;
-using TensorStack.OnnxRuntime.LLM.Pipelines.Florence;
 using TensorStack.OnnxRuntime.LLM.Processing;
+using TensorStack.OnnxRuntime.LLM.Sampler;
 using TensorStack.OnnxRuntime.LLM.Tokenizers;
 
 namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
@@ -22,7 +21,9 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
         IPipeline<GenerateResult, WhisperOptions, GenerateProgress>,
         IPipeline<GenerateResult[], WhisperSearchOptions, GenerateProgress>
     {
-        private readonly PreProcessor _preProcessor;
+        public const int MaxTargetPositions = 448;
+        private PreProcessor _preProcessor;
+        private WhisperModelInfo _modelInfo;
         private Tensor<float> _currentAudioSample;
 
         /// <summary>
@@ -30,12 +31,21 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
         /// </summary>
         /// <param name="configuration">The configuration.</param>
         public WhisperPipeline(WhisperConfig configuration)
-            : base(configuration)
-        {
-            _preProcessor = new PreProcessor(configuration.MelFiltersPath);
-        }
+            : base(configuration) { }
 
         protected WhisperTokenizer WhisperTokenizer => Tokenizer as WhisperTokenizer;
+
+
+        /// <summary>
+        /// Loads the models and reads the model dimensions.
+        /// </summary>
+        /// <param name="cancellationToken">The cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
+        public override async Task LoadAsync(CancellationToken cancellationToken = default)
+        {
+            await base.LoadAsync(cancellationToken);
+            await GetModelInfoAsync();
+        }
+
 
         /// <summary>
         /// Runs the GreedySearch inference
@@ -46,33 +56,35 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
         /// <returns>A Task&lt;GenerateResult&gt; representing the asynchronous operation.</returns>
         public async Task<GenerateResult> RunAsync(WhisperOptions options, IProgress<GenerateProgress> progressCallback = null, CancellationToken cancellationToken = default)
         {
-            var result = default(GenerateResult);
+            // Audio
+            await GetModelInfoAsync();
             var audioSamples = _preProcessor.ProcessInput(options.AudioInput, options.ChunkSize);
-            var progress = new ChunkedProgress(audioSamples.Count, options.MaxLength, progressCallback);
-            foreach (var sample in audioSamples)
+            var progress = new ChunkedProgress(audioSamples.Count, GetMaxLength(options), progressCallback);
+
+            // Transcribe
+            var result = new GenerateResult { Result = string.Empty };
+            try
             {
-                await RunEncoderAsync(sample);
-                var sequence = await GreedySearchAsync(options, progress.ProgressCallback, cancellationToken);
-                using (sequence)
+                foreach (var sample in audioSamples)
                 {
-                    if (result != null)
+                    cancellationToken.ThrowIfCancellationRequested();
+                    await RunEncoderAsync(sample);
+                    using (var sequence = await GreedySearchAsync(options, progress, cancellationToken))
                     {
                         result.Score += sequence.Score.ZeroIfInfinity();
-                        result.PenaltyScore = sequence.PenaltyScore.ZeroIfInfinity();
+                        result.PenaltyScore += sequence.PenaltyScore.ZeroIfInfinity();
                         result.Result += Tokenizer.Decode(sequence.Tokens);
                     }
-                    else
-                    {
-                        result = new GenerateResult
-                        {
-                            Score = sequence.Score.ZeroIfInfinity(),
-                            PenaltyScore = sequence.PenaltyScore.ZeroIfInfinity(),
-                            Result = Tokenizer.Decode(sequence.Tokens)
-                        };
-                    }
+                    progress.ChunkComplete();
                 }
-                progress.ChunkComplete();
             }
+            finally
+            {
+                ResetState();
+            }
+
+            // Result
+            result.Result = result.Result.Trim();
             return result;
         }
 
@@ -85,39 +97,54 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
         /// <param name="cancellationToken">The cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
         public async Task<GenerateResult[]> RunAsync(WhisperSearchOptions options, IProgress<GenerateProgress> progressCallback = null, CancellationToken cancellationToken = default)
         {
-            var results = new List<GenerateResult>();
+            // Audio
+            await GetModelInfoAsync();
             var audioSamples = _preProcessor.ProcessInput(options.AudioInput, options.ChunkSize);
-            var progress = new ChunkedProgress(audioSamples.Count, options.MaxLength, progressCallback);
-            foreach (var sample in audioSamples)
+            var progress = new ChunkedProgress(audioSamples.Count, GetMaxLength(options), progressCallback);
+
+            // Transcribe
+            var results = new List<GenerateResult>();
+            try
             {
-                await RunEncoderAsync(sample);
-                var sequences = await BeamSearchAsync(options, progress.ProgressCallback, cancellationToken);
-                for (int beam = 0; beam < sequences.Length; beam++)
+                foreach (var sample in audioSamples)
                 {
-                    var sequence = sequences[beam];
-                    using (sequence)
+                    cancellationToken.ThrowIfCancellationRequested();
+                    await RunEncoderAsync(sample);
+                    var sequences = await BeamSearchAsync(options, progress, cancellationToken);
+                    try
                     {
-                        var existing = results.ElementAtOrDefault(beam);
-                        if (existing != null)
+                        if (results.Count == 0)
                         {
-                            existing.Score += sequence.Score.ZeroIfInfinity();
-                            existing.PenaltyScore = sequence.PenaltyScore.ZeroIfInfinity();
-                            existing.Result += Tokenizer.Decode(sequence.Tokens);
+                            for (int beam = 0; beam < sequences.Length; beam++)
+                                results.Add(new GenerateResult { Beam = beam, Result = string.Empty });
                         }
-                        else
+
+                        foreach (var result in results)
                         {
-                            results.Add(new GenerateResult
-                            {
-                                Beam = beam,
-                                Score = sequence.Score.ZeroIfInfinity(),
-                                PenaltyScore = sequence.PenaltyScore.ZeroIfInfinity(),
-                                Result = Tokenizer.Decode(sequence.Tokens)
-                            });
+                            if (sequences.Length == 0)
+                                break;
+
+                            var sequence = sequences[result.Beam < sequences.Length ? result.Beam : 0];
+                            result.Score += sequence.Score.ZeroIfInfinity();
+                            result.PenaltyScore += sequence.PenaltyScore.ZeroIfInfinity();
+                            result.Result += Tokenizer.Decode(sequence.Tokens);
                         }
                     }
+                    finally
+                    {
+                        sequences.Dispose();
+                    }
+                    progress.ChunkComplete();
                 }
-                progress.ChunkComplete();
             }
+            finally
+            {
+                ResetState();
+            }
+
+            // Result
+            foreach (var result in results)
+                result.Result = result.Result.Trim();
             return [.. results];
         }
 
@@ -129,25 +156,68 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
         /// <returns>ILogitsProcessor[].</returns>
         protected override ILogitsProcessor[] GetLogitsProcessor(WhisperOptions options)
         {
-            return [.. base.GetLogitsProcessor(options), new SupressTokenLogitsProcessor(WhisperTokenizer.SuppressTokens)];
+            return [.. base.GetLogitsProcessor(options), new WhisperLogitsProcessor(WhisperTokenizer, GetPrompt(options).Count)];
         }
 
 
         /// <summary>
-        /// Initialize decoder cache
+        /// Gets the token processors, the max length is limited to the decoder positional embedding.
         /// </summary>
         /// <param name="options">The options.</param>
-        /// <returns>A Task&lt;Sequence&gt; representing the asynchronous operation.</returns>
+        protected override ITokenProcessor[] GetTokenProcessors(WhisperOptions options)
+        {
+            return
+            [
+                new EOSTokenProcessor(options.MinLength, Tokenizer.EOS),
+                new MaxLengthTokenProcessor(GetMaxLength(options))
+            ];
+        }
+
+
+        /// <summary>
+        /// Gets the sampler, deterministic log probability scoring for both greedy and beam search.
+        /// </summary>
+        /// <param name="options">The options.</param>
+        /// <param name="isBeamSearch">if set to <c>true</c> the sampler is for beam search.</param>
+        protected override SamplerBase GetSampler(WhisperOptions options, bool isBeamSearch)
+        {
+            return new LogProbabilitySampler(options, isBeamSearch ? Math.Max(2, options.Beams * 2) : 1);
+        }
+
+
+        /// <summary>
+        /// Initialize decoder cache, the sequence starts with the decoder prompt.
+        /// </summary>
+        /// <param name="options">The options.</param>
         protected override async Task<Sequence> InitializeAsync(WhisperOptions options)
         {
-            var modelMetadata = await Decoder.LoadAsync();
-            var kvCache = new KVCacheEncoderDecoder(modelMetadata, DecoderConfig.NumHeads, DecoderConfig.NumLayers, DecoderConfig.HiddenSize);
-            var sequence = new Sequence(kvCache, Tokenizer.BOS);    // <|startoftranscript|>
-            sequence.Tokens.Add((int)options.Language);             // <|en|>
-            sequence.Tokens.Add((int)options.Task);                 // <|transcribe|>
-            sequence.Tokens.Add(WhisperTokenizer.NoCaptionsToken);  // <|nocaptions|>   TODO: Options boolean
-            sequence.Tokens.Add(WhisperTokenizer.NoTimestampToken); // <|notimestamps|> TODO: Timestamp processing
-            return sequence;
+            return new Sequence(await CreateCacheAsync(), GetPrompt(options));
+        }
+
+
+        /// <summary>
+        /// Gets the decoder prompt: &lt;|startoftranscript|&gt; &lt;|lang|&gt; &lt;|task|&gt; &lt;|notimestamps|&gt;
+        /// </summary>
+        /// <param name="options">The options.</param>
+        private List<long> GetPrompt(WhisperOptions options)
+        {
+            return
+            [
+                WhisperTokenizer.StartOfTranscriptToken,
+                WhisperTokenizer.GetLanguageToken(options.Language),
+                WhisperTokenizer.GetTaskToken(options.Task),
+                WhisperTokenizer.NoTimestampsToken
+            ];
+        }
+
+
+        /// <summary>
+        /// Gets the max sequence length, limited to the decoder positional embedding.
+        /// </summary>
+        /// <param name="options">The options.</param>
+        private static int GetMaxLength(WhisperOptions options)
+        {
+            return Math.Clamp(options.MaxLength, 1, MaxTargetPositions);
         }
 
 
@@ -170,11 +240,13 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
         /// <returns>A Task&lt;Tensor`1&gt; representing the asynchronous operation.</returns>
         protected override async Task<Tensor<float>> RunEncoderAsync()
         {
+            var modelInfo = await GetModelInfoAsync();
             var modelMetadata = await Encoder.LoadAsync();
             using (var parameters = new ModelParameters(modelMetadata))
             {
+                // RunInferenceAsync requires pre-allocated outputs
                 parameters.AddInput(_currentAudioSample);
-                parameters.AddOutput([1, 1500, Configuration.EncoderConfig.HiddenSize]);
+                parameters.AddOutput([1, modelInfo.EncoderFrames, modelInfo.EncoderHiddenSize]);
                 using (var results = await Encoder.RunInferenceAsync(parameters))
                 {
                     return results[0].ToTensor();
@@ -190,6 +262,7 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
         /// <returns>A Task&lt;Tensor`1&gt; representing the asynchronous operation.</returns>
         protected override async Task<Tensor<float>> RunDecoderAsync(Sequence sequence)
         {
+            var modelInfo = await GetModelInfoAsync();
             var metadata = await Decoder.LoadAsync();
             var useCacheBranch = sequence.Initialize(sequence.Length);
             var inputIds = useCacheBranch
@@ -215,13 +288,13 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
                     var dimension = logitsResult.GetDimensions();
                     var logits = logitsResult.ToTensor(dimension[1..]);
                     if (!useCacheBranch)
-                    {
                         logits = logits.Split().LastOrDefault();
-                        foreach (var suppressToken in WhisperTokenizer.BeginSuppressTokens)
-                            logits[0, suppressToken] = float.MinValue;
-                    }
 
-                    var presentKeyValues = modelResult.Skip(1).Take(Configuration.DecoderConfig.NumLayers * 4).ToArray();
+                    var cacheLength = modelInfo.NumLayers * 4;
+                    var presentKeyValues = modelResult.Skip(1).Take(cacheLength).ToArray();
+                    foreach (var unusedOutput in modelResult.Skip(1 + cacheLength))
+                        unusedOutput.Dispose();
+
                     sequence.UpdateCache(presentKeyValues, useCacheBranch);
                     return logits;
                 }
@@ -230,70 +303,113 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
 
 
         /// <summary>
-        /// Creates the Summary Pipeline
+        /// Gets the model dimensions from the ONNX metadata, falling back to the configuration when they are dynamic.
+        /// Creates the pre-processor with the mel bin count the encoder expects.
         /// </summary>
-        /// <param name="provider">The provider.</param>
-        /// <param name="modelPath">The model path.</param>
-        /// <param name="modelType">The model model.</param>
-        /// <param name="melFiltersPath">The melFilters Path.</param>
-        /// <param name="decoderModel">The decoder model.</param>
-        /// <param name="encoderModel">The encoder model.</param>
-        /// <returns>SummaryPipeline.</returns>
-        public static WhisperPipeline Create(ExecutionProvider provider, string modelPath, WhisperType modelType, string melFiltersPath = "mel_filters.npz", string decoderModel = "decoder_model_merged.onnx", string encoderModel = "encoder_model.onnx")
+        private async Task<WhisperModelInfo> GetModelInfoAsync()
         {
-            return Create(provider, provider, modelPath, modelType, melFiltersPath, decoderModel, encoderModel);
+            if (_modelInfo is not null)
+                return _modelInfo;
+
+            var encoderMetadata = await Encoder.LoadAsync();
+            var decoderMetadata = await Decoder.LoadAsync();
+            var numMels = GetDimension(encoderMetadata.Inputs[0], 1, ((WhisperConfig)Configuration).NumMels);
+            var encoderFrames = GetDimension(encoderMetadata.Outputs[0], 1, 1500);
+            var encoderHiddenSize = GetEncoderHiddenSize(encoderMetadata);
+            var (numLayers, numHeads, headDimension) = GetEncoderDecoderCacheDimensions(decoderMetadata);
+
+            _preProcessor = new PreProcessor(numMels);
+            _modelInfo = new WhisperModelInfo(numMels, encoderFrames, encoderHiddenSize, numLayers, numHeads, headDimension);
+            return _modelInfo;
         }
 
 
         /// <summary>
-        /// Creates the Summary Pipeline
+        /// Gets a fixed dimension from the metadata.
+        /// </summary>
+        /// <param name="metadata">The metadata.</param>
+        /// <param name="index">The dimension index.</param>
+        /// <param name="defaultValue">The value used when the dimension is dynamic or missing.</param>
+        private static int GetDimension(NamedMetadata metadata, int index, int defaultValue)
+        {
+            var dimensions = metadata.Dimensions;
+            return index < dimensions.Length && dimensions[index] > 0 ? dimensions[index] : defaultValue;
+        }
+
+
+        /// <summary>
+        /// Creates the Whisper Pipeline
+        /// </summary>
+        /// <param name="provider">The provider.</param>
+        /// <param name="modelPath">The model path.</param>
+        /// <param name="modelType">The model type.</param>
+        /// <param name="decoderModel">The decoder model.</param>
+        /// <param name="encoderModel">The encoder model.</param>
+        /// <returns>WhisperPipeline.</returns>
+        public static WhisperPipeline Create(ExecutionProvider provider, string modelPath, WhisperType modelType, string decoderModel = "decoder_model_merged.onnx", string encoderModel = "encoder_model.onnx")
+        {
+            return Create(provider, provider, modelPath, modelType, decoderModel, encoderModel);
+        }
+
+
+        /// <summary>
+        /// Gets the mel bin count (feature_size) from the Hugging Face preprocessor_config.json.
+        /// </summary>
+        /// <param name="modelPath">The model path.</param>
+        /// <returns>The mel bin count, or null when the file is missing or has none.</returns>
+        private static int? GetPreprocessorMelBins(string modelPath)
+        {
+            var preprocessorConfig = Path.Combine(modelPath, "preprocessor_config.json");
+            if (!File.Exists(preprocessorConfig))
+                return null;
+
+            try
+            {
+                using (var document = JsonDocument.Parse(File.ReadAllBytes(preprocessorConfig)))
+                {
+                    return document.RootElement.TryGetProperty("feature_size", out var featureSize) && featureSize.TryGetInt32(out var numMels) && numMels > 0
+                        ? numMels
+                        : null;
+                }
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+
+
+        /// <summary>
+        /// Creates the Whisper Pipeline.
+        /// The model dimensions are read from the ONNX metadata on load, the model type is the fallback when they are dynamic.
         /// </summary>
         /// <param name="encoderProvider">The encoder provider.</param>
         /// <param name="decoderProvider">The decoder provider.</param>
         /// <param name="modelPath">The model path.</param>
-        /// <param name="modelType">The model model.</param>
-        /// <param name="melFiltersPath">The melFilters Path.</param>
+        /// <param name="modelType">The model type.</param>
         /// <param name="decoderModel">The decoder model.</param>
         /// <param name="encoderModel">The encoder model.</param>
-        /// <returns>SummaryPipeline.</returns>
-        public static WhisperPipeline Create(ExecutionProvider encoderProvider, ExecutionProvider decoderProvider, string modelPath, WhisperType modelType, string melFiltersPath = "mel_filters.npz", string decoderModel = "decoder_model_merged.onnx", string encoderModel = "encoder_model.onnx")
+        /// <returns>WhisperPipeline.</returns>
+        public static WhisperPipeline Create(ExecutionProvider encoderProvider, ExecutionProvider decoderProvider, string modelPath, WhisperType modelType, string decoderModel = "decoder_model_merged.onnx", string encoderModel = "encoder_model.onnx")
         {
-            var numHeads = 8;
-            var numLayers = 6;
-            var numKVHeads = 8;
-            var hiddenSize = 512;
-            if (modelType == WhisperType.Tiny)
+            // Encoder layers, Decoder layers, Heads, Hidden
+            var (encoderLayers, decoderLayers, numHeads, hiddenSize) = modelType switch
             {
-                numHeads = 6;
-                numLayers = 4;
-                numKVHeads = 6;
-                hiddenSize = 384;
-            }
-            else if (modelType == WhisperType.Small)
-            {
-                numHeads = 12;
-                numLayers = 12;
-                numKVHeads = 12;
-                hiddenSize = 768;
-            }
-            else if (modelType == WhisperType.Medium)
-            {
-                numHeads = 16;
-                numLayers = 24;
-                numKVHeads = 16;
-                hiddenSize = 1024;
-            }
-            else if (modelType == WhisperType.Large)
-            {
-                numHeads = 20;
-                numLayers = 32;
-                numKVHeads = 20;
-                hiddenSize = 1280;
-            }
+                WhisperType.Tiny => (4, 4, 6, 384),
+                WhisperType.Base => (6, 6, 8, 512),
+                WhisperType.Small => (12, 12, 12, 768),
+                WhisperType.Medium => (24, 24, 16, 1024),
+                WhisperType.Large => (32, 32, 20, 1280),
+                WhisperType.LargeV3 => (32, 32, 20, 1280),
+                WhisperType.Turbo => (32, 4, 20, 1280),
+                _ => throw new ArgumentOutOfRangeException(nameof(modelType), modelType, "Unsupported Whisper model type")
+            };
 
+            var isLargeV3 = modelType is WhisperType.LargeV3 or WhisperType.Turbo;
+            var vocabSize = isLargeV3 ? 51866 : 51865;
             var config = new WhisperConfig
             {
-                MelFiltersPath = Path.Combine(modelPath, melFiltersPath),
+                NumMels = GetPreprocessorMelBins(modelPath) ?? (isLargeV3 ? 128 : 80),
                 Tokenizer = new WhisperTokenizer(new TokenizerConfig
                 {
                     BOS = 50258,
@@ -303,19 +419,19 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
                 EncoderConfig = new EncoderConfig
                 {
                     Path = Path.Combine(modelPath, encoderModel),
-                    VocabSize = 51865,
+                    VocabSize = vocabSize,
                     NumHeads = numHeads,
-                    NumLayers = numLayers,
-                    NumKVHeads = numKVHeads,
+                    NumLayers = encoderLayers,
+                    NumKVHeads = numHeads,
                     HiddenSize = hiddenSize,
                 },
                 DecoderConfig = new DecoderConfig
                 {
                     Path = Path.Combine(modelPath, decoderModel),
-                    VocabSize = 51865,
+                    VocabSize = vocabSize,
                     NumHeads = numHeads,
-                    NumLayers = numLayers,
-                    NumKVHeads = numKVHeads,
+                    NumLayers = decoderLayers,
+                    NumKVHeads = numHeads,
                     HiddenSize = hiddenSize,
                 }
             };
@@ -324,42 +440,11 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
             config.DecoderConfig.SetProvider(decoderProvider);
             return new WhisperPipeline(config);
         }
-    }
 
 
-    public class ChunkedProgress
-    {
-        private string _progressText;
-        private string _totalProgressText;
-        private Progress<GenerateProgress> _relayProgressCallback;
-
-        public ChunkedProgress(int chunks, int maxlength, IProgress<GenerateProgress> progressCallback)
-        {
-            var progressValue = 0;
-            var progressTotal = maxlength * chunks;
-            _relayProgressCallback = new Progress<GenerateProgress>(progress =>
-            {
-                _progressText += progress.Result;
-                if (progress.IsReset)
-                    _progressText = progress.Result;
-
-                progressValue++;
-                progressCallback?.Report(new GenerateProgress
-                {
-                    IsReset = progress.IsReset,
-                    Result = progress.IsReset ? _totalProgressText + _progressText : progress.Result,
-                    Value = progressValue,
-                    Maximum = progressTotal
-                });
-            });
-        }
-
-        public Progress<GenerateProgress> ProgressCallback => _relayProgressCallback;
-
-        public void ChunkComplete()
-        {
-            _totalProgressText += _progressText;
-            _progressText = string.Empty;
-        }
+        /// <summary>
+        /// The model dimensions.
+        /// </summary>
+        private sealed record WhisperModelInfo(int NumMels, int EncoderFrames, int EncoderHiddenSize, int NumLayers, int NumHeads, int HeadDimension);
     }
 }

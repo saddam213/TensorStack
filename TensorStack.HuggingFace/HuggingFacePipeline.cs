@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using TensorStack.Common;
+using TensorStack.Common.Pipeline;
 using TensorStack.Common.Tensor;
 using TensorStack.HuggingFace.Common;
 using TensorStack.HuggingFace.Native;
@@ -266,7 +267,7 @@ namespace TensorStack.HuggingFace
                         using (var pythonResults = _functionGenerate.Call(inferenceOptions, inputTensorsData))
                         {
                             return pythonResults.AsBareEnumerable<IPyBuffer, PyObjectImporters.Buffer>()
-                                .Select(x => x.ToTensor().Normalize(Normalization.OneToOne).AsAudioTensor(options.SampleRate))
+                                .Select(x => ToAudioTensor(x.ToTensor().Normalize(Normalization.OneToOne), options.SampleRate))
                                 .ToArray();
                         }
                     }
@@ -342,7 +343,7 @@ namespace TensorStack.HuggingFace
                                 PyObjectImporters.Tuple<string, IPyBuffer, PyObjectImporters.String, PyObjectImporters.Buffer>>>();
 
                             return pythonResults
-                                .Select(x => PipelineProgress.Create(x.Item1, x.Item2.ToTensor()))
+                                .Select(x => ProgressParser.ParseNotification(x.Item1, x.Item2.ToTensor()))
                                 .Where(x => x?.Key != null)
                                 .ToList();
                         }
@@ -368,7 +369,7 @@ namespace TensorStack.HuggingFace
                         {
                             return pythonResults
                                  .AsEnumerable<string>()
-                                 .Select(x => PipelineProgress.Create(x))
+                                 .Select(x => ProgressParser.ParseToken(x))
                                  .ToList();
                         }
                     }
@@ -593,13 +594,26 @@ namespace TensorStack.HuggingFace
             else if (!inputAudios.IsNullOrEmpty())
             {
                 var inputData = new List<(float[], int[])>();
+                // PyTorch expects planar [Channels, Samples], AudioTensor is interleaved [Samples, Channels]
                 foreach (var audioInput in inputAudios)
                 {
-                    inputData.Add((audioInput.Span.ToArray(), audioInput.Dimensions.ToArray()));
+                    inputData.Add((audioInput.ToPlanar(), [audioInput.Channels, audioInput.Samples]));
                 }
                 return inputData;
             }
             return null;
+        }
+
+
+        /// <summary>
+        /// Converts a PyTorch audio tensor, planar [Channels, Samples] or [Samples] for mono, to an interleaved AudioTensor.
+        /// </summary>
+        /// <param name="tensor">The tensor.</param>
+        /// <param name="sampleRate">The sample rate.</param>
+        private static AudioTensor ToAudioTensor(Tensor<float> tensor, int sampleRate)
+        {
+            var channels = tensor.Dimensions.Length > 1 ? tensor.Dimensions[^2] : 1;
+            return AudioTensor.FromPlanar(tensor.Span, channels, sampleRate);
         }
 
 

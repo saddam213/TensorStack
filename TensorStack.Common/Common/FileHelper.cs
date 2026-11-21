@@ -2,6 +2,8 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace TensorStack.Common.Common
 {
@@ -14,7 +16,21 @@ namespace TensorStack.Common.Common
         /// <returns><c>true</c> if deleted, <c>false</c> otherwise.</returns>
         public static bool DeleteFile(string filename)
         {
-            return TryDelete(filename);
+            return TryDeleteFile(filename);
+        }
+
+
+        /// <summary>
+        /// Deletes the file, retrying while it is locked.
+        /// </summary>
+        /// <param name="filename">The filename.</param>
+        /// <param name="retries">The number of retries.</param>
+        /// <param name="retryDelay">The delay between retries in milliseconds.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns><c>true</c> if deleted or not found, <c>false</c> otherwise.</returns>
+        public static Task<bool> DeleteFileAsync(string filename, int retries = 5, int retryDelay = 500, CancellationToken cancellationToken = default)
+        {
+            return RetryAsync(() => TryDeleteFile(filename), retries, retryDelay, cancellationToken);
         }
 
 
@@ -26,7 +42,7 @@ namespace TensorStack.Common.Common
         {
             foreach (string filename in filenames)
             {
-                TryDelete(filename);
+                TryDeleteFile(filename);
             }
         }
 
@@ -85,6 +101,35 @@ namespace TensorStack.Common.Common
             {
                 return false;
             }
+        }
+
+
+        /// <summary>
+        /// Deletes the directory and its contents, retrying while files are locked.
+        /// </summary>
+        /// <param name="directory">The directory.</param>
+        /// <param name="retries">The number of retries.</param>
+        /// <param name="retryDelay">The delay between retries in milliseconds.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns><c>true</c> if deleted or not found, <c>false</c> otherwise.</returns>
+        public static Task<bool> DeleteDirectoryAsync(string directory, int retries = 5, int retryDelay = 500, CancellationToken cancellationToken = default)
+        {
+            return RetryAsync(() => TryDeleteDirectory(directory), retries, retryDelay, cancellationToken);
+        }
+
+
+        /// <summary>
+        /// Queues the directory and its contents for deletion with retry. (5 retries, 500ms delay)
+        /// </summary>
+        /// <param name="directory">The directory.</param>
+        /// <returns><c>true</c> if queued, <c>false</c> otherwise.</returns>
+        public static bool QueueDeleteDirectory(string directory)
+        {
+            if (!Directory.Exists(directory))
+                return false;
+
+            FileQueue.Delete(directory);
+            return true;
         }
 
 
@@ -216,7 +261,25 @@ namespace TensorStack.Common.Common
         }
 
 
-        private static bool TryDelete(string filename)
+        /// <summary>
+        /// Deletes the file or directory at the path.
+        /// </summary>
+        /// <param name="path">The file or directory path.</param>
+        /// <returns><c>true</c> if deleted or not found, <c>false</c> otherwise.</returns>
+        internal static bool TryDeletePath(string path)
+        {
+            return Directory.Exists(path)
+                ? TryDeleteDirectory(path)
+                : TryDeleteFile(path);
+        }
+
+
+        /// <summary>
+        /// Deletes the file.
+        /// </summary>
+        /// <param name="filename">The filename.</param>
+        /// <returns><c>true</c> if deleted or not found, <c>false</c> otherwise.</returns>
+        private static bool TryDeleteFile(string filename)
         {
             try
             {
@@ -226,8 +289,46 @@ namespace TensorStack.Common.Common
                 File.Delete(filename);
                 return true;
             }
-            catch (IOException) { return false; }
-            catch (UnauthorizedAccessException) { return false; }
+            catch (Exception) { return false; }
+        }
+
+
+        /// <summary>
+        /// Deletes the directory and its contents.
+        /// </summary>
+        /// <param name="directory">The directory.</param>
+        /// <returns><c>true</c> if deleted or not found, <c>false</c> otherwise.</returns>
+        private static bool TryDeleteDirectory(string directory)
+        {
+            try
+            {
+                if (!Directory.Exists(directory))
+                    return true;
+
+                Directory.Delete(directory, true);
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+
+        /// <summary>
+        /// Runs the delete until it succeeds or the retries run out.
+        /// </summary>
+        /// <param name="tryDelete">The delete, returning <c>true</c> on success.</param>
+        /// <param name="retries">The number of retries.</param>
+        /// <param name="retryDelay">The delay between retries in milliseconds.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        private static async Task<bool> RetryAsync(Func<bool> tryDelete, int retries, int retryDelay, CancellationToken cancellationToken)
+        {
+            for (int attempt = 0; attempt < retries; attempt++)
+            {
+                if (tryDelete())
+                    return true;
+
+                await Task.Delay(retryDelay, cancellationToken);
+            }
+            return tryDelete();
         }
     }
 }

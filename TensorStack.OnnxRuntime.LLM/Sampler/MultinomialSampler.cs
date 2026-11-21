@@ -1,19 +1,19 @@
-// Copyright(c) TensorStack.All rights reserved. // Licensed under the Apache 2.0 License.
+﻿// Copyright (c) Adam Clark. All rights reserved.
+// Licensed under the Apache 2.0 License.
 using System;
 using TensorStack.Common.Tensor;
-using TensorStack.OnnxRuntime.LLM;
 using TensorStack.OnnxRuntime.LLM.Common;
 
 namespace TensorStack.OnnxRuntime.LLM.Sampler
 {
-    public class MultinomialSampler : SamplerBase
+    public sealed class MultinomialSampler : SamplerBase
     {
         private readonly Random _random;
 
         /// <summary>
-        /// Initializes a new instance of the <see cref="MultinomialSampler "/> class.
+        /// Initializes a new instance of the <see cref="MultinomialSampler"/> class.
         /// </summary>
-        /// <param name="seed">The seed.</param>
+        /// <param name="options">The options, a negative seed is random.</param>
         public MultinomialSampler(GenerateOptions options)
             : base(options)
         {
@@ -41,6 +41,7 @@ namespace TensorStack.OnnxRuntime.LLM.Sampler
             for (int i = 0; i < candidates.Length; i++)
                 results[i] = SampleNext(candidates);
 
+            SetLogProbabilities(logits, results);
             return results;
         }
 

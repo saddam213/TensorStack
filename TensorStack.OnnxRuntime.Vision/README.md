@@ -36,10 +36,7 @@ using (var pipeline = UpscalePipeline.Create(new UpscalerConfig
     {
         Stream = inputStream.GetAsync()
     });
-    await upscaledVideo.SaveAsync("Output.mp4");
-
-    // 4. Add audio from the source video (optional)
-    await AudioManager.AddAudioAsync("Output.mp4", "Input.mp4");
+    await upscaledVideo.SaveAsync("Output.mp4", audioSourceFile: "Input.mp4"); // audio from the source video (optional)
 }
 ```
 

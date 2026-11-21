@@ -17,7 +17,15 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
 
     public record WhisperSearchOptions : WhisperOptions
     {
+        /// <summary>
+        /// Initializes a new instance of the <see cref="WhisperSearchOptions"/> class.
+        /// </summary>
         public WhisperSearchOptions() { }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="WhisperSearchOptions"/> class from Whisper options.
+        /// </summary>
+        /// <param name="options">The options to copy.</param>
         public WhisperSearchOptions(WhisperOptions options) : base(options) { }
     }
 

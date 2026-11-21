@@ -1,4 +1,6 @@
-﻿using TensorStack.Common.Pipeline;
+﻿// Copyright (c) Adam Clark. All rights reserved.
+// Licensed under the Apache 2.0 License.
+using TensorStack.Common.Pipeline;
 
 namespace TensorStack.OnnxRuntime.LLM.Pipelines.Supertonic
 {

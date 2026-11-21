@@ -7,6 +7,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using TensorStack.Common.Common;
 using TensorStack.WPF.Controls;
 using TensorStack.WPF.Resources;
 using TensorStack.WPF.Services;
@@ -225,7 +226,7 @@ namespace TensorStack.WPF
         }
 
 
-        public static string GetRemainingTime(this DownloadProgress progress)
+        public static string GetRemainingTime(this FileDownloadProgress progress)
         {
             var bytesLeft = progress.TotalSize - progress.TotalBytes;
             if (bytesLeft <= 0)

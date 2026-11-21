@@ -45,6 +45,10 @@ namespace TensorStack.Common
                 if (_collectionKeys.TryGetValue(key, out var oldValue))
                     _collectionValues.Remove(oldValue);
 
+                // Value owned by another key, remove that key so the map stays 1:1
+                if (_collectionValues.TryGetValue(value, out var oldKey))
+                    _collectionKeys.Remove(oldKey);
+
                 _collectionKeys[key] = value;
                 _collectionValues[value] = key;
             }
@@ -59,6 +63,10 @@ namespace TensorStack.Common
                 if (_collectionValues.TryGetValue(key, out var oldKey))
                     _collectionKeys.Remove(oldKey);
 
+                // Key owned by another value, remove that value so the map stays 1:1
+                if (_collectionKeys.TryGetValue(value, out var oldValue))
+                    _collectionValues.Remove(oldValue);
+
                 _collectionValues[key] = value;
                 _collectionKeys[value] = key;
             }
@@ -67,20 +75,26 @@ namespace TensorStack.Common
 
         public void Add(TKey key, TValue value)
         {
+            if (_collectionValues.ContainsKey(value))
+                throw new ArgumentException("An item with the same value has already been added.", nameof(value));
+
             _collectionKeys.Add(key, value);
             _collectionValues.Add(value, key);
         }
 
         public void Add(KeyValuePair<TKey, TValue> item)
         {
-            _collectionKeys.Add(item.Key, item.Value);
-            _collectionValues.Add(item.Value, item.Key);
+            Add(item.Key, item.Value);
         }
 
         public bool TryAdd(TKey key, TValue value)
         {
-            return _collectionKeys.TryAdd(key, value)
-                && _collectionValues.TryAdd(value, key);
+            if (_collectionKeys.ContainsKey(key) || _collectionValues.ContainsKey(value))
+                return false;
+
+            _collectionKeys.Add(key, value);
+            _collectionValues.Add(value, key);
+            return true;
         }
 
         public void Clear()
@@ -106,7 +120,7 @@ namespace TensorStack.Common
 
         public void CopyTo(KeyValuePair<TKey, TValue>[] array, int arrayIndex)
         {
-            throw new NotImplementedException();
+            _collectionKeys.CopyTo(array, arrayIndex);
         }
 
         public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator()

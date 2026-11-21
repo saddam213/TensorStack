@@ -7,7 +7,10 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using TensorStack.Common;
+using TensorStack.Common.Audio;
+using TensorStack.Common.Tensor;
 using TensorStack.Common.Video;
+using TensorStack.Media.Audio;
 
 namespace TensorStack.Media.Video
 {
@@ -72,6 +75,97 @@ namespace TensorStack.Media.Video
         public IAsyncEnumerable<VideoFrame> GetFramesAsync(int index, int count, int? widthOverride = default, int? heightOverride = default, float? frameRateOverride = default, ResizeMode resizeMode = ResizeMode.Stretch, CancellationToken cancellationToken = default)
         {
             return VideoManager.ReadStreamAsync(SourceFile, frameRateOverride, widthOverride, heightOverride, resizeMode, index, index + count, cancellationToken: cancellationToken);
+        }
+
+
+        /// <summary>
+        /// Reads the frames into a VideoSequence, optionally with the audio track trimmed to the frames read.
+        /// </summary>
+        /// <param name="widthOverride">The width override.</param>
+        /// <param name="heightOverride">The height override.</param>
+        /// <param name="frameRateOverride">The frame rate override.</param>
+        /// <param name="resizeMode">The resize mode.</param>
+        /// <param name="maxFrames">The maximum frames to read, null or zero for all.</param>
+        /// <param name="includeAudio">if set to <c>true</c> include the audio track, if the video has one.</param>
+        /// <param name="audioSampleRate">The audio sample rate, null or zero for the source rate.</param>
+        /// <param name="audioChannels">The audio channels, null or zero for the source channels.</param>
+        /// <param name="progress">Reports the number of frames read.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <exception cref="System.Exception">Failed to read video frames.</exception>
+        public async Task<VideoSequence> GetSequenceAsync(int? widthOverride = default, int? heightOverride = default, float? frameRateOverride = default, ResizeMode resizeMode = ResizeMode.Stretch, int? maxFrames = default, bool includeAudio = false, int? audioSampleRate = default, int? audioChannels = default, IProgress<int> progress = default, CancellationToken cancellationToken = default)
+        {
+            // Frames
+            var frames = new List<ImageTensor>();
+            var frameRate = frameRateOverride ?? FrameRate;
+            await foreach (var videoFrame in GetAsync(widthOverride, heightOverride, frameRateOverride, resizeMode, cancellationToken))
+            {
+                frames.Add(videoFrame.Frame);
+                progress?.Report(frames.Count);
+                if (maxFrames > 0 && frames.Count >= maxFrames.Value)
+                    break;
+            }
+
+            if (frames.Count == 0)
+                throw new Exception("Failed to read video frames.");
+
+            // Audio, only the length of the frames read is decoded
+            var audio = default(AudioTensor);
+            if (includeAudio && HasAudio)
+            {
+                var sampleRate = audioSampleRate > 0 ? audioSampleRate.Value : Audio.SampleRate;
+                var channels = audioChannels > 0 ? audioChannels.Value : Audio.Channels;
+                var duration = TimeSpan.FromSeconds(frames.Count / frameRate);
+                var audioTensor = await AudioManager.ReadTensorAsync(SourceFile, sampleRate, channels, duration, cancellationToken);
+                audio = audioTensor.GetSequence(0, (float)duration.TotalSeconds);
+            }
+
+            // Result
+            return new VideoSequence([.. frames], frameRate, audio);
+        }
+
+
+        /// <summary>
+        /// Processes every frame to a new video file with buffered read, process and write, the audio track is added in the same pass.
+        /// </summary>
+        /// <param name="outputFile">The output file.</param>
+        /// <param name="frameProcessor">The frame processor.</param>
+        /// <param name="includeAudio">if set to <c>true</c> include the audio track, if the video has one.</param>
+        /// <param name="readBuffer">The read buffer frame count.</param>
+        /// <param name="writeBuffer">The write buffer frame count.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The output video.</returns>
+        public async Task<VideoInputStream> ProcessAsync(string outputFile, Func<VideoFrame, Task<VideoFrame>> frameProcessor, bool includeAudio = true, int readBuffer = 16, int writeBuffer = 16, CancellationToken cancellationToken = default)
+        {
+            var videoFrames = GetAsync(cancellationToken: cancellationToken);
+            var audioSourceFile = includeAudio && HasAudio ? SourceFile : null;
+            await VideoManager.WriteVideoStreamAsync(outputFile, videoFrames, frameProcessor, readBuffer, writeBuffer, audioSourceFile: audioSourceFile, cancellationToken: cancellationToken);
+            return await CreateAsync(outputFile);
+        }
+
+
+        /// <summary>
+        /// Adds the audio track of the source to this video, replacing any audio it has, the file is updated in place.
+        /// </summary>
+        /// <param name="audioSourceFile">The audio or video file to take the audio from.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The updated video.</returns>
+        public async Task<VideoInputStream> AddAudioAsync(string audioSourceFile, CancellationToken cancellationToken = default)
+        {
+            await AudioManager.AddAudioAsync(SourceFile, audioSourceFile, cancellationToken);
+            return await CreateAsync(SourceFile);
+        }
+
+
+        /// <summary>
+        /// Mixes the AudioTimeline and adds it to this video, replacing any audio it has, the file is updated in place.
+        /// </summary>
+        /// <param name="audioTimeline">The audio timeline.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The updated video.</returns>
+        public async Task<VideoInputStream> AddAudioAsync(AudioTimeline audioTimeline, CancellationToken cancellationToken = default)
+        {
+            await AudioManager.AddAudioAsync(SourceFile, audioTimeline, cancellationToken);
+            return await CreateAsync(SourceFile);
         }
 
 

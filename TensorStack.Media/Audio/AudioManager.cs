@@ -1,8 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
@@ -21,6 +24,7 @@ namespace TensorStack.Media.Audio
         /// Loads the audio information.
         /// </summary>
         /// <param name="filename">The filename.</param>
+        /// <returns>The audio information, null when the file has no audio or can't be read.</returns>
         public static AudioInfo LoadInfo(string filename)
         {
             return ReadInfo(filename);
@@ -31,36 +35,63 @@ namespace TensorStack.Media.Audio
         /// Loads the audio information asynchronously.
         /// </summary>
         /// <param name="filename">The filename.</param>
-        public static async Task<AudioInfo> LoadInfoAsync(string filename)
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The audio information, null when the file has no audio or can't be read.</returns>
+        public static async Task<AudioInfo> LoadInfoAsync(string filename, CancellationToken cancellationToken = default)
         {
-            return await ReadInfoAsync(filename);
+            return await ReadInfoAsync(filename, cancellationToken);
         }
 
 
         /// <summary>
-        /// Loads the tensor.
+        /// Loads the audio track of an audio or video file, converted to the sample rate and channels.
         /// </summary>
         /// <param name="filename">The filename.</param>
-        /// <param name="audioCodec">The audio codec.</param>
         /// <param name="sampleRate">The sample rate.</param>
         /// <param name="channels">The channels.</param>
-        public static AudioTensor LoadTensor(string filename, string audioCodec = "pcm_s16le", int sampleRate = 16000, int channels = 1)
+        /// <exception cref="System.Exception">The file has no audio, or ffmpeg failed</exception>
+        public static AudioTensor LoadTensor(string filename, int sampleRate = 16000, int channels = 1)
         {
-            return ReadAudio(filename, audioCodec, sampleRate, channels);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sampleRate);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(channels);
+            using (var ffmpeg = CreateReader(filename, sampleRate, channels, default))
+            {
+                return CreateAudioTensor(filename, ReadOutput(ffmpeg), channels, sampleRate);
+            }
         }
 
 
         /// <summary>
-        /// Loads the tensor asynchronously.
+        /// Loads the audio track of an audio or video file asynchronously, converted to the sample rate and channels.
         /// </summary>
         /// <param name="filename">The filename.</param>
-        /// <param name="audioCodec">The audio codec.</param>
         /// <param name="sampleRate">The sample rate.</param>
         /// <param name="channels">The channels.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        public static async Task<AudioTensor> LoadTensorAsync(string filename, string audioCodec = "pcm_s16le", int sampleRate = 16000, int channels = 1, CancellationToken cancellationToken = default)
+        /// <exception cref="System.Exception">The file has no audio, or ffmpeg failed</exception>
+        public static async Task<AudioTensor> LoadTensorAsync(string filename, int sampleRate = 16000, int channels = 1, CancellationToken cancellationToken = default)
         {
-            return await ReadAudioAsync(filename, audioCodec, sampleRate, channels, cancellationToken);
+            return await ReadTensorAsync(filename, sampleRate, channels, default, cancellationToken);
+        }
+
+
+        /// <summary>
+        /// Loads the audio track asynchronously, decoding stops at the maximum duration.
+        /// </summary>
+        /// <param name="filename">The filename.</param>
+        /// <param name="sampleRate">The sample rate.</param>
+        /// <param name="channels">The channels.</param>
+        /// <param name="maxDuration">The maximum duration to decode, null for all.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <exception cref="System.Exception">The file has no audio, or ffmpeg failed</exception>
+        internal static async Task<AudioTensor> ReadTensorAsync(string filename, int sampleRate, int channels, TimeSpan? maxDuration, CancellationToken cancellationToken = default)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sampleRate);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(channels);
+            using (var ffmpeg = CreateReader(filename, sampleRate, channels, maxDuration))
+            {
+                return CreateAudioTensor(filename, await ReadOutputAsync(ffmpeg, cancellationToken), channels, sampleRate);
+            }
         }
 
 
@@ -99,47 +130,22 @@ namespace TensorStack.Media.Audio
 
 
         /// <summary>
-        /// Reads the audio data as AudioTensor
+        /// Mixes the AudioTimeline and adds it to the target video asynchronously, replacing any audio it has.
         /// </summary>
-        /// <param name="audioInputFile">The audio input file.</param>
-        /// <param name="audioCodec">The audio codec.</param>
-        /// <param name="sampleRate">The sample rate.</param>
-        /// <param name="channels">The channels.</param>
-        /// <returns>AudioTensor.</returns>
-        private static AudioTensor ReadAudio(string audioInputFile, string audioCodec, int sampleRate, int channels)
-        {
-            using (var ffmpeg = CreateReader(audioInputFile, audioCodec, sampleRate, channels))
-            using (var audioStream = new MemoryStream())
-            {
-                ffmpeg.Start();
-                ffmpeg.StandardOutput.BaseStream.CopyTo(audioStream);
-                ffmpeg.WaitForExit();
-
-                var audioBytes = audioStream.ToArray();
-                return CreateAudioTensor(audioBytes, channels, sampleRate);
-            }
-        }
-
-
-        /// <summary>
-        /// Reads the audio data as AudioTensor asynchronously.
-        /// </summary>
-        /// <param name="audioInputFile">The audio input file.</param>
-        /// <param name="audioCodec">The audio codec.</param>
-        /// <param name="sampleRate">The sample rate.</param>
-        /// <param name="channels">The channels.</param>
+        /// <param name="targetVideoFile">The target video file.</param>
+        /// <param name="audioTimeline">The audio timeline.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        private static async Task<AudioTensor> ReadAudioAsync(string audioInputFile, string audioCodec, int sampleRate, int channels, CancellationToken cancellationToken = default)
+        public static async Task AddAudioAsync(string targetVideoFile, AudioTimeline audioTimeline, CancellationToken cancellationToken = default)
         {
-            using (var ffmpeg = CreateReader(audioInputFile, audioCodec, sampleRate, channels))
-            using (var audioStream = new MemoryStream())
+            var audioFile = default(string);
+            try
             {
-                ffmpeg.Start();
-                await ffmpeg.StandardOutput.BaseStream.CopyToAsync(audioStream, cancellationToken);
-                await ffmpeg.WaitForExitAsync(cancellationToken);
-
-                var audioBytes = audioStream.ToArray();
-                return CreateAudioTensor(audioBytes, channels, sampleRate);
+                audioFile = await CreateAudioTimelineAsync(audioTimeline, cancellationToken);
+                await MuxAudioAsync(targetVideoFile, audioFile, cancellationToken);
+            }
+            finally
+            {
+                FileHelper.DeleteFile(audioFile);
             }
         }
 
@@ -151,19 +157,10 @@ namespace TensorStack.Media.Audio
         /// <param name="audioTensor">The audio tensor.</param>
         private static void WriteAudio(string audioOutputFile, AudioTensor audioTensor)
         {
-            var samples = audioTensor.Samples;
-            var channels = audioTensor.Channels;
-            var sampleRate = audioTensor.SampleRate;
-            using (var ffmpeg = CreateWriter(audioOutputFile, sampleRate, channels))
+            using (var ffmpeg = CreateWriter(audioOutputFile, audioTensor.SampleRate, audioTensor.Channels))
             {
-                ffmpeg.Start();
-                using (var audioStream = ffmpeg.StandardInput.BaseStream)
-                {
-                    var audioBuffer = CreateAudioBuffer(audioTensor, channels, samples);
-                    audioStream.Write(audioBuffer);
-                    audioStream.Flush();
-                }
-                ffmpeg.WaitForExit();
+                var audioBuffer = CreateAudioBuffer(audioTensor);
+                Run(ffmpeg, audioStream => audioStream.Write(audioBuffer));
             }
         }
 
@@ -176,41 +173,37 @@ namespace TensorStack.Media.Audio
         /// <param name="cancellationToken">The cancellation token.</param>
         internal static async Task WriteAudioAsync(string audioOutputFile, AudioTensor audioTensor, CancellationToken cancellationToken = default)
         {
-            var samples = audioTensor.Samples;
-            var channels = audioTensor.Channels;
-            var sampleRate = audioTensor.SampleRate;
-            using (var ffmpeg = CreateWriter(audioOutputFile, sampleRate, channels))
+            using (var ffmpeg = CreateWriter(audioOutputFile, audioTensor.SampleRate, audioTensor.Channels))
             {
-                ffmpeg.Start();
-                using (var audioStream = ffmpeg.StandardInput.BaseStream)
-                {
-                    var audioBuffer = CreateAudioBuffer(audioTensor, channels, samples);
-                    await audioStream.WriteAsync(audioBuffer, cancellationToken);
-                    await audioStream.FlushAsync(cancellationToken);
-                }
-                await ffmpeg.WaitForExitAsync(cancellationToken);
+                var audioBuffer = CreateAudioBuffer(audioTensor);
+                await RunAsync(ffmpeg, audioStream => audioStream.WriteAsync(audioBuffer, cancellationToken).AsTask(), cancellationToken);
             }
         }
 
 
         /// <summary>
-        /// Muxes the audio.
+        /// Muxes the audio track of the source into the target video, the video is not encoded again.
+        /// The audio is encoded as AAC and padded or trimmed to the video length, nothing is done if the source has no audio.
         /// </summary>
         /// <param name="targetVideoFile">The target video file.</param>
-        /// <param name="sourceVideoFile">The source video file.</param>
-        internal static void MuxAudio(string targetVideoFile, string sourceVideoFile)
+        /// <param name="audioSourceFile">The audio or video file to take the audio from.</param>
+        /// <exception cref="System.IO.FileNotFoundException">Audio source not found</exception>
+        internal static void MuxAudio(string targetVideoFile, string audioSourceFile)
         {
+            if (!File.Exists(audioSourceFile))
+                throw new FileNotFoundException("Audio source not found", audioSourceFile);
+
+            // No audio track
+            if (ReadInfo(audioSourceFile) == null)
+                return;
+
             var tempFile = GetTempFileName(targetVideoFile);
             try
             {
-                using (var ffmpeg = CreateMuxer(targetVideoFile, sourceVideoFile, tempFile))
-                {
-                    ffmpeg.Start();
-                    ffmpeg.WaitForExit();
-                }
+                using (var ffmpeg = CreateMuxer(targetVideoFile, audioSourceFile, tempFile))
+                    Run(ffmpeg);
 
-                if (File.Exists(tempFile))
-                    File.Move(tempFile, targetVideoFile, true);
+                File.Move(tempFile, targetVideoFile, true);
             }
             finally
             {
@@ -220,25 +213,29 @@ namespace TensorStack.Media.Audio
 
 
         /// <summary>
-        /// Muxes the audio asynchronously.
+        /// Muxes the audio track of the source into the target video asynchronously, the video is not encoded again.
+        /// The audio is encoded as AAC and padded or trimmed to the video length, nothing is done if the source has no audio.
         /// </summary>
         /// <param name="targetVideoFile">The target video file.</param>
-        /// <param name="sourceVideoFile">The source video file.</param>
+        /// <param name="audioSourceFile">The audio or video file to take the audio from.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        internal static async Task MuxAudioAsync(string targetVideoFile, string sourceVideoFile, CancellationToken cancellationToken = default)
+        /// <exception cref="System.IO.FileNotFoundException">Audio source not found</exception>
+        internal static async Task MuxAudioAsync(string targetVideoFile, string audioSourceFile, CancellationToken cancellationToken = default)
         {
-            var tempFile = FileHelper.RandomFileName(DirectoryTemp, targetVideoFile);
+            if (!File.Exists(audioSourceFile))
+                throw new FileNotFoundException("Audio source not found", audioSourceFile);
 
+            // No audio track
+            if (await ReadInfoAsync(audioSourceFile, cancellationToken) == null)
+                return;
+
+            var tempFile = GetTempFileName(targetVideoFile);
             try
             {
-                using (var ffmpeg = CreateMuxer(targetVideoFile, sourceVideoFile, tempFile))
-                {
-                    ffmpeg.Start();
-                    await ffmpeg.WaitForExitAsync(cancellationToken);
-                }
+                using (var ffmpeg = CreateMuxer(targetVideoFile, audioSourceFile, tempFile))
+                    await RunAsync(ffmpeg, default, cancellationToken);
 
-                if (File.Exists(tempFile))
-                    File.Move(tempFile, targetVideoFile, true);
+                File.Move(tempFile, targetVideoFile, true);
             }
             finally
             {
@@ -256,20 +253,14 @@ namespace TensorStack.Media.Audio
         {
             try
             {
-                using (var metadataReader = CreateMetadata(filename))
+                using (var ffprobe = CreateMetadata(filename))
                 {
-                    metadataReader.Start();
-                    var videoInfo = default(AudioInfo);
-                    using (var reader = metadataReader.StandardOutput)
-                    {
-                        videoInfo = ParseInfo(filename, reader.ReadToEnd());
-                    }
-                    metadataReader.WaitForExit();
-                    return videoInfo;
+                    return ParseInfo(filename, Encoding.UTF8.GetString(ReadOutput(ffprobe)));
                 }
             }
             catch (Exception)
             {
+                // No audio stream, or not a media file
                 return null;
             }
         }
@@ -284,20 +275,18 @@ namespace TensorStack.Media.Audio
         {
             try
             {
-                using (var metadataReader = CreateMetadata(filename))
+                using (var ffprobe = CreateMetadata(filename))
                 {
-                    metadataReader.Start();
-                    var videoInfo = default(AudioInfo);
-                    using (var reader = metadataReader.StandardOutput)
-                    {
-                        videoInfo = ParseInfo(filename, await reader.ReadToEndAsync(cancellationToken));
-                    }
-                    await metadataReader.WaitForExitAsync(cancellationToken);
-                    return videoInfo;
+                    return ParseInfo(filename, Encoding.UTF8.GetString(await ReadOutputAsync(ffprobe, cancellationToken)));
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
             }
             catch (Exception)
             {
+                // No audio stream, or not a media file
                 return null;
             }
         }
@@ -317,64 +306,53 @@ namespace TensorStack.Media.Audio
             if (stream is null)
                 throw new Exception("Failed to parse audio stream metadata");
 
+            // Duration, Matroska/WebM streams have none so the container duration is used.
+            // The sample count is computed, duration_ts is in time base units which are only samples for some formats (MP3 uses 1/14112000)
+            var durationSeconds = stream.DurationSeconds > 0 ? stream.DurationSeconds : metadata.Format?.DurationSeconds ?? 0;
             return new AudioInfo
             {
                 FileName = filename,
                 AudioCodec = stream.CodecName,
                 Channels = stream.Channels,
                 SampleRate = stream.SampleRate,
-                Samples = stream.SampleCount,
-                Duration = stream.Duration,
+                Samples = (long)Math.Round(durationSeconds * stream.SampleRate),
+                Duration = TimeSpan.FromSeconds(durationSeconds),
             };
         }
 
 
         /// <summary>
-        /// Creates the audio buffer.
+        /// Creates the interleaved F32 PCM buffer for ffmpeg, AudioTensor data is already interleaved.
         /// </summary>
         /// <param name="audioTensor">The audio tensor.</param>
-        /// <param name="channels">The channels.</param>
-        /// <param name="samples">The samples.</param>
-        /// <returns>System.Byte[].</returns>
-        private static byte[] CreateAudioBuffer(AudioTensor audioTensor, int channels, int samples)
+        internal static byte[] CreateAudioBuffer(AudioTensor audioTensor)
         {
-            int totalSamples = checked(samples * channels);
-            byte[] buffer = new byte[checked(totalSamples * sizeof(float))];
-            Span<byte> destination = buffer.AsSpan();
-            int offset = 0;
-            for (int i = 0; i < samples; i++)
+            var source = audioTensor.Span;
+            var buffer = new byte[checked(source.Length * sizeof(float))];
+            var destination = MemoryMarshal.Cast<byte, float>(buffer.AsSpan());
+            for (int i = 0; i < source.Length; i++)
             {
-                for (int c = 0; c < channels; c++)
-                {
-                    float sample = Math.Clamp(audioTensor[c, i], -1f, 1f);
-                    BitConverter.TryWriteBytes(destination.Slice(offset, sizeof(float)), sample);
-                    offset += sizeof(float);
-                }
+                destination[i] = Math.Clamp(source[i], -1f, 1f);
             }
             return buffer;
         }
 
 
         /// <summary>
-        /// Creates the audio tensor from interleaved PCM16 audio.
+        /// Creates the audio tensor from interleaved F32 PCM audio.
         /// </summary>
-        /// <param name="audioBytes">The interleaved PCM16 audio bytes.</param>
+        /// <param name="filename">The source filename, for the error message.</param>
+        /// <param name="audioBytes">The interleaved F32 PCM audio bytes.</param>
         /// <param name="channels">The number of channels.</param>
         /// <param name="sampleRate">The sample rate.</param>
-        /// <returns>AudioTensor.</returns>
-        private static AudioTensor CreateAudioTensor(byte[] audioBytes, int channels, int sampleRate)
+        /// <exception cref="System.Exception">The file has no audio</exception>
+        private static AudioTensor CreateAudioTensor(string filename, byte[] audioBytes, int channels, int sampleRate)
         {
-            int totalSamples = audioBytes.Length / sizeof(short);
-            if (totalSamples % channels != 0)
-                throw new ArgumentException("Audio buffer does not contain a complete frame.", nameof(audioBytes));
+            var source = MemoryMarshal.Cast<byte, float>(audioBytes.AsSpan(0, audioBytes.Length - audioBytes.Length % (sizeof(float) * channels)));
+            if (source.IsEmpty)
+                throw new Exception($"No audio found in '{Path.GetFileName(filename)}'.");
 
-            var result = new Tensor<float>([channels, totalSamples / channels]);
-            for (int i = 0; i < totalSamples; i++)
-            {
-                short sample = BitConverter.ToInt16(audioBytes, i * sizeof(short));
-                result.Memory.Span[i] = sample / 32768f;
-            }
-            return result.AsAudioTensor(sampleRate);
+            return new AudioTensor(source.ToArray(), channels, sampleRate);
         }
 
 
@@ -387,15 +365,14 @@ namespace TensorStack.Media.Audio
         {
             try
             {
-                var audioOutput = FileHelper.RandomFileName("aac");
+                // M4A intermediates, ADTS .aac can't signal the encoder delay and adds 1024 samples per stage
+                var audioOutput = GetTempFileName("m4a");
                 foreach (var audioSegment in audioTimeline.Segments)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    await ExtractAudioAsync(audioTimeline, audioSegment);
+                    await ExtractAudioAsync(audioTimeline, audioSegment, cancellationToken);
                 }
 
-                cancellationToken.ThrowIfCancellationRequested();
-                await JoinSegmentsAsync(audioTimeline, audioOutput);
+                await JoinSegmentsAsync(audioTimeline, audioOutput, cancellationToken);
                 return audioOutput;
             }
             finally
@@ -414,33 +391,59 @@ namespace TensorStack.Media.Audio
         /// </summary>
         /// <param name="audioTimeline">The audio timeline.</param>
         /// <param name="audioSegment">The audio segment.</param>
-        private static async Task ExtractAudioAsync(AudioTimeline audioTimeline, AudioSegment audioSegment)
+        /// <param name="cancellationToken">The cancellation token.</param>
+        private static async Task ExtractAudioAsync(AudioTimeline audioTimeline, AudioSegment audioSegment, CancellationToken cancellationToken)
         {
             var start = audioSegment.Start;
             var overlap = audioTimeline.Overlap;
             var duration = audioSegment.Duration;
             var overlapSeconds = overlap.TotalSeconds;
+            var preRoll = GetPreRoll(audioTimeline, audioSegment);
             var filterList = new List<string> { "aresample=async=1" };
 
-            // 1. Handle the Start (The "Head")
-            if (!audioSegment.IsFirst)
+            // 1. Handle the Start (The "Head"), the pre-roll is limited to the audio before the start
+            if (preRoll > TimeSpan.Zero)
             {
-                start = start.Subtract(overlap);
-                duration = duration.Add(overlap);
-                filterList.Add($"afade=t=in:st=0:d={overlapSeconds:F3}:curve=tri");
+                start = start.Subtract(preRoll);
+                duration = duration.Add(preRoll);
+                filterList.Add(string.Create(CultureInfo.InvariantCulture, $"afade=t=in:st=0:d={preRoll.TotalSeconds:F3}:curve=tri"));
             }
 
             // 2. Handle the End (The "Tail")
             if (!audioSegment.IsLast)
             {
                 duration = duration.Add(overlap);
-                filterList.Add($"afade=t=out:st={duration.TotalSeconds - overlapSeconds:F3}:d={overlapSeconds:F3}:curve=tri");
+                filterList.Add(string.Create(CultureInfo.InvariantCulture, $"afade=t=out:st={duration.TotalSeconds - overlapSeconds:F3}:d={overlapSeconds:F3}:curve=tri"));
             }
 
+            // 3. Pad with silence to the full duration, a range with no audio would write an empty file
+            filterList.Insert(1, string.Create(CultureInfo.InvariantCulture, $"apad=whole_dur={duration.TotalSeconds:F3}"));
+
             var filterString = string.Join(",", filterList);
-            audioSegment.FileName = FileHelper.RandomFileName("aac"); ;
+            audioSegment.FileName = GetTempFileName("m4a");
             var arguments = $"-ss {start} -t {duration} -i \"{audioSegment.Source}\" -vn -af \"{filterString}\" -c:a {audioTimeline.Codec} -ar {audioTimeline.SampleRate} -ac {audioTimeline.Channels} -b:a {audioTimeline.Bitrate} -y \"{audioSegment.FileName}\"";
-            await ExecuteFFMPEGAsync(arguments);
+            await ExecuteFFMPEGAsync(arguments, cancellationToken);
+        }
+
+
+        /// <summary>
+        /// Gets the audio extracted before a segment's start for the crossfade, none for the first segment,
+        /// limited to the source audio before the start and to the timeline position before it.
+        /// </summary>
+        /// <param name="audioTimeline">The audio timeline.</param>
+        /// <param name="audioSegment">The audio segment.</param>
+        private static TimeSpan GetPreRoll(AudioTimeline audioTimeline, AudioSegment audioSegment)
+        {
+            if (audioSegment.IsFirst)
+                return TimeSpan.Zero;
+
+            var preRoll = audioTimeline.Overlap;
+            if (audioSegment.Start < preRoll)
+                preRoll = audioSegment.Start;
+            if (audioSegment.Position < preRoll)
+                preRoll = audioSegment.Position;
+
+            return preRoll < TimeSpan.Zero ? TimeSpan.Zero : preRoll;
         }
 
 
@@ -448,81 +451,83 @@ namespace TensorStack.Media.Audio
         /// Join audio segments into sinle audio file.
         /// </summary>
         /// <param name="audioTimeline">The audio timeline.</param>
-        /// <param name="output">The output.</param>
-        private static async Task JoinSegmentsAsync(AudioTimeline audioTimeline, string audioOutput)
+        /// <param name="audioOutput">The audio output.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        private static async Task JoinSegmentsAsync(AudioTimeline audioTimeline, string audioOutput, CancellationToken cancellationToken)
         {
             var inputs = "";
             var mixLabels = "[canvas]";
-            var filter = $"anullsrc=channel_layout={audioTimeline.ChannelStr}:sample_rate={audioTimeline.SampleRate}:duration={audioTimeline.Duration.TotalSeconds:F3}[canvas];";
+            var filter = string.Create(CultureInfo.InvariantCulture, $"anullsrc=channel_layout={audioTimeline.ChannelStr}:sample_rate={audioTimeline.SampleRate}:duration={audioTimeline.Duration.TotalSeconds:F3}[canvas];");
             for (int i = 0; i < audioTimeline.Segments.Count; i++)
             {
                 inputs += $"-i \"{audioTimeline.Segments[i].FileName}\" ";
 
-                // TimelinePosition, If it's not the first clip on the timeline, we shift it back by the overlap 
-                var startPointMs = audioTimeline.Segments[i].Position.TotalMilliseconds;
-                if (startPointMs > 0)
-                    startPointMs -= audioTimeline.Overlap.TotalMilliseconds;
+                // TimelinePosition, shifted back by the pre-roll the segment was extracted with
+                var segment = audioTimeline.Segments[i];
+                var startPointMs = Math.Max(0, segment.Position.TotalMilliseconds - GetPreRoll(audioTimeline, segment).TotalMilliseconds);
 
                 // 3. Delay the clip to its spot on the timeline
-                filter += $"[{i}:a]adelay={startPointMs:F0}|{startPointMs:F0}[a{i + 1}];";
+                filter += string.Create(CultureInfo.InvariantCulture, $"[{i}:a]adelay={startPointMs:F0}|{startPointMs:F0}[a{i + 1}];");
                 mixLabels += $"[a{i + 1}]";
             }
 
             filter += $"{mixLabels}amix=inputs={audioTimeline.Segments.Count + 1}:duration=first:dropout_transition=0:normalize=0[outa]";
             var arguments = $"{inputs} -filter_complex \"{filter}\" -map \"[outa]\" -c:a {audioTimeline.Codec} -ar {audioTimeline.SampleRate} -ac {audioTimeline.Channels} -b:a {audioTimeline.Bitrate} -y \"{audioOutput}\"";
-            await ExecuteFFMPEGAsync(arguments);
+            await ExecuteFFMPEGAsync(arguments, cancellationToken);
         }
 
 
+        /// <summary>
+        /// Saves the audio stream to file, converting the sample rate and channels.
+        /// </summary>
+        /// <param name="audioFile">The audio file.</param>
+        /// <param name="audioStream">The audio stream.</param>
+        /// <param name="sampleRateOverride">The sample rate override.</param>
+        /// <param name="channelsOverride">The channels override.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
         internal static async Task SaveAudioStreamAsync(string audioFile, AudioInputStream audioStream, float? sampleRateOverride, int? channelsOverride, CancellationToken cancellationToken)
         {
-            string inputArgs = "";
-            if (audioStream.AudioCodec == "pcm_s16le")
-            {
-                // If the source is pcm, we MUST define format, rate, and channels before -i
+            // Headerless PCM files must have the format, rate and channels defined before -i, a WAV file has a header
+            var inputArgs = string.Empty;
+            var extension = Path.GetExtension(audioStream.SourceFile);
+            if (extension.Equals(".pcm", StringComparison.OrdinalIgnoreCase) || extension.Equals(".raw", StringComparison.OrdinalIgnoreCase))
                 inputArgs = $"-f s16le -ar {audioStream.SampleRate} -ac {audioStream.Channels} ";
-            }
 
             var channels = channelsOverride ?? audioStream.Channels;
             var sampleRate = sampleRateOverride ?? audioStream.SampleRate;
-            var arguments = $"{inputArgs}-i \"{audioStream.SourceFile}\" -ar {sampleRate} -ac {channels} -y \"{audioFile}\"";
-            await ExecuteFFMPEGAsync(arguments);
+            var arguments = string.Create(CultureInfo.InvariantCulture, $"{inputArgs}-i \"{audioStream.SourceFile}\" -ar {sampleRate:F0} -ac {channels} -y \"{audioFile}\"");
+            await ExecuteFFMPEGAsync(arguments, cancellationToken);
         }
 
 
         #region FFMPEG / FFProbe
 
 
-        internal static Process CreateReader(string inputFile, string audioCodec, int sampleRate, int channels)
+        internal static Process CreateReader(string inputFile, int sampleRate, int channels, TimeSpan? maxDuration)
         {
-            var process = CreateProcess(FFMpegPath, $"-hide_banner -i \"{inputFile}\" -f s16le -acodec {audioCodec} -ac {channels} -ar {sampleRate} pipe:1");
-            process.StartInfo.RedirectStandardOutput = true;
-            return process;
+            // Interleaved F32 PCM, -vn skips decoding the video of a video file, -t stops decoding at the duration
+            // aresample fills a late audio start with silence so the audio stays aligned to the video
+            var duration = maxDuration.HasValue ? string.Create(CultureInfo.InvariantCulture, $"-t {maxDuration.Value.TotalSeconds:F3} ") : string.Empty;
+            return CreateProcess(FFMpegPath, $"-hide_banner -loglevel error -i \"{inputFile}\" -vn -af aresample=async=1:first_pts=0 {duration}-f f32le -acodec pcm_f32le -ac {channels} -ar {sampleRate} pipe:1");
         }
 
 
         internal static Process CreateWriter(string audioOutputFile, int sampleRate, int channels)
         {
-            var process = CreateProcess(FFMpegPath, $"-hide_banner -y -f f32le -ac {channels} -ar {sampleRate} -i pipe:0 \"{audioOutputFile}\"");
-            process.StartInfo.RedirectStandardInput = true;
-            return process;
+            return CreateProcess(FFMpegPath, $"-hide_banner -loglevel error -y -f f32le -ac {channels} -ar {sampleRate} -i pipe:0 \"{audioOutputFile}\"");
         }
 
 
-        internal static Process CreateMuxer(string targetVideo, string sourceVideo, string tempFile)
+        internal static Process CreateMuxer(string targetVideo, string audioSource, string tempFile)
         {
-            var process = CreateProcess(FFMpegPath, $"-hide_banner -i \"{targetVideo}\" -i \"{sourceVideo}\" -c:v copy -c:a copy -map 0:v:0 -map 1:a:0 -y \"{tempFile}\"");
-            process.StartInfo.RedirectStandardInput = true;
-            return process;
+            // apad with -shortest pads short audio with silence and trims long audio, the video keeps its length
+            return CreateProcess(FFMpegPath, $"-hide_banner -loglevel error -i \"{targetVideo}\" -i \"{audioSource}\" -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k -af apad -shortest -y \"{tempFile}\"");
         }
 
 
         internal static Process CreateMetadata(string inputFile)
         {
-            var process = CreateProcess(FFProbePath, $"-v quiet -print_format json -show_format -show_streams \"{inputFile}\"");
-            process.StartInfo.RedirectStandardInput = true;
-            process.StartInfo.RedirectStandardOutput = true;
-            return process;
+            return CreateProcess(FFProbePath, $"-v quiet -print_format json -show_format -show_streams \"{inputFile}\"");
         }
 
 
@@ -555,6 +560,9 @@ namespace TensorStack.Media.Audio
 
             [JsonPropertyName("bit_rate")]
             public long BitRate { get; set; }
+
+            [JsonPropertyName("duration")]
+            public double DurationSeconds { get; set; }
         }
 
         [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
@@ -575,9 +583,6 @@ namespace TensorStack.Media.Audio
             [JsonPropertyName("sample_rate")]
             public int SampleRate { get; set; }
 
-            [JsonPropertyName("duration_ts")]
-            public long SampleCount { get; set; }
-
             [JsonPropertyName("channels")]
             public int Channels { get; set; }
 
@@ -585,12 +590,10 @@ namespace TensorStack.Media.Audio
             public int BitsPerSample { get; set; }
 
             [JsonPropertyName("bit_rate")]
-            public int BitRate { get; set; }
+            public long BitRate { get; set; }
 
             [JsonPropertyName("duration")]
-            public float DurationSeconds { get; set; }
-
-            public TimeSpan Duration => TimeSpan.FromSeconds(DurationSeconds);
+            public double DurationSeconds { get; set; }
         }
 
         #endregion

@@ -1,5 +1,6 @@
 ﻿// Copyright (c) Adam Clark. All rights reserved.
 // Licensed under the Apache 2.0 License.
+using Microsoft.ML.Tokenizers;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -11,138 +12,170 @@ namespace TensorStack.OnnxRuntime.LLM.Tokenizers
 {
     public sealed class CLIPTokenizer : ITokenizer
     {
-        private readonly int _bos = 49406;
-        private readonly int _eos = 49407;
+        private const long BOSToken = 49406;
+        private const long EOSToken = 49407;
+        private const string UnknownToken = "<|endoftext|>";
+        private const string EndOfWordSuffix = "</w>";
         private readonly TokenizerConfig _configuration;
-        private readonly Microsoft.ML.Tokenizers.BpeTokenizer _tokenizer;
+        private readonly BpeTokenizer _tokenizer;
         private readonly IReadOnlyDictionary<long, string> _specialTokens;
+        private readonly Dictionary<long, string> _vocabulary;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="CLIPTokenizer"/> class.
         /// </summary>
-        /// <param name="configuration">The configuration.</param>
+        /// <param name="configuration">The configuration, its path (or the folder of it) holds the tokenizer.json, or vocab.json and merges.txt.</param>
         public CLIPTokenizer(TokenizerConfig configuration)
         {
             _configuration = configuration;
             _tokenizer = CreateTokenizer();
             _specialTokens = _tokenizer.SpecialTokens?.ToDictionary(k => (long)k.Value, v => v.Key) ?? [];
+            _vocabulary = new Dictionary<long, string>();
+            foreach (var entry in _tokenizer.Vocabulary)
+                _vocabulary.TryAdd(entry.Value, entry.Key);
         }
 
-        /// <summary>
-        /// Gets the BOS token.
-        /// </summary>
-        public long BOS => _bos;
-
-        /// <summary>
-        /// Gets the EOS token.
-        /// </summary>
-        public long EOS => _eos;
-
-        /// <summary>
-        /// Gets the Special Tokens
-        /// </summary>
+        public long BOS => BOSToken;
+        public long EOS => EOSToken;
         public IReadOnlyDictionary<long, string> SpecialTokens => _specialTokens;
 
 
         /// <summary>
-        /// Creates the tokenizer.
+        /// Encodes the text to tokens.
         /// </summary>
-        /// <returns>Microsoft.ML.Tokenizers.BpeTokenizer.</returns>
-        private Microsoft.ML.Tokenizers.BpeTokenizer CreateTokenizer()
-        {
-            var directory = Path.GetDirectoryName(_configuration.Path);
-            var vocabFile = Path.Combine(directory, "vocab.json");
-            var mergesFile = Path.Combine(directory, "merges.txt");
-            return Microsoft.ML.Tokenizers.BpeTokenizer.Create(vocabFile, mergesFile, normalizer: new Microsoft.ML.Tokenizers.LowerCaseNormalizer(), unknownToken: "<|endoftext|>", endOfWordSuffix: "</w>");
-        }
-
-
-
+        /// <param name="input">The input.</param>
+        /// <param name="includeBOSAndEOSTokens">if set to <c>true</c> the tokens are wrapped with BOS and EOS.</param>
         public Task<TokenizerResult> EncodeAsync(ReadOnlySpan<char> input, bool includeBOSAndEOSTokens = true)
         {
-            var resultTokensIds = new List<long>();
-            var tokensIds = _tokenizer
+            var tokenIds = _tokenizer
                 .EncodeToIds(input)
                 .ToArray()
                 .ToLong();
 
-            // Add BOS
+            var resultTokenIds = new List<long>(tokenIds.Length + 2);
             if (includeBOSAndEOSTokens)
-                resultTokensIds.Add(_bos);
-
-            // Add Tokens
-            resultTokensIds.AddRange(tokensIds);
-
-            // Add EOS
+                resultTokenIds.Add(BOSToken);
+            resultTokenIds.AddRange(tokenIds);
             if (includeBOSAndEOSTokens)
-                resultTokensIds.Add(_eos);
+                resultTokenIds.Add(EOSToken);
 
-            var attentionMask = Enumerable.Repeat<long>(1, resultTokensIds.Count);
-            return Task.FromResult(new TokenizerResult(resultTokensIds.ToArray(), attentionMask.ToArray()));
+            var attentionMask = Enumerable.Repeat(1L, resultTokenIds.Count).ToArray();
+            return Task.FromResult(new TokenizerResult(resultTokenIds.ToArray(), attentionMask));
         }
 
 
+        /// <summary>
+        /// Encodes the text to tokens wrapped with BOS and EOS.
+        /// </summary>
+        /// <param name="input">The input.</param>
         public Task<TokenizerResult> EncodeAsync(ReadOnlySpan<char> input)
         {
             return EncodeAsync(input, true);
         }
 
 
+        /// <summary>
+        /// Decodes the specified token.
+        /// </summary>
+        /// <param name="token">The token.</param>
+        /// <param name="considerSpecialTokens">if set to <c>true</c> special tokens are decoded.</param>
         public string Decode(int token, bool considerSpecialTokens = false)
         {
-            return DecodeInternal(token, considerSpecialTokens);
+            return Decode((long)token, considerSpecialTokens);
         }
 
 
+        /// <summary>
+        /// Decodes the specified token.
+        /// </summary>
+        /// <param name="token">The token.</param>
+        /// <param name="considerSpecialTokens">if set to <c>true</c> special tokens are decoded.</param>
         public string Decode(long token, bool considerSpecialTokens = false)
         {
-            return DecodeInternal((int)token, considerSpecialTokens);
+            if (_specialTokens.TryGetValue(token, out var specialToken))
+                return considerSpecialTokens ? specialToken : string.Empty;
+
+            return _vocabulary.TryGetValue(token, out var vocabToken)
+                ? vocabToken
+                : string.Empty;
         }
 
 
+        /// <summary>
+        /// Decodes the specified tokens to text.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="considerSpecialTokens">if set to <c>true</c> special tokens are decoded.</param>
         public string Decode(IEnumerable<int> tokens, bool considerSpecialTokens = false)
-        {
-            return DecodeInternal(tokens, considerSpecialTokens);
-        }
-
-
-        public string Decode(IEnumerable<long> tokens, bool considerSpecialTokens = false)
-        {
-            return DecodeInternal([.. tokens.Select(Convert.ToInt32)], considerSpecialTokens);
-        }
-
-
-        public Task<string> DecodeAsync(IEnumerable<int> tokens, bool considerSpecialTokens = false)
-        {
-            return Task.Run(() => Decode(tokens, considerSpecialTokens));
-        }
-
-
-        public Task<string> DecodeAsync(IEnumerable<long> tokens, bool considerSpecialTokens = false)
-        {
-            return Task.Run(() => Decode(tokens, considerSpecialTokens));
-        }
-
-
-        private string DecodeInternal(IEnumerable<int> tokens, bool considerSpecialTokens = false)
         {
             return _tokenizer.Decode(tokens, considerSpecialTokens);
         }
 
 
-        private string DecodeInternal(int token, bool considerSpecialTokens = false)
+        /// <summary>
+        /// Decodes the specified tokens to text.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="considerSpecialTokens">if set to <c>true</c> special tokens are decoded.</param>
+        public string Decode(IEnumerable<long> tokens, bool considerSpecialTokens = false)
         {
-            if (!considerSpecialTokens && _tokenizer.SpecialTokens.Values.Contains(token))
-                return string.Empty;
+            return Decode(tokens.Select(Convert.ToInt32), considerSpecialTokens);
+        }
 
-            var value = _tokenizer.Vocabulary.FirstOrDefault(v => v.Value == token);
-            return value.Key ?? string.Empty;
+
+        /// <summary>
+        /// Decodes the specified tokens to text.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="considerSpecialTokens">if set to <c>true</c> special tokens are decoded.</param>
+        public Task<string> DecodeAsync(IEnumerable<int> tokens, bool considerSpecialTokens = false)
+        {
+            return Task.FromResult(Decode(tokens, considerSpecialTokens));
+        }
+
+
+        /// <summary>
+        /// Decodes the specified tokens to text.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="considerSpecialTokens">if set to <c>true</c> special tokens are decoded.</param>
+        public Task<string> DecodeAsync(IEnumerable<long> tokens, bool considerSpecialTokens = false)
+        {
+            return Task.FromResult(Decode(tokens, considerSpecialTokens));
+        }
+
+
+        /// <summary>
+        /// Creates the tokenizer.
+        /// </summary>
+        private BpeTokenizer CreateTokenizer()
+        {
+            var directory = Directory.Exists(_configuration.Path) ? _configuration.Path : Path.GetDirectoryName(_configuration.Path);
+            var tokenizerJson = TokenizerJson.Load(directory);
+            if (tokenizerJson is not null)
+            {
+                var vocabulary = tokenizerJson.Vocabulary.Select(x => new KeyValuePair<string, int>(x.Key, (int)x.Value));
+                return BpeTokenizer.Create(new BpeOptions(vocabulary)
+                {
+                    Merges = tokenizerJson.Merges.Select(x => $"{x.PartA} {x.PartB}"),
+                    Normalizer = new LowerCaseNormalizer(),
+                    UnknownToken = UnknownToken,
+                    EndOfWordSuffix = EndOfWordSuffix
+                });
+            }
+
+            var vocabFile = Path.Combine(directory, "vocab.json");
+            var mergesFile = Path.Combine(directory, "merges.txt");
+            return BpeTokenizer.Create(vocabFile, mergesFile, normalizer: new LowerCaseNormalizer(), unknownToken: UnknownToken, endOfWordSuffix: EndOfWordSuffix);
         }
 
 
         /// <summary>
         /// Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.
         /// </summary>
-        public void Dispose() { }
+        public void Dispose()
+        {
+            _vocabulary.Clear();
+        }
     }
 }

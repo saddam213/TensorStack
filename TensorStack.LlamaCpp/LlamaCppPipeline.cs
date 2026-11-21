@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using TensorStack.Common;
+using TensorStack.Common.Pipeline;
 using TensorStack.LlamaCpp.Common;
 using TensorStack.LlamaCpp.Native;
 

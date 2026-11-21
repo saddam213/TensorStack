@@ -16,7 +16,7 @@ namespace TensorStack.Media.Audio
         /// <param name="filename">The filename.</param>
         /// <exception cref="System.Exception">Failed to open audio file.</exception>
         public AudioInputStream(string filename)
-            : this(AudioManager.LoadInfo(filename)) { }
+            : this(AudioManager.LoadInfo(filename) ?? throw CreateOpenException(filename)) { }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="AudioInputStream"/> class.
@@ -27,15 +27,16 @@ namespace TensorStack.Media.Audio
 
 
         /// <summary>
-        /// Get an AudioInput from the stream
+        /// Loads the audio as an AudioInput.
         /// </summary>
-        /// <param name="sampleRate">The sample rate.</param>
-        /// <param name="channels">The channels.</param>
-        /// <param name="audioCodec">The audio codec.</param>
-        /// <param name="cancellationToken">The cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
-        public async Task<AudioInput> GetAsync(int sampleRate = 48000, int channels = 1, string audioCodec = "pcm_s16le", CancellationToken cancellationToken = default)
+        /// <param name="sampleRate">The sample rate to convert to, null or zero for the source sample rate.</param>
+        /// <param name="channels">The channels to convert to, null or zero for the source channels.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        public async Task<AudioInput> GetAsync(int? sampleRate = default, int? channels = default, CancellationToken cancellationToken = default)
         {
-            return new AudioInput(await AudioManager.LoadTensorAsync(SourceFile, audioCodec, sampleRate, channels, cancellationToken));
+            var targetSampleRate = sampleRate > 0 ? sampleRate.Value : SampleRate;
+            var targetChannels = channels > 0 ? channels.Value : Channels;
+            return new AudioInput(await AudioManager.LoadTensorAsync(SourceFile, targetSampleRate, targetChannels, cancellationToken));
         }
 
 
@@ -75,7 +76,17 @@ namespace TensorStack.Media.Audio
         /// <param name="filename">The filename.</param>
         public static async Task<AudioInputStream> CreateAsync(string filename)
         {
-            return new AudioInputStream(await AudioManager.LoadInfoAsync(filename));
+            return new AudioInputStream(await AudioManager.LoadInfoAsync(filename) ?? throw CreateOpenException(filename));
+        }
+
+
+        /// <summary>
+        /// Creates the exception for a file with no audio stream, or one that can't be read.
+        /// </summary>
+        /// <param name="filename">The filename.</param>
+        private static Exception CreateOpenException(string filename)
+        {
+            return new Exception($"Failed to open audio file, no audio found in '{Path.GetFileName(filename)}'.");
         }
     }
 }

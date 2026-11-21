@@ -8,6 +8,8 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
         Small = 1,
         Medium = 2,
         Base = 3,
-        Large = 5
+        Large = 5,
+        LargeV3 = 6,
+        Turbo = 7
     }
 }

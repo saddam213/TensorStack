@@ -1,41 +1,37 @@
 // Copyright (c) Adam Clark. All rights reserved.
 // Licensed under the Apache 2.0 License.
 using System.Collections.Generic;
-using System.Linq;
 
 namespace TensorStack.OnnxRuntime.LLM.Processing
 {
-    public class EOSTokenProcessor : ITokenProcessor
+    public sealed class EOSTokenProcessor : ITokenProcessor
     {
         private readonly int _minLength;
-        private readonly HashSet<long> _eosTokenId;
+        private readonly HashSet<long> _eosTokenIds;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="EOSTokenProcessor"/> class.
         /// </summary>
-        /// <param name="eosTokenId">The eos token identifier.</param>
+        /// <param name="minLength">The minimum sequence length, an earlier EOS makes the sequence invalid.</param>
+        /// <param name="eosTokenIds">The EOS token identifiers.</param>
         public EOSTokenProcessor(int minLength, params long[] eosTokenIds)
         {
             _minLength = minLength;
-            _eosTokenId = [.. eosTokenIds];
+            _eosTokenIds = [.. eosTokenIds];
         }
 
 
         /// <summary>
-        /// Processes the specified token result.
+        /// Checks whether the sequence ended with an EOS token.
         /// </summary>
-        /// <param name="tokenResult">The token result.</param>
-        /// <returns>System.Boolean.</returns>
-        public bool Process(Sequence tokenResult)
+        /// <param name="sequence">The sequence.</param>
+        /// <returns><c>true</c> if the sequence is complete.</returns>
+        public bool Process(Sequence sequence)
         {
-            var eosTokenFound = tokenResult.Tokens.Count > 2 && tokenResult.Tokens[2..].Any(_eosTokenId.Contains);
-            if (eosTokenFound)
-            {
-                if (tokenResult.Length < _minLength)
-                {
-                    tokenResult.Score = float.NegativeInfinity;
-                }
-            }
+            var eosTokenFound = sequence.Tokens.Count > 0 && _eosTokenIds.Contains(sequence.Tokens[^1]);
+            if (eosTokenFound && sequence.Length < _minLength)
+                sequence.Score = float.NegativeInfinity;
+
             return eosTokenFound;
         }
     }
