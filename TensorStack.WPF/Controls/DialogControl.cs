@@ -9,6 +9,8 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Shell;
+using System.Windows.Threading;
 
 namespace TensorStack.WPF.Controls
 {
@@ -17,6 +19,9 @@ namespace TensorStack.WPF.Controls
         private readonly WindowInteropHelper _interopHelper;
         private Task _closeTask;
         private bool _isClosed;
+        private bool _isRescaling;
+        private double _scale = 1;
+        private WindowLimits _limits;
 
         public DialogControl()
         {
@@ -34,7 +39,8 @@ namespace TensorStack.WPF.Controls
             TextOptions.SetTextHintingMode(this, TextHintingMode.Fixed);
 
             CloseCommand = new AsyncRelayCommand(CloseAsync);
-            Loaded += (s, e) => OnLoaded();
+            Loaded += (s, e) => { this.FitToWorkArea(); OnLoaded(); };
+            SizeChanged += OnSizeChanged;
         }
 
 
@@ -42,11 +48,13 @@ namespace TensorStack.WPF.Controls
         public nint Handle => _interopHelper.Handle;
         public AsyncRelayCommand CloseCommand { get; }
         public WindowBase OwnerWindow => Owner as WindowBase;
+        public double UIScale => OwnerWindow?.UIScale ?? 1;
 
 
         public virtual new bool ShowDialog()
         {
             Opacity = 0;
+            InitializeUIScale();
             return base.ShowDialog() ?? false;
         }
 
@@ -104,6 +112,136 @@ namespace TensorStack.WPF.Controls
             base.OnSourceInitialized(e);
             _interopHelper.EnsureHandle();
             this.RegisterDisplayMonitor();
+        }
+
+
+        /// <summary>
+        /// Scales the dialog by the UI scale of its owner before it is shown, so it opens centered at its scaled size, and follows changes to it.
+        /// </summary>
+        private void InitializeUIScale()
+        {
+            _limits ??= new WindowLimits(MinWidth, MaxWidth, MinHeight, MaxHeight, Width, Height);
+            ApplyScale(UIScale);
+            if (OwnerWindow != null)
+            {
+                OwnerWindow.PropertyChanged -= OwnerWindow_PropertyChanged;
+                OwnerWindow.PropertyChanged += OwnerWindow_PropertyChanged;
+            }
+        }
+
+
+        /// <summary>
+        /// Scales the dialog content, its title bar, and the size limits set on the dialog.
+        /// </summary>
+        /// <param name="scale">The scale, the UI scale or a smaller one that fits the dialog in the work area.</param>
+        internal void ApplyScale(double scale)
+        {
+            _scale = scale;
+            if (Content is FrameworkElement content)
+                content.LayoutTransform = GetScaleTransform(scale);
+
+            ApplyTitleScale();
+
+            if (_limits == null)
+                return;
+
+            MinWidth = _limits.MinWidth * scale;
+            MaxWidth = _limits.MaxWidth * scale;
+            MinHeight = _limits.MinHeight * scale;
+            MaxHeight = _limits.MaxHeight * scale;
+            if (!double.IsNaN(_limits.Width))
+                Width = _limits.Width * scale;
+            if (!double.IsNaN(_limits.Height))
+                Height = _limits.Height * scale;
+        }
+
+
+        /// <summary>
+        /// Scales the title bar of a template that is applied after the dialog was scaled.
+        /// </summary>
+        public override void OnApplyTemplate()
+        {
+            base.OnApplyTemplate();
+            ApplyTitleScale();
+        }
+
+
+        /// <summary>
+        /// Scales the title bar of the template, and the caption height of the window chrome so the whole title bar drags the dialog.
+        /// </summary>
+        private void ApplyTitleScale()
+        {
+            if (GetTemplateChild("WindowTitlePanel") is FrameworkElement titlePanel)
+                titlePanel.LayoutTransform = GetScaleTransform(_scale);
+
+            var windowChrome = WindowChrome.GetWindowChrome(this);
+            if (windowChrome == null)
+                return;
+
+            var captionHeight = SystemParameters.WindowNonClientFrameThickness.Top * _scale;
+            if (Math.Abs(windowChrome.CaptionHeight - captionHeight) < 0.01)
+                return;
+
+            var scaledChrome = (WindowChrome)windowChrome.Clone();
+            scaledChrome.CaptionHeight = captionHeight;
+            WindowChrome.SetWindowChrome(this, scaledChrome);
+        }
+
+
+        /// <summary>
+        /// Gets the layout transform for a scale.
+        /// </summary>
+        /// <param name="scale">The scale.</param>
+        private static Transform GetScaleTransform(double scale)
+        {
+            return scale == 1 ? Transform.Identity : new ScaleTransform(scale, scale);
+        }
+
+
+        /// <summary>
+        /// Rescales the dialog when the UI scale of its owner changes.
+        /// </summary>
+        /// <param name="sender">The owner window.</param>
+        /// <param name="e">The property that changed.</param>
+        private void OwnerWindow_PropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(WindowBase.UIScale))
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, UpdateUIScale);
+        }
+
+
+        /// <summary>
+        /// Applies the UI scale of the owner, the dialog keeps its center when its size changes.
+        /// </summary>
+        private void UpdateUIScale()
+        {
+            if (_isClosed)
+                return;
+
+            _isRescaling = IsLoaded;
+            ApplyScale(UIScale);
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () => _isRescaling = false);
+        }
+
+
+        /// <summary>
+        /// Keeps the center of a dialog that is rescaled, and keeps the dialog inside the work area.
+        /// </summary>
+        /// <param name="sender">The dialog.</param>
+        /// <param name="e">The size change.</param>
+        private void OnSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (!IsLoaded)
+                return;
+
+            if (_isRescaling)
+            {
+                _isRescaling = false;
+                Left -= (e.NewSize.Width - e.PreviousSize.Width) / 2;
+                Top -= (e.NewSize.Height - e.PreviousSize.Height) / 2;
+            }
+
+            this.FitToWorkArea();
         }
 
 
@@ -193,6 +331,9 @@ namespace TensorStack.WPF.Controls
         protected override void OnClosed(EventArgs e)
         {
             _isClosed = true;
+            if (OwnerWindow != null)
+                OwnerWindow.PropertyChanged -= OwnerWindow_PropertyChanged;
+
             base.OnClosed(e);
             OwnerWindow.IsDialogVisible = false;
         }
@@ -217,6 +358,12 @@ namespace TensorStack.WPF.Controls
             return false;
         }
         #endregion
+
+
+        /// <summary>
+        /// The size limits set on a dialog, at 100%.
+        /// </summary>
+        private sealed record WindowLimits(double MinWidth, double MaxWidth, double MinHeight, double MaxHeight, double Width, double Height);
     }
 
 

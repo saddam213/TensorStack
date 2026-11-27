@@ -18,6 +18,7 @@ namespace TensorStack.WPF.Services
         private IServiceProvider _serviceProvider;
         private readonly List<int> _backHistory = new List<int>();
         private readonly List<int> _forwardHistory = new List<int>();
+        private bool _isNavigatingHistory;
 
         public NavigationService(IServiceProvider serviceProvider)
         {
@@ -92,17 +93,35 @@ namespace TensorStack.WPF.Services
         /// <returns><c>true</c> if the history had a view, otherwise <c>false</c>.</returns>
         private async Task<bool> NavigateHistoryAsync(List<int> history, List<int> oppositeHistory)
         {
-            if (history.Count == 0)
+            if (history.Count == 0 || _isNavigatingHistory)
                 return false;
 
             var viewId = history[^1];
-            history.RemoveAt(history.Count - 1);
-            if (CurrentView != null)
-                AddHistory(oppositeHistory, CurrentView.Id);
+            var currentView = CurrentView;
+            _isNavigatingHistory = true;
+            try
+            {
+                history.RemoveAt(history.Count - 1);
+                if (currentView != null)
+                    AddHistory(oppositeHistory, currentView.Id);
 
-            var viewControl = _views.First(x => x.Id == viewId);
-            await HostNavigate<OpenViewArgs>(viewControl, default, false);
-            return true;
+                var viewControl = _views.First(x => x.Id == viewId);
+                await HostNavigate<OpenViewArgs>(viewControl, default, false);
+                return true;
+            }
+            catch (Exception)
+            {
+                // The navigation failed, the histories are put back as they were
+                if (currentView != null && oppositeHistory.Count > 0)
+                    oppositeHistory.RemoveAt(oppositeHistory.Count - 1);
+
+                history.Add(viewId);
+                throw;
+            }
+            finally
+            {
+                _isNavigatingHistory = false;
+            }
         }
 
 

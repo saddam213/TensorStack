@@ -26,8 +26,16 @@ namespace TensorStack.AudioCpp.Native
                 return default;
 
             var fileName = Path.Combine(Path.GetTempPath(), $"audiocpp_{Guid.NewGuid():N}.wav");
-            WriteFloat32(fileName, audio);
-            return fileName;
+            try
+            {
+                WriteFloat32(fileName, audio);
+                return fileName;
+            }
+            catch (Exception)
+            {
+                DeleteTempFile(fileName);
+                throw;
+            }
         }
 
 

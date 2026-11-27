@@ -20,7 +20,7 @@
         <KeyBinding Modifiers="Ctrl" Key="J" Command="{Binding CopyCanvasCommand , RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageEditElement}}, Mode=OneTime}" />
         <KeyBinding Modifiers="Ctrl" Key="K"  Command="{Binding SaveCanvasCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageEditElement}}, Mode=OneTime}" />
     </CommonControls:ImageElementBase.InputBindings>
-    <Border DataContext="{Binding RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageEditElement}}, Mode=OneTime}" BorderBrush="{StaticResource ButtonBorderBrush}" Background="{StaticResource ContainerBackground}" BorderThickness="1" >
+    <Border DataContext="{Binding RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageEditElement}}, Mode=OneTime}" BorderBrush="{StaticResource ButtonBorderBrush}" Background="{StaticResource ContainerGlassBackground}" BorderThickness="1" >
         <DockPanel>
 
             <!--Controls-->

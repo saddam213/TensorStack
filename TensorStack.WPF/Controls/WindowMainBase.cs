@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Adam Clark. All rights reserved.
 // Licensed under the Apache 2.0 License.
 using System;
+using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics;
 using System.IO;
@@ -8,6 +9,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Threading;
 using TensorStack.Common;
 using TensorStack.WPF.Adorner;
 using TensorStack.WPF.Resources;
@@ -23,11 +25,75 @@ namespace TensorStack.WPF.Controls
         private DragDropType _dragDropType;
         private DragAdorner _dragAdorner;
         private AdornerLayer _adornerLayer;
+        private IUIConfiguration _configuration;
+        private Size _defaultSize;
+        private Size _minimumSize;
 
         public WindowMainBase()
         {
             AllowDrop = true;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        }
+
+
+        /// <summary>
+        /// Scales the window by the UI scale of the configuration and follows changes to it, the dialogs it owns use the same scale.
+        /// </summary>
+        /// <param name="configuration">The configuration.</param>
+        /// <param name="defaultSize">The size of the window at 100%.</param>
+        /// <param name="minimumSize">The minimum size of the window at 100%.</param>
+        protected void InitializeUIScale(IUIConfiguration configuration, Size defaultSize, Size minimumSize)
+        {
+            _configuration = configuration;
+            _defaultSize = defaultSize;
+            _minimumSize = minimumSize;
+            UIScale = configuration.UIScale;
+            SetWindowSize();
+            if (configuration is INotifyPropertyChanged notifyConfiguration)
+                notifyConfiguration.PropertyChanged += Configuration_PropertyChanged;
+        }
+
+
+        /// <summary>
+        /// Updates the scale when the UI scale of the configuration changes.
+        /// </summary>
+        /// <param name="sender">The configuration.</param>
+        /// <param name="e">The property that changed.</param>
+        private void Configuration_PropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(IUIConfiguration.UIScale))
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, UpdateUIScale);
+        }
+
+
+        /// <summary>
+        /// Updates the scale and the window size from the UI scale of the configuration.
+        /// </summary>
+        private void UpdateUIScale()
+        {
+            UIScale = _configuration.UIScale;
+            SetWindowSize();
+        }
+
+
+        /// <summary>
+        /// Sets the window size and minimum size from the UI scale, the size is kept within the screen work area.
+        /// A window that is already shown grows and shrinks around its center.
+        /// </summary>
+        private void SetWindowSize()
+        {
+            var workArea = SystemParameters.WorkArea;
+            var previousWidth = ActualWidth;
+            var previousHeight = ActualHeight;
+            MinWidth = Math.Min(_minimumSize.Width * UIScale, workArea.Width);
+            MinHeight = Math.Min(_minimumSize.Height * UIScale, workArea.Height);
+            Width = Math.Min(_defaultSize.Width * UIScale, workArea.Width);
+            Height = Math.Min(_defaultSize.Height * UIScale, workArea.Height);
+            if (IsLoaded && WindowState == WindowState.Normal && previousWidth > 0 && previousHeight > 0)
+            {
+                Left -= (Width - previousWidth) / 2;
+                Top -= (Height - previousHeight) / 2;
+            }
         }
 
 

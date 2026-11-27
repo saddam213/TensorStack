@@ -497,9 +497,18 @@ namespace TensorStack.WPF.Controls
             if (string.IsNullOrEmpty(sourceFilename))
                 return default;
 
-            var audioInput = await AudioInputStream.CreateAsync(sourceFilename);
-            OnMediaImport?.Invoke(this, new MediaImportEventArgs(sourceFilename, audioInput));
-            return audioInput;
+            try
+            {
+                var audioInput = await AudioInputStream.CreateAsync(sourceFilename);
+                OnMediaImport?.Invoke(this, new MediaImportEventArgs(sourceFilename, audioInput));
+                return audioInput;
+            }
+            catch (Exception ex)
+            {
+                // A file that is damaged or has no audio can't be opened
+                await DialogService.ShowErrorAsync(Default.LoadAudio, ex.Message);
+                return default;
+            }
         }
 
 

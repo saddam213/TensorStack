@@ -14,6 +14,7 @@ namespace TensorStack.WPF.Controls
     {
         private readonly WindowInteropHelper _interopHelper;
         private bool _isDialogVisible;
+        private double _uiScale = 1;
 
         public WindowBase()
         {
@@ -45,6 +46,40 @@ namespace TensorStack.WPF.Controls
             get { return _isDialogVisible; }
             set { _isDialogVisible = value; NotifyPropertyChanged(); }
         }
+
+        public double UIScale
+        {
+            get { return _uiScale; }
+            set
+            {
+                if (SetProperty(ref _uiScale, value))
+                    ApplyContentScale();
+            }
+        }
+
+
+        /// <summary>
+        /// Applies the UI scale to new content, content of a window that is not scaled is left as it is.
+        /// </summary>
+        /// <param name="oldContent">The old content.</param>
+        /// <param name="newContent">The new content.</param>
+        protected override void OnContentChanged(object oldContent, object newContent)
+        {
+            base.OnContentChanged(oldContent, newContent);
+            if (_uiScale != 1)
+                ApplyContentScale();
+        }
+
+
+        /// <summary>
+        /// Scales the window content by the UI scale.
+        /// </summary>
+        private void ApplyContentScale()
+        {
+            if (Content is FrameworkElement content)
+                content.LayoutTransform = _uiScale == 1 ? Transform.Identity : new ScaleTransform(_uiScale, _uiScale);
+        }
+
 
         protected override void OnSourceInitialized(EventArgs e)
         {

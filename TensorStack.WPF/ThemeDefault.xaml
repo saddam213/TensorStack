@@ -1443,7 +1443,7 @@
     <!--TextBox-->
     <Style TargetType="{x:Type TextBox}">
         <Setter Property="Padding" Value="2" />
-        <Setter Property="Background" Value="{StaticResource ControlDefaultBackground}"/>
+        <Setter Property="Background" Value="{StaticResource TextBoxBackground}"/>
         <Setter Property="BorderBrush" Value="{StaticResource ControlDefaultBorderBrush}"/>
         <Setter Property="Foreground" Value="{StaticResource DefaultForeground}"/>
         <Setter Property="SelectionBrush" Value="{StaticResource ControlSelectionHighlightBrush}"/>
@@ -2033,7 +2033,7 @@
     <!--WindowBase-->
     <Style TargetType="{x:Type CommonControls:WindowBase}">
         <Setter Property="Foreground" Value="{StaticResource DefaultForeground}" />
-        <Setter Property="Background" Value="{StaticResource DefaultBackgroundColor}" />
+        <Setter Property="Background" Value="{StaticResource WindowBackground}" />
         <Setter Property="BorderBrush" Value="{StaticResource DefaultBorderColor}" />
         <Setter Property="BorderThickness" Value="1,2,1,1" />
         <Setter Property="WindowChrome.WindowChrome">
@@ -2137,7 +2137,7 @@
     <!--WindowHeadless-->
     <Style x:Key="WindowHeadless" TargetType="{x:Type CommonControls:WindowBase}">
         <Setter Property="Foreground" Value="{StaticResource DefaultForeground}" />
-        <Setter Property="Background" Value="{StaticResource DefaultBackgroundColor}" />
+        <Setter Property="Background" Value="{StaticResource WindowBackground}" />
         <Setter Property="BorderBrush" Value="{StaticResource DefaultBorderColor}" />
         <Setter Property="BorderThickness" Value="1,2,1,1" />
         <Setter Property="WindowChrome.WindowChrome">
@@ -2182,7 +2182,7 @@
     <!--DialogBase-->
     <Style TargetType="{x:Type CommonControls:DialogControl}">
         <Setter Property="Foreground" Value="{StaticResource DefaultForeground}" />
-        <Setter Property="Background" Value="{StaticResource DefaultBackgroundColor}" />
+        <Setter Property="Background" Value="{StaticResource DialogBackground}" />
         <Setter Property="BorderBrush" Value="{StaticResource DefaultBorderColor}" />
         <Setter Property="BorderThickness" Value="1,2,1,1" />
         <Setter Property="WindowChrome.WindowChrome">
@@ -2199,7 +2199,7 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
-                            <UniformGrid Columns="3" x:Name="WindowTitlePanel" Height="{Binding Path=(SystemParameters.WindowNonClientFrameThickness).Top}" Background="{TemplateBinding BorderBrush}" Margin="0,-1,0,2">
+                            <UniformGrid Columns="3" x:Name="WindowTitlePanel" Height="{Binding Path=(SystemParameters.WindowNonClientFrameThickness).Top}" Background="{StaticResource DialogTitleBackground}" Margin="0,-1,0,2">
 
                                 <!--Title-->
                                 <DockPanel>

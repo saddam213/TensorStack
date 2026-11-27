@@ -409,9 +409,17 @@ namespace TensorStack.WPF.Controls
                 var imageFilename = initialFilename ?? await DialogService.OpenFileAsync(Default.OpenImage, filter: $"{Default.ImageFiles} |*.bmp;*.jpg;*.jpeg;*.png;*.gif;*.tif;*.tiff|{Default.AllFiles}|*.*");
                 if (!string.IsNullOrEmpty(imageFilename))
                 {
-                    var imageInput = new ImageInput(imageFilename);
-                    OnMediaImport?.Invoke(this, new MediaImportEventArgs(imageFilename, imageInput));
-                    return imageInput;
+                    try
+                    {
+                        var imageInput = new ImageInput(imageFilename);
+                        OnMediaImport?.Invoke(this, new MediaImportEventArgs(imageFilename, imageInput));
+                        return imageInput;
+                    }
+                    catch (Exception)
+                    {
+                        // A file that is damaged or is not an image can't be opened
+                        await DialogService.ShowErrorAsync(Default.OpenImage, Errors.ImageLoadFailed);
+                    }
                 }
             }
             return null;

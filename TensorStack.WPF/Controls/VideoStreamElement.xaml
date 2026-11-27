@@ -21,7 +21,7 @@
         <KeyBinding Modifiers="Ctrl" Key="G"  Command="{Binding CopyOverlayCommand, Mode=OneTime, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:VideoStreamElement}}}" />
         <KeyBinding Modifiers="Ctrl" Key="H" Command="{Binding SaveOverlayCommand, Mode=OneTime, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:VideoStreamElement}}}" />
     </CommonControls:BaseControl.InputBindings>
-    <Border DataContext="{Binding RelativeSource={RelativeSource AncestorType={x:Type CommonControls:VideoStreamElement}}, Mode=OneTime}" BorderBrush="{StaticResource ButtonBorderBrush}" Background="{StaticResource ContainerBackground}" BorderThickness="1" >
+    <Border DataContext="{Binding RelativeSource={RelativeSource AncestorType={x:Type CommonControls:VideoStreamElement}}, Mode=OneTime}" BorderBrush="{StaticResource ButtonBorderBrush}" Background="{StaticResource ContainerGlassBackground}" BorderThickness="1" >
         <DockPanel>
 
             <!--Controls-->

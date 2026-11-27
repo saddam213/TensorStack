@@ -12,6 +12,8 @@ namespace TensorStack.WPF
 {
     public static class WindowExtensions
     {
+        private const double MinimumDialogScale = 0.5;
+
         public static void RegisterDisplayMonitor(this WindowBase window)
         {
             HwndSource.FromHwnd(window.Handle).AddHook(new HwndSourceHook(HookProc));
@@ -68,6 +70,60 @@ namespace TensorStack.WPF
             }
 
             return IntPtr.Zero;
+        }
+
+
+        /// <summary>
+        /// Fits a dialog to the work area of its monitor: content that is larger than the work area is scaled down, and the dialog is kept inside the work area.
+        /// A dialog sizes to its content, so without this a tall dialog on a small screen has its buttons under the task bar.
+        /// </summary>
+        /// <param name="dialog">The dialog.</param>
+        public static void FitToWorkArea(this DialogControl dialog)
+        {
+            if (dialog.Content is not FrameworkElement content || content.ActualWidth <= 0 || content.ActualHeight <= 0)
+                return;
+
+            var source = PresentationSource.FromVisual(dialog);
+            IntPtr monitor = MonitorFromWindow(dialog.Handle, MONITOR_DEFAULTTONEAREST);
+            if (monitor == IntPtr.Zero || source?.CompositionTarget == null)
+                return;
+
+            MONITORINFO monitorInfo = new MONITORINFO();
+            monitorInfo.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+            GetMonitorInfo(monitor, ref monitorInfo);
+
+            // Work Area, in WPF units
+            var unitsX = source.CompositionTarget.TransformFromDevice.M11;
+            var unitsY = source.CompositionTarget.TransformFromDevice.M22;
+            var workLeft = monitorInfo.rcWork.Left * unitsX;
+            var workTop = monitorInfo.rcWork.Top * unitsY;
+            var workWidth = (monitorInfo.rcWork.Right - monitorInfo.rcWork.Left) * unitsX;
+            var workHeight = (monitorInfo.rcWork.Bottom - monitorInfo.rcWork.Top) * unitsY;
+
+            // Scale, up to the UI scale, the part of the dialog around its content keeps its size
+            var uiScale = dialog.UIScale;
+            var currentScale = content.LayoutTransform is ScaleTransform currentTransform ? currentTransform.ScaleX : 1;
+            var chromeWidth = Math.Max(0, dialog.ActualWidth - content.ActualWidth * currentScale);
+            var chromeHeight = Math.Max(0, dialog.ActualHeight - content.ActualHeight * currentScale);
+            var scale = Math.Min((workWidth - chromeWidth) / content.ActualWidth, (workHeight - chromeHeight) / content.ActualHeight);
+            scale = Math.Clamp(scale, Math.Min(MinimumDialogScale, uiScale), uiScale);
+            if (Math.Abs(scale - currentScale) > 0.001)
+                dialog.ApplyScale(scale);
+
+            // Position, the dialog keeps its center and stays inside the work area
+            if (double.IsNaN(dialog.Left) || double.IsNaN(dialog.Top))
+                return;
+
+            var width = chromeWidth + content.ActualWidth * scale;
+            var height = chromeHeight + content.ActualHeight * scale;
+            var left = dialog.Left + (dialog.ActualWidth - width) / 2;
+            var top = dialog.Top + (dialog.ActualHeight - height) / 2;
+            left = Math.Max(workLeft, Math.Min(left, workLeft + workWidth - width));
+            top = Math.Max(workTop, Math.Min(top, workTop + workHeight - height));
+            if (Math.Abs(left - dialog.Left) > 0.5)
+                dialog.Left = left;
+            if (Math.Abs(top - dialog.Top) > 0.5)
+                dialog.Top = top;
         }
 
 

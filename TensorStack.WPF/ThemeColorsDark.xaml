@@ -17,9 +17,24 @@
 
     <SolidColorBrush x:Key="DefaultForeground" Color="#FFC8C8C8"/>
     <SolidColorBrush x:Key="DefaultBackgroundColor" Color="#FF232323"/>
+    <LinearGradientBrush x:Key="WindowBackground" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#FF212B32" Offset="0.0"/>
+        <GradientStop Color="#FF232323" Offset="0.5"/>
+        <GradientStop Color="#FF2A2F29" Offset="1.0"/>
+    </LinearGradientBrush>
     <SolidColorBrush x:Key="DefaultBorderColor" Color="#FF343434"/>
     <SolidColorBrush x:Key="WindowBorderColour" Color="#FF343434"/>
     <SolidColorBrush x:Key="WindowTitleColour" Color="#FF242424"/>
+    <LinearGradientBrush x:Key="DialogBackground" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#FF22272B" Offset="0.0"/>
+        <GradientStop Color="#FF232323" Offset="0.5"/>
+        <GradientStop Color="#FF262926" Offset="1.0"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="DialogTitleBackground" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#FF2B4251" Offset="0.0"/>
+        <GradientStop Color="#FF343434" Offset="0.6"/>
+        <GradientStop Color="#FF3A4139" Offset="1.0"/>
+    </LinearGradientBrush>
 
 
     <!-- 12x12 tile; light gray background + two darker squares -->
@@ -46,6 +61,8 @@
 
     <SolidColorBrush x:Key="ContainerBackground" Color="#FF272727"/>
     <SolidColorBrush x:Key="ContainerBorder" Color="#FF3F3F3F"/>
+    <SolidColorBrush x:Key="ContainerGlassBackground" Color="#05FFFFFF"/>
+    <SolidColorBrush x:Key="TextBoxBackground" Color="#0CFFFFFF"/>
 
     <SolidColorBrush x:Key="BorderMediumColor">#FF888888</SolidColorBrush>
 
@@ -92,7 +109,7 @@
     <SolidColorBrush x:Key="RadioButtonGlyphDisabled" Color="#FF707070"/>
 
     <!--ListBox-->
-    <SolidColorBrush x:Key="ListBoxBackground" Color="#FF2D2D2D"/>
+    <SolidColorBrush x:Key="ListBoxBackground" Color="#0CFFFFFF"/>
     <SolidColorBrush x:Key="ListBoxBorder" Color="#FF323232"/>
     <SolidColorBrush x:Key="ListBoxBackgroundDisabled" Color="#FF424242"/>
     <SolidColorBrush x:Key="ListBoxBorderDisabled" Color="#FF3C3C3C"/>
@@ -131,9 +148,9 @@
 
 
     <!--ProgressBar-->
-    <LinearGradientBrush x:Key="ProgressBarProgress" EndPoint="0,1" StartPoint="0,0">
-        <GradientStop Color="#FF2084E8" Offset="0.0"/>
-        <GradientStop Color="#FF3296FA" Offset="1.0"/>
+    <LinearGradientBrush x:Key="ProgressBarProgress" EndPoint="1,0" StartPoint="0,0">
+        <GradientStop Color="{StaticResource Accent1}" Offset="0.0"/>
+        <GradientStop Color="#FF368E99" Offset="1.0"/>
     </LinearGradientBrush>
     <LinearGradientBrush x:Key="ProgressBarBackground" EndPoint="0,1" StartPoint="0,0">
         <GradientStop Color="#FF343434" Offset="0.0"/>
@@ -164,7 +181,7 @@
     <!--Button-->
     <LinearGradientBrush x:Key="ButtonBackground" EndPoint="0,1" StartPoint="0,0">
         <GradientStop Color="#FF212222" Offset="0.0"/>
-        <GradientStop Color="#FF2A2A2A" Offset="1.0"/>
+        <GradientStop Color="#FF282F34" Offset="1.0"/>
     </LinearGradientBrush>
     <SolidColorBrush x:Key="ButtonForeground" Color="#FFC8C8C8"/>
     <SolidColorBrush x:Key="ButtonBorderBrush" Color="#FF4e4d4d"/>
@@ -194,7 +211,10 @@
         <GradientStop Color="#FF3F3F3F" Offset="1.0"/>
     </LinearGradientBrush>
     <SolidColorBrush x:Key="TabItemBorderMouseOver" Color="#FF424242"/>
-    <SolidColorBrush x:Key="TabItemBackgroundSelected" Color="#FF323232"/>
+    <LinearGradientBrush x:Key="TabItemBackgroundSelected" EndPoint="0,1" StartPoint="0,0">
+        <GradientStop Color="#FF2E3840" Offset="0.0"/>
+        <GradientStop Color="#FF323232" Offset="1.0"/>
+    </LinearGradientBrush>
     <SolidColorBrush x:Key="TabItemBorderSelected" Color="#FF3296FA"/>
     <SolidColorBrush x:Key="TabItemBackgroundDisabled" Color="#FF424242"/>
     <SolidColorBrush x:Key="TabItemBorderDisabled" Color="#FF464646"/>
@@ -203,7 +223,7 @@
     <!--ComboBox-->
     <LinearGradientBrush x:Key="ComboBoxBackground" EndPoint="0,1" StartPoint="0,0">
         <GradientStop Color="#FF343434" Offset="0.0"/>
-        <GradientStop Color="#FF2A2A2A" Offset="1.0"/>
+        <GradientStop Color="#FF292D30" Offset="1.0"/>
     </LinearGradientBrush>
     <SolidColorBrush x:Key="ComboBoxBorder" Color="#FF414141"/>
     <SolidColorBrush x:Key="ComboBoxGlyph" Color="#FFBFBFBF"/>

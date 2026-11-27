@@ -16,7 +16,7 @@
         <KeyBinding Modifiers="Ctrl" Key="R" Command="{Binding CaptureCommand, Mode=OneTime, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:AudioStreamElement}}}" />
         <KeyBinding Modifiers="Ctrl" Key="T" Command="{Binding CropCommand, Mode=OneTime, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:AudioStreamElement}}}" />
     </CommonControls:BaseControl.InputBindings>
-    <Border DataContext="{Binding RelativeSource={RelativeSource AncestorType={x:Type CommonControls:AudioStreamElement}}, Mode=OneTime}" BorderThickness="1" BorderBrush="{StaticResource ComboBoxBorder}" Background="{StaticResource DefaultBackgroundColor}">
+    <Border DataContext="{Binding RelativeSource={RelativeSource AncestorType={x:Type CommonControls:AudioStreamElement}}, Mode=OneTime}" BorderThickness="1" BorderBrush="{StaticResource ComboBoxBorder}" Background="{StaticResource ContainerGlassBackground}">
         <DockPanel>
 
             <!--Controls-->

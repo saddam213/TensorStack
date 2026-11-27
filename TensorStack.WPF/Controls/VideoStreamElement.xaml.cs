@@ -783,9 +783,18 @@ namespace TensorStack.WPF.Controls
             if (string.IsNullOrEmpty(sourceFilename))
                 return default;
 
-            var videoInput = await VideoInputStream.CreateAsync(sourceFilename);
-            OnMediaImport?.Invoke(this, new MediaImportEventArgs(sourceFilename, videoInput));
-            return videoInput;
+            try
+            {
+                var videoInput = await VideoInputStream.CreateAsync(sourceFilename);
+                OnMediaImport?.Invoke(this, new MediaImportEventArgs(sourceFilename, videoInput));
+                return videoInput;
+            }
+            catch (Exception ex)
+            {
+                // A file that is damaged or has no video can't be opened
+                await DialogService.ShowErrorAsync(Default.OpenVideo, ex.Message);
+                return default;
+            }
         }
 
 
