@@ -59,9 +59,10 @@ namespace TensorStack.WPF.Controls
 
         private async Task OnUriSourceChanged()
         {
-            ImageControl.Source = !File.Exists(UriSource.AbsolutePath)
+            var filePath = UriSource != null && UriSource.IsAbsoluteUri && UriSource.IsFile ? UriSource.LocalPath : null;
+            ImageControl.Source = !File.Exists(filePath)
                 ? default
-                : await ImageService.LoadFromFileAsync(UriSource.AbsolutePath, _decodePixelWidth, _decodePixelHeight);
+                : await ImageService.LoadFromFileAsync(filePath, _decodePixelWidth, _decodePixelHeight);
         }
 
 

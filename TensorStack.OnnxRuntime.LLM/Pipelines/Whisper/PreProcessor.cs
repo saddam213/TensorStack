@@ -1,11 +1,9 @@
 ﻿// Copyright (c) Adam Clark. All rights reserved.
 // Licensed under the Apache 2.0 License.
-using MathNet.Numerics.IntegralTransforms;
-using MathNet.Numerics.LinearAlgebra;
 using System;
 using System.Collections.Generic;
-using System.Numerics;
 using TensorStack.Common.Tensor;
+using TensorPrimitives = System.Numerics.Tensors.TensorPrimitives;
 
 namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
 {
@@ -24,8 +22,9 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
         private const int SilenceWindowSamples = SampleRate / 50;
         private const int MaxSilenceSearchSamples = SampleRate * 2;
         private readonly int _numMels;
-        private readonly Matrix<float> _melFilters;
+        private readonly float[] _melFilters;
         private readonly float[] _window;
+        private readonly FourierTables _fourierTables;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="PreProcessor"/> class.
@@ -36,6 +35,7 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
             _numMels = numMels;
             _window = HannWindow(FFTSize);
             _melFilters = CreateMelFilters(numMels);
+            _fourierTables = CreateFourierTables();
         }
 
         /// <summary>
@@ -134,8 +134,9 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
             samples[..Math.Min(samples.Length, ChunkSamples)].CopyTo(audio);
 
             // STFT power, centred frames with reflect padding, the final (3001st) frame is dropped
-            var power = Matrix<float>.Build.Dense(ChunkFrames, FrequencyBins);
-            var frame = new Complex[FFTSize];
+            var melSpec = new float[ChunkFrames * _numMels]; // [frames, numMels]
+            var frame = new float[FFTSize];
+            var power = new float[FrequencyBins];
             for (int t = 0; t < ChunkFrames; t++)
             {
                 var offset = t * HopLength - FFTSize / 2;
@@ -147,23 +148,27 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
                     else if (index >= audio.Length)
                         index = 2 * audio.Length - 2 - index;
 
-                    frame[j] = new Complex(audio[index] * _window[j], 0);
+                    frame[j] = audio[index] * _window[j];
                 }
 
-                Fourier.Forward(frame, FourierOptions.Matlab);
                 for (int f = 0; f < FrequencyBins; f++)
                 {
-                    var magnitude = frame[f].Magnitude;
-                    power[t, f] = (float)(magnitude * magnitude);
+                    var real = TensorPrimitives.Dot(frame, _fourierTables.Cos.AsSpan(f * FFTSize, FFTSize));
+                    var imaginary = TensorPrimitives.Dot(frame, _fourierTables.Sin.AsSpan(f * FFTSize, FFTSize));
+                    power[f] = real * real + imaginary * imaginary;
                 }
+
+                for (int m = 0; m < _numMels; m++)
+                    melSpec[t * _numMels + m] = TensorPrimitives.Dot(power, _melFilters.AsSpan(m * FrequencyBins, FrequencyBins));
             }
 
             // Mel, log10, clamp to 8 below the max and normalize
-            var melSpec = power * _melFilters; // [frames, numMels]
-            melSpec.MapInplace(x => MathF.Log10(MathF.Max(x, 1e-10f)));
             var maxValue = float.NegativeInfinity;
-            foreach (var value in melSpec.Enumerate())
-                maxValue = MathF.Max(maxValue, value);
+            for (int i = 0; i < melSpec.Length; i++)
+            {
+                melSpec[i] = MathF.Log10(MathF.Max(melSpec[i], 1e-10f));
+                maxValue = MathF.Max(maxValue, melSpec[i]);
+            }
             var minValue = maxValue - 8.0f;
 
             // Result
@@ -172,7 +177,7 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
             for (int m = 0; m < _numMels; m++)
             {
                 for (int t = 0; t < ChunkFrames; t++)
-                    resultSpan[m * ChunkFrames + t] = (MathF.Max(melSpec[t, m], minValue) + 4.0f) / 4.0f;
+                    resultSpan[m * ChunkFrames + t] = (MathF.Max(melSpec[t * _numMels + m], minValue) + 4.0f) / 4.0f;
             }
             return result;
         }
@@ -193,8 +198,8 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
         /// Slaney mel scale from 0 to 8000 Hz, triangular filters with Slaney (area) normalization.
         /// </summary>
         /// <param name="numMels">The number of mel bins.</param>
-        /// <returns>The filters, [201, numMels].</returns>
-        private static Matrix<float> CreateMelFilters(int numMels)
+        /// <returns>The filters, [numMels, 201].</returns>
+        private static float[] CreateMelFilters(int numMels)
         {
             // Mel band edges, numMels + 2 points evenly spaced on the mel scale
             var minMel = HzToMel(0);
@@ -204,7 +209,7 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
                 melPoints[i] = MelToHz(minMel + (maxMel - minMel) * i / (numMels + 1));
 
             // Triangular filters over the FFT bin frequencies
-            var matrix = Matrix<float>.Build.Dense(FrequencyBins, numMels);
+            var filters = new float[numMels * FrequencyBins];
             for (int m = 0; m < numMels; m++)
             {
                 var lower = melPoints[m];
@@ -216,10 +221,32 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
                     var frequency = (double)f * SampleRate / FFTSize;
                     var rising = (frequency - lower) / (center - lower);
                     var falling = (upper - frequency) / (upper - center);
-                    matrix[f, m] = (float)(Math.Max(0, Math.Min(rising, falling)) * normalization);
+                    filters[m * FrequencyBins + f] = (float)(Math.Max(0, Math.Min(rising, falling)) * normalization);
                 }
             }
-            return matrix;
+            return filters;
+        }
+
+
+        /// <summary>
+        /// Creates the cosine and sine tables of the discrete Fourier transform for the first 201 bins of a 400 sample frame.
+        /// A frame's real and imaginary parts at a bin are its dot products with that bin's cosine and sine rows.
+        /// </summary>
+        /// <returns>The cosine and sine tables, each [201, 400].</returns>
+        private static FourierTables CreateFourierTables()
+        {
+            var cosTable = new float[FrequencyBins * FFTSize];
+            var sinTable = new float[FrequencyBins * FFTSize];
+            for (int f = 0; f < FrequencyBins; f++)
+            {
+                for (int j = 0; j < FFTSize; j++)
+                {
+                    var angle = 2 * Math.PI * (f * j % FFTSize) / FFTSize;
+                    cosTable[f * FFTSize + j] = (float)Math.Cos(angle);
+                    sinTable[f * FFTSize + j] = (float)Math.Sin(angle);
+                }
+            }
+            return new FourierTables(cosTable, sinTable);
         }
 
 
@@ -265,5 +292,11 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Whisper
                 window[i] = 0.5f * (1 - MathF.Cos(2 * MathF.PI * i / size));
             return window;
         }
+
+
+        /// <summary>
+        /// The discrete Fourier transform cosine and sine tables.
+        /// </summary>
+        private sealed record FourierTables(float[] Cos, float[] Sin);
     }
 }

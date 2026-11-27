@@ -5,7 +5,7 @@ namespace TensorStack.StableDiffusionCpp.Common
     /// <summary>
     /// Video generation options, the defaults mirror StableDiffusion.cpp.
     /// Values left at their default are not sent, so the library default applies.
-    /// The high-noise pass shares the base scheduler, sigmas, flow shift and timestep shift.
+    /// Dual expert models share the sampler options, <see cref="HighNoiseSteps"/> of -1 splits the steps at <see cref="MoeBoundary"/>.
     /// </summary>
     public sealed record GenerateVideoOptions
     {
@@ -22,7 +22,7 @@ namespace TensorStack.StableDiffusionCpp.Common
         public int Width { get; set; } = 512;
         public int Height { get; set; } = 512;
         public SamplerOptions SampleParameters { get; set; } = new SamplerOptions();
-        public SamplerOptions HighNoiseSampleParameters { get; set; } = new SamplerOptions { SampleSteps = -1 };
+        public int HighNoiseSteps { get; set; } = -1;
         public float MoeBoundary { get; set; } = 0.875f;
         public float Strength { get; set; } = 0.75f;
         public long Seed { get; set; } = -1;
@@ -34,8 +34,6 @@ namespace TensorStack.StableDiffusionCpp.Common
         public HiresOptions Hires { get; set; } = new HiresOptions();
         public bool CircularX { get; set; }
         public bool CircularY { get; set; }
-        public string ImagePreprocess { get; set; }
-        public string RefImageArgs { get; set; }
         public UpscaleVideoOptions UpscaleOptions { get; set; }
     }
 }

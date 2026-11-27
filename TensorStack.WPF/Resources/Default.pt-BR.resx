@@ -1,0 +1,534 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Add" xml:space="preserve">
+    <value>Adicionar</value>
+  </data>
+  <data name="AllFiles" xml:space="preserve">
+    <value>Todos os arquivos</value>
+  </data>
+  <data name="Alpha" xml:space="preserve">
+    <value>Alfa</value>
+  </data>
+  <data name="Audio" xml:space="preserve">
+    <value>Áudio</value>
+  </data>
+  <data name="AudioFiles" xml:space="preserve">
+    <value>Arquivos de áudio</value>
+  </data>
+  <data name="Automate" xml:space="preserve">
+    <value>Automatizar</value>
+  </data>
+  <data name="Browse" xml:space="preserve">
+    <value>Procurar</value>
+  </data>
+  <data name="Calculating" xml:space="preserve">
+    <value>Calculando</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="Canceling" xml:space="preserve">
+    <value>Cancelando</value>
+  </data>
+  <data name="Canvas" xml:space="preserve">
+    <value>Canvas</value>
+  </data>
+  <data name="Clear" xml:space="preserve">
+    <value>Limpar</value>
+  </data>
+  <data name="Complete" xml:space="preserve">
+    <value>Concluído</value>
+  </data>
+  <data name="Copy" xml:space="preserve">
+    <value>Copiar</value>
+  </data>
+  <data name="CopyCanvas" xml:space="preserve">
+    <value>Copiar canvas</value>
+  </data>
+  <data name="CopyHtml" xml:space="preserve">
+    <value>Copiar HTML</value>
+  </data>
+  <data name="CopyMask" xml:space="preserve">
+    <value>Copiar máscara</value>
+  </data>
+  <data name="CopyOverlay" xml:space="preserve">
+    <value>Copiar overlay</value>
+  </data>
+  <data name="CopyResponse" xml:space="preserve">
+    <value>Copiar resposta</value>
+  </data>
+  <data name="CopyResponseHtml" xml:space="preserve">
+    <value>Copiar HTML da resposta</value>
+  </data>
+  <data name="CopyText" xml:space="preserve">
+    <value>Copiar texto</value>
+  </data>
+  <data name="CopyThinking" xml:space="preserve">
+    <value>Copiar raciocínio</value>
+  </data>
+  <data name="CopyThinkingHtml" xml:space="preserve">
+    <value>Copiar HTML do raciocínio</value>
+  </data>
+  <data name="Create" xml:space="preserve">
+    <value>Criar</value>
+  </data>
+  <data name="Crop" xml:space="preserve">
+    <value>Recortar</value>
+  </data>
+  <data name="CropImage" xml:space="preserve">
+    <value>Recortar imagem</value>
+  </data>
+  <data name="Delete" xml:space="preserve">
+    <value>Excluir</value>
+  </data>
+  <data name="DontAskAgain" xml:space="preserve">
+    <value>Não perguntar novamente</value>
+  </data>
+  <data name="DragDropAudio" xml:space="preserve">
+    <value>Arraste e solte o áudio aqui</value>
+  </data>
+  <data name="DragDropConversation" xml:space="preserve">
+    <value>Arraste e solte a conversa aqui</value>
+  </data>
+  <data name="DragDropImage" xml:space="preserve">
+    <value>Arraste e solte a imagem aqui</value>
+  </data>
+  <data name="DragDropMask" xml:space="preserve">
+    <value>Arraste e solte a máscara aqui</value>
+  </data>
+  <data name="DragDropVideo" xml:space="preserve">
+    <value>Arraste e solte o vídeo aqui</value>
+  </data>
+  <data name="Edit" xml:space="preserve">
+    <value>Editar</value>
+  </data>
+  <data name="Elapsed" xml:space="preserve">
+    <value>Decorrido</value>
+  </data>
+  <data name="Export" xml:space="preserve">
+    <value>Exportar</value>
+  </data>
+  <data name="Frame" xml:space="preserve">
+    <value>Quadro</value>
+  </data>
+  <data name="FrameRate" xml:space="preserve">
+    <value>Taxa de quadros</value>
+  </data>
+  <data name="Frames" xml:space="preserve">
+    <value>Quadros</value>
+  </data>
+  <data name="Generate" xml:space="preserve">
+    <value>Gerar</value>
+  </data>
+  <data name="Height" xml:space="preserve">
+    <value>Altura</value>
+  </data>
+  <data name="Image" xml:space="preserve">
+    <value>Imagem</value>
+  </data>
+  <data name="ImageFile" xml:space="preserve">
+    <value>Arquivo de imagem</value>
+  </data>
+  <data name="ImageFiles" xml:space="preserve">
+    <value>Arquivos de imagem</value>
+  </data>
+  <data name="Import" xml:space="preserve">
+    <value>Importar</value>
+  </data>
+  <data name="Inputs" xml:space="preserve">
+    <value>Entradas</value>
+  </data>
+  <data name="Language" xml:space="preserve">
+    <value>Idioma</value>
+  </data>
+  <data name="Load" xml:space="preserve">
+    <value>Carregar</value>
+  </data>
+  <data name="LoadAudio" xml:space="preserve">
+    <value>Carregar áudio</value>
+  </data>
+  <data name="Loading" xml:space="preserve">
+    <value>Carregando</value>
+  </data>
+  <data name="LoadMask" xml:space="preserve">
+    <value>Carregar máscara</value>
+  </data>
+  <data name="LoadOverlay" xml:space="preserve">
+    <value>Carregar overlay</value>
+  </data>
+  <data name="LoadText" xml:space="preserve">
+    <value>Carregar texto</value>
+  </data>
+  <data name="Mask" xml:space="preserve">
+    <value>Máscara</value>
+  </data>
+  <data name="Mode" xml:space="preserve">
+    <value>Modo</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>Não</value>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="Open" xml:space="preserve">
+    <value>Abrir</value>
+  </data>
+  <data name="OpenImage" xml:space="preserve">
+    <value>Abrir imagem</value>
+  </data>
+  <data name="Overlap" xml:space="preserve">
+    <value>Sobreposição</value>
+  </data>
+  <data name="Overlay" xml:space="preserve">
+    <value>Overlay</value>
+  </data>
+  <data name="Paste" xml:space="preserve">
+    <value>Colar</value>
+  </data>
+  <data name="Quality" xml:space="preserve">
+    <value>Qualidade</value>
+  </data>
+  <data name="Random" xml:space="preserve">
+    <value>Aleatório</value>
+  </data>
+  <data name="Redo" xml:space="preserve">
+    <value>Refazer</value>
+  </data>
+  <data name="Remaining" xml:space="preserve">
+    <value>Restante</value>
+  </data>
+  <data name="Remove" xml:space="preserve">
+    <value>Remover</value>
+  </data>
+  <data name="Reset" xml:space="preserve">
+    <value>Redefinir</value>
+  </data>
+  <data name="Resolution" xml:space="preserve">
+    <value>Resolução</value>
+  </data>
+  <data name="Save" xml:space="preserve">
+    <value>Salvar</value>
+  </data>
+  <data name="SaveAs" xml:space="preserve">
+    <value>Salvar como</value>
+  </data>
+  <data name="SaveAudio" xml:space="preserve">
+    <value>Salvar áudio</value>
+  </data>
+  <data name="SaveCanvas" xml:space="preserve">
+    <value>Salvar canvas</value>
+  </data>
+  <data name="SaveImage" xml:space="preserve">
+    <value>Salvar imagem</value>
+  </data>
+  <data name="SaveMask" xml:space="preserve">
+    <value>Salvar máscara</value>
+  </data>
+  <data name="SaveOverlay" xml:space="preserve">
+    <value>Salvar overlay</value>
+  </data>
+  <data name="SaveText" xml:space="preserve">
+    <value>Salvar texto</value>
+  </data>
+  <data name="System" xml:space="preserve">
+    <value>Sistema</value>
+  </data>
+  <data name="Text" xml:space="preserve">
+    <value>Texto</value>
+  </data>
+  <data name="TextFiles" xml:space="preserve">
+    <value>Arquivos de texto</value>
+  </data>
+  <data name="TileOverlap" xml:space="preserve">
+    <value>Sobreposição dos blocos</value>
+  </data>
+  <data name="TileSize" xml:space="preserve">
+    <value>Tamanho do bloco</value>
+  </data>
+  <data name="ToolSize" xml:space="preserve">
+    <value>Tamanho da ferramenta</value>
+  </data>
+  <data name="Type" xml:space="preserve">
+    <value>Tipo</value>
+  </data>
+  <data name="Undo" xml:space="preserve">
+    <value>Desfazer</value>
+  </data>
+  <data name="Update" xml:space="preserve">
+    <value>Atualizar</value>
+  </data>
+  <data name="Video" xml:space="preserve">
+    <value>Vídeo</value>
+  </data>
+  <data name="VideoFiles" xml:space="preserve">
+    <value>Arquivos de vídeo</value>
+  </data>
+  <data name="Width" xml:space="preserve">
+    <value>Largura</value>
+  </data>
+  <data name="Yes" xml:space="preserve">
+    <value>Sim</value>
+  </data>
+  <data name="Channels" xml:space="preserve">
+    <value>Canais</value>
+  </data>
+  <data name="Download" xml:space="preserve">
+    <value>Baixar</value>
+  </data>
+  <data name="ExternalLink" xml:space="preserve">
+    <value>Link externo</value>
+  </data>
+  <data name="ExternalLinkWarning" xml:space="preserve">
+    <value>Este link foi fornecido em uma resposta gerada e será aberto no seu navegador padrão.
+O conteúdo gerado pode conter links incorretos ou não confiáveis.
+
+Deseja continuar?</value>
+  </data>
+  <data name="OpenVideo" xml:space="preserve">
+    <value>Abrir vídeo</value>
+  </data>
+  <data name="SaveHtml" xml:space="preserve">
+    <value>Salvar HTML</value>
+  </data>
+  <data name="SaveVideo" xml:space="preserve">
+    <value>Salvar vídeo</value>
+  </data>
+  <data name="Thinking" xml:space="preserve">
+    <value>Raciocinando</value>
+  </data>
+  <data name="ToolCall" xml:space="preserve">
+    <value>Chamada de ferramenta</value>
+  </data>
+  <data name="LabelSuffix" xml:space="preserve">
+    <value>:</value>
+  </data>
+  <data name="FilesFormat" xml:space="preserve">
+    <value>Arquivos {0}</value>
+  </data>
+  <data name="TimeRemainingFormat" xml:space="preserve">
+    <value>Faltam {0}</value>
+  </data>
+  <data name="CaptureImage" xml:space="preserve">
+    <value>Capturar imagem</value>
+  </data>
+  <data name="CaptureVideo" xml:space="preserve">
+    <value>Capturar vídeo</value>
+  </data>
+  <data name="CaptureAudio" xml:space="preserve">
+    <value>Gravar áudio</value>
+  </data>
+  <data name="Camera" xml:space="preserve">
+    <value>Câmera</value>
+  </data>
+  <data name="Microphone" xml:space="preserve">
+    <value>Microfone</value>
+  </data>
+  <data name="NoMicrophoneFound" xml:space="preserve">
+    <value>Nenhum microfone encontrado</value>
+  </data>
+  <data name="Mirror" xml:space="preserve">
+    <value>Espelhar</value>
+  </data>
+  <data name="RecordAudio" xml:space="preserve">
+    <value>Gravar áudio</value>
+  </data>
+  <data name="Timer" xml:space="preserve">
+    <value>Temporizador</value>
+  </data>
+  <data name="TimerOff" xml:space="preserve">
+    <value>Desativado</value>
+  </data>
+  <data name="SecondsFormat" xml:space="preserve">
+    <value>{0} segundos</value>
+  </data>
+  <data name="Capture" xml:space="preserve">
+    <value>Capturar</value>
+  </data>
+  <data name="Record" xml:space="preserve">
+    <value>Gravar</value>
+  </data>
+  <data name="Stop" xml:space="preserve">
+    <value>Parar</value>
+  </data>
+  <data name="Retake" xml:space="preserve">
+    <value>Refazer</value>
+  </data>
+  <data name="Retry" xml:space="preserve">
+    <value>Tentar novamente</value>
+  </data>
+  <data name="Play" xml:space="preserve">
+    <value>Reproduzir</value>
+  </data>
+  <data name="Pause" xml:space="preserve">
+    <value>Pausar</value>
+  </data>
+  <data name="StartingCamera" xml:space="preserve">
+    <value>Iniciando câmera...</value>
+  </data>
+  <data name="StartingMicrophone" xml:space="preserve">
+    <value>Iniciando microfone...</value>
+  </data>
+  <data name="ProcessingRecording" xml:space="preserve">
+    <value>Processando gravação...</value>
+  </data>
+  <data name="CropVideo" xml:space="preserve">
+    <value>Recortar vídeo</value>
+  </data>
+  <data name="Clip" xml:space="preserve">
+    <value>Clipe</value>
+  </data>
+  <data name="Selection" xml:space="preserve">
+    <value>Seleção</value>
+  </data>
+  <data name="IncludeAudio" xml:space="preserve">
+    <value>Incluir áudio</value>
+  </data>
+  <data name="LoadingVideo" xml:space="preserve">
+    <value>Carregando vídeo...</value>
+  </data>
+  <data name="CreatingClip" xml:space="preserve">
+    <value>Criando clipe...</value>
+  </data>
+  <data name="VideoShorterThanClip" xml:space="preserve">
+    <value>O vídeo é mais curto que o clipe, o último quadro é repetido.</value>
+  </data>
+  <data name="CropAreaScaledUp" xml:space="preserve">
+    <value>A área de recorte é menor que o tamanho de saída e será ampliada.</value>
+  </data>
+  <data name="CropRequired" xml:space="preserve">
+    <value>A entrada não corresponde a {0}, clique para recortar novamente</value>
+  </data>
+  <data name="Result" xml:space="preserve">
+    <value>Resultado</value>
+  </data>
+  <data name="CropAudio" xml:space="preserve">
+    <value>Recortar áudio</value>
+  </data>
+  <data name="SelectAudioRange" xml:space="preserve">
+    <value>Selecionar intervalo de áudio</value>
+  </data>
+  <data name="LoadingAudio" xml:space="preserve">
+    <value>Carregando áudio...</value>
+  </data>
+  <data name="AudioShorterThanClip" xml:space="preserve">
+    <value>O áudio é mais curto que o clipe, o restante é preenchido com silêncio.</value>
+  </data>
+</root>

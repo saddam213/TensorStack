@@ -136,7 +136,7 @@ namespace TensorStack.LlamaCpp
             var tempDirectory = Path.Combine(directory, "temp");
             try
             {
-                if (status == BackendStatus.Update || status == BackendStatus.Rebuild || status == BackendStatus.Reinstall)
+                if (status == BackendStatus.Update || status == BackendStatus.Reinstall)
                 {
                     LogProgress("Uninstall Environment...");
                     FileHelper.DeleteDirectory(directory);
@@ -362,33 +362,33 @@ namespace TensorStack.LlamaCpp
                 VendorType.Nvidia => new BackendConfig
                 {
                     Name = "cuda",
-                    Version = "12532",
+                    Version = "12728",
                     Directory = "LlamaCpp",
                     Requirements =
                     [
-                        "https://github.com/ggml-org/llama.cpp/releases/download/b12532/cudart-llama-bin-win-cuda-13.5-x64.zip",
-                        "https://github.com/ggml-org/llama.cpp/releases/download/b12532/llama-b12532-bin-win-cuda-13.5-x64.zip"
+                        "https://github.com/ggml-org/llama.cpp/releases/download/b12728/cudart-llama-bin-win-cuda-13.5-x64.zip",
+                        "https://github.com/ggml-org/llama.cpp/releases/download/b12728/llama-b12728-bin-win-cuda-13.5-x64.zip"
                     ]
                 },
                 VendorType.AMD => new BackendConfig
                 {
                     Name = "rocm",
-                    Version = "12532",
+                    Version = "12728",
                     Directory = "LlamaCpp",
                     Requirements =
                     [
-                        "https://github.com/ggml-org/llama.cpp/releases/download/b12532/llama-b12532-bin-win-rocm-10.0-x64.zip",
+                        "https://github.com/ggml-org/llama.cpp/releases/download/b12728/llama-b12728-bin-win-rocm-10.0-x64.zip",
                         "https://stable.repo.amd.com/rocm/core/tarball/therock-dist-windows-multiarch-10.1.0.tar.gz"
                     ]
                 },
                 _ => new BackendConfig
                 {
                     Name = "vulkan",
-                    Version = "12532",
+                    Version = "12728",
                     Directory = "LlamaCpp",
                     Requirements =
                     [
-                        "https://github.com/ggml-org/llama.cpp/releases/download/b12532/llama-b12532-bin-win-vulkan-x64.zip"
+                        "https://github.com/ggml-org/llama.cpp/releases/download/b12728/llama-b12728-bin-win-vulkan-x64.zip"
                     ]
                 },
             };

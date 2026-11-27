@@ -11,12 +11,18 @@ namespace TensorStack.AudioCpp.Native
         private const string TaskSpeech = "tts";
         private const string TaskClone = "clon";
         private const string TaskRecognition = "asr";
+        private const string PipelineAceStep = "ace_step";
+        private const string PipelineHeartMuLa = "heartmula";
         private const string PipelineMiniMaxMusic = "minimax_music3";
         private const string PipelineMossSoundEffect = "moss_soundeffect";
         private const string PipelineStableAudio = "stable_audio";
         private const string PipelineYuE = "yue2";
         private const int YuESemanticFrameRate = 25;
         private const int YuESemanticMinTokens = 200;
+        private const string AceStepRouteComplete = "complete";
+        private const string AceStepRouteRepaint = "repaint";
+        private const string StableAudioInitAudio = "init_audio";
+        private const string StableAudioInpaintAudio = "inpaint_audio";
 
         /// <summary>
         /// Creates the session options (--session-option).
@@ -68,6 +74,30 @@ namespace TensorStack.AudioCpp.Native
             if (isSpeech)
             {
                 requestOptions["voice_id"] = options.Task.DefaultIfWhiteSpace();
+                requestOptions["emotion"] = options.Emotion.DefaultIfWhiteSpace();
+                if (inputAudio != null)
+                    requestOptions["reference_text"] = options.ReferenceText.DefaultIfWhiteSpace();
+            }
+            else if (pipeline == PipelineAceStep)
+            {
+                var route = options.Task.DefaultIfWhiteSpace();
+                requestOptions["route"] = route;
+                if (inputAudio != null)
+                    requestOptions["audio_cover_strength"] = ToString(Math.Clamp(options.Strength, 0f, 1f));
+
+                if (route == AceStepRouteRepaint && options.HasRange())
+                {
+                    requestOptions["repainting_start"] = ToString(options.RangeStart);
+                    requestOptions["repainting_end"] = ToString(options.RangeEnd);
+                }
+
+                if (route == AceStepRouteComplete)
+                    requestOptions["complete_track_classes"] = options.TrackName.DefaultIfWhiteSpace();
+            }
+            else if (pipeline == PipelineHeartMuLa)
+            {
+                text = options.Prompt2 ?? string.Empty;
+                requestOptions["tags"] = options.Prompt.DefaultIfWhiteSpace();
             }
             else if (pipeline == PipelineMiniMaxMusic)
             {
@@ -81,11 +111,20 @@ namespace TensorStack.AudioCpp.Native
             }
             else if (pipeline == PipelineStableAudio)
             {
-                // Stable Audio: input audio is the init audio, Strength is the noise level
+                // Stable Audio: Task is how the input audio is used, init audio takes Strength as the noise level, inpaint audio regenerates the range
                 if (inputAudio != null)
                 {
-                    requestOptions["audio_input_kind"] = "init_audio";
-                    requestOptions["init_noise_level"] = ToString(Math.Clamp(options.Strength, 0f, 1f));
+                    var audioInputKind = options.Task == StableAudioInpaintAudio ? StableAudioInpaintAudio : StableAudioInitAudio;
+                    requestOptions["audio_input_kind"] = audioInputKind;
+                    if (audioInputKind == StableAudioInitAudio)
+                    {
+                        requestOptions["init_noise_level"] = ToString(Math.Clamp(options.Strength, 0f, 1f));
+                    }
+                    else if (options.HasRange())
+                    {
+                        requestOptions["inpaint_mask_start_sec"] = ToString(options.RangeStart);
+                        requestOptions["inpaint_mask_end_sec"] = ToString(options.RangeEnd);
+                    }
                 }
             }
             else if (pipeline == PipelineYuE)
@@ -117,6 +156,7 @@ namespace TensorStack.AudioCpp.Native
                 Audio = isSpeech ? default : inputAudio,
                 VoiceAudio = isSpeech ? inputAudio : default,
                 VoiceId = isSpeech ? options.Task.DefaultIfWhiteSpace() : default,
+                ReferenceAudio = isSpeech ? default : options.ReferenceAudio,
                 Options = requestOptions.Merge(options.Options),
                 SessionOptions = options.SessionOptions
             };
@@ -127,9 +167,12 @@ namespace TensorStack.AudioCpp.Native
         /// Creates the request for text generation (speech recognition).
         /// </summary>
         /// <param name="options">The options.</param>
-        internal static AudioCppRequest ToRequest(this GenerateTextOptions options)
+        /// <param name="streamSampleRate">The sample rate of the audio that will be streamed, the request then carries the audio format instead of an input audio.</param>
+        /// <param name="streamChannels">The channels of the audio that will be streamed.</param>
+        internal static AudioCppRequest ToRequest(this GenerateTextOptions options, int streamSampleRate = 0, int streamChannels = 0)
         {
-            if (options.InputAudios == null || options.InputAudios.Count == 0)
+            var isStream = streamSampleRate > 0;
+            if (!isStream && (options.InputAudios == null || options.InputAudios.Count == 0))
                 throw new ArgumentException("Speech recognition requires an input audio.");
 
             var language = options.Language.DefaultIfWhiteSpace();
@@ -152,7 +195,9 @@ namespace TensorStack.AudioCpp.Native
                 Tasks = [TaskRecognition],
                 Text = options.Prompt.DefaultIfWhiteSpace(),
                 Language = language,
-                Audio = options.InputAudios[0],
+                Audio = isStream ? default : options.InputAudios[0],
+                StreamSampleRate = streamSampleRate,
+                StreamChannels = streamChannels,
                 Options = requestOptions.Merge(options.Options)
             };
         }
@@ -171,6 +216,16 @@ namespace TensorStack.AudioCpp.Native
             return hasVoiceAudio
                 ? [TaskClone, TaskSpeech, TaskGenerate]
                 : [TaskSpeech, TaskGenerate];
+        }
+
+
+        /// <summary>
+        /// Determines whether the options have a range of the input audio to regenerate.
+        /// </summary>
+        /// <param name="options">The options.</param>
+        private static bool HasRange(this GenerateAudioOptions options)
+        {
+            return options.RangeStart >= 0 && options.RangeEnd > options.RangeStart;
         }
 
 

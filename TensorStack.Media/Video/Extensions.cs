@@ -1,12 +1,28 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using TensorStack.Common.Tensor;
 using TensorStack.Common.Video;
 
 namespace TensorStack.Media.Video
 {
     public static class Extensions
     {
+        /// <summary>
+        /// Creates a clip of the video (in-memory): a run of its frames at a frame rate, cut from an area of the picture and scaled to a size.
+        /// The clip has exactly the frames asked for, the audio is cut to the time of the clip.
+        /// </summary>
+        /// <param name="video">The video.</param>
+        /// <param name="clip">The clip.</param>
+        /// <param name="progress">Reports the number of frames created.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        public static Task<VideoSequence> GetClipAsync(this VideoSequence video, VideoClip clip, IProgress<int> progress = default, CancellationToken cancellationToken = default)
+        {
+            return Task.Run(() => VideoManager.ReadClip(video, clip, progress, cancellationToken), cancellationToken);
+        }
+
+
         /// <summary>
         /// Saves the video frames to file, H.264 with the first encoder that works (hardware first), the audio track is added in the same pass.
         /// </summary>

@@ -12,7 +12,7 @@ namespace TensorStack.AudioCpp.Native
     /// </summary>
     internal static unsafe partial class NativeApi
     {
-        internal const string LibraryVersion = "0.3.0"; // https://github.com/0xShug0/audio.cpp/blob/v0.9.5/include/audiocpp.h
+        internal const string LibraryVersion = "0.4.0"; // https://github.com/0xShug0/audio.cpp/blob/v0.9.6/include/audiocpp.h
         internal const string LibraryName = "audiocpp";
         private static nint _libraryHandle;
         private static BackendInfo _backendInfo;
@@ -176,6 +176,18 @@ namespace TensorStack.AudioCpp.Native
             Request = 0,
             Session = 1,
             Load = 2
+        }
+
+        internal enum StreamInputType
+        {
+            None = 0,
+            AudioChunks = 1
+        }
+
+        internal enum StreamOutputType
+        {
+            FinalResult = 0,
+            PullEvents = 1
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -342,5 +354,43 @@ namespace TensorStack.AudioCpp.Native
         [LibraryImport(LibraryName)]
         [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
         internal static partial StatusType audiocpp_result_text(nint result, out nint text, out nint language);
+
+
+        // Streaming
+        [LibraryImport(LibraryName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+        internal static partial StatusType audiocpp_stream_policy(nint session, out StreamInputType input, out StreamOutputType output, out long preferredChunkSamples, out double preferredChunkSeconds);
+
+        [LibraryImport(LibraryName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+        internal static partial StatusType audiocpp_stream_start(nint session, nint request);
+
+        [LibraryImport(LibraryName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+        internal static partial StatusType audiocpp_stream_push(nint session, float* samples, nuint frames, int sampleRate, int channels, long startSample, out nint streamEvent);
+
+        [LibraryImport(LibraryName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+        internal static partial StatusType audiocpp_stream_next_event(nint session, out nint streamEvent);
+
+        [LibraryImport(LibraryName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+        internal static partial StatusType audiocpp_stream_finish(nint session, out nint result);
+
+        [LibraryImport(LibraryName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+        internal static partial StatusType audiocpp_stream_reset(nint session);
+
+        [LibraryImport(LibraryName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+        internal static partial void audiocpp_event_free(nint streamEvent);
+
+        [LibraryImport(LibraryName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+        internal static partial int audiocpp_event_is_final(nint streamEvent);
+
+        [LibraryImport(LibraryName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+        internal static partial nint audiocpp_event_as_result(nint streamEvent);
     }
 }

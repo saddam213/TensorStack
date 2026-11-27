@@ -82,7 +82,7 @@ namespace TensorStack.StableDiffusionCpp
         public void Load(StableDiffusionOptions options)
         {
             Unload();
-            _stableDiffusionContext = new StableDiffusionContext(options, OnProgressCallback, OnPreviewCallback, OnNativeLogCallback);
+            _stableDiffusionContext = new StableDiffusionContext(options, OnProgressCallback, OnNativeLogCallback);
         }
 
 
@@ -105,7 +105,7 @@ namespace TensorStack.StableDiffusionCpp
         public void Load(StableDiffusionOptions options, UpscaleOptions upscaleOptions)
         {
             Unload();
-            _stableDiffusionContext = new StableDiffusionContext(options, upscaleOptions, OnProgressCallback, OnPreviewCallback, OnNativeLogCallback);
+            _stableDiffusionContext = new StableDiffusionContext(options, upscaleOptions, OnProgressCallback, OnNativeLogCallback);
         }
 
 
@@ -150,6 +150,32 @@ namespace TensorStack.StableDiffusionCpp
             return Task.Run(() =>
             {
                 Load(stableDiffusionOptions, upscaleOptions);
+                cancellationToken.ThrowIfCancellationRequested();
+            }, cancellationToken);
+        }
+
+
+        /// <summary>
+        /// Reloads the StableDiffusion pipeline with the specified options, components that are unchanged stay loaded.
+        /// The backend, memory and preview settings of the loaded pipeline are kept.
+        /// </summary>
+        /// <param name="options">The StableDiffusion options.</param>
+        public void Reload(StableDiffusionOptions options)
+        {
+            _stableDiffusionContext.Reload(options);
+        }
+
+
+        /// <summary>
+        /// Reloads the StableDiffusion pipeline with the specified options, components that are unchanged stay loaded.
+        /// </summary>
+        /// <param name="options">The StableDiffusion options.</param>
+        /// <param name="cancellationToken">The cancellation token</param>
+        public Task ReloadAsync(StableDiffusionOptions options, CancellationToken cancellationToken = default)
+        {
+            return Task.Run(() =>
+            {
+                Reload(options);
                 cancellationToken.ThrowIfCancellationRequested();
             }, cancellationToken);
         }
@@ -317,43 +343,11 @@ namespace TensorStack.StableDiffusionCpp
         /// <summary>
         /// Called when progress is emitted.
         /// </summary>
-        /// <param name="value">The value.</param>
-        /// <param name="maximum">The maximum.</param>
-        /// <param name="timeSeconds">The time seconds.</param>
-        private void OnProgressCallback(int value, int maximum, float timeSeconds)
+        /// <param name="progress">The progress.</param>
+        private void OnProgressCallback(PipelineProgress progress)
         {
-            var elapsedTime = GetProgresTime(timeSeconds);
-            _progresssCallback?.Report(new PipelineProgress
-            {
-                Key = "Component",
-                Value = value,
-                Maximum = maximum,
-                Elapsed = (float)elapsedTime.TotalMilliseconds,
-            });
-            _logger?.LogDebug($"[StableDiffusion.cpp] Component: {value}/{maximum}, {elapsedTime}");
-        }
-
-
-        /// <summary>
-        /// Called when preview is emitted
-        /// </summary>
-        /// <param name="step">The step.</param>
-        /// <param name="steps">The steps.</param>
-        /// <param name="timeSeconds">The time seconds.</param>
-        /// <param name="frames">The frames.</param>
-        private void OnPreviewCallback(int step, int steps, float timeSeconds, ImageTensor[] frames)
-        {
-            var elapsedTime = GetProgresTime(timeSeconds);
-            _progresssCallback?.Report(new PipelineProgress
-            {
-                Key = "Generate",
-                Subkey = "Step",
-                Value = step,
-                Maximum = steps,
-                Tensors = frames,
-                Elapsed = (float)elapsedTime.TotalMilliseconds,
-            });
-            _logger?.LogDebug($"[StableDiffusion.cpp] Step: {step}/{steps}, {elapsedTime}, PreviewFrames: {frames?.Length ?? 0}");
+            _progresssCallback?.Report(progress);
+            _logger?.LogDebug("[StableDiffusion.cpp] {Key} {Subkey} {Message}: {Value}/{Maximum}, Elapsed: {Elapsed}ms, PreviewFrames: {PreviewFrames}", progress.Key, progress.Subkey, progress.Message, progress.Value, progress.Maximum, progress.Elapsed, progress.Tensors?.Count ?? 0);
         }
 
 
@@ -374,19 +368,6 @@ namespace TensorStack.StableDiffusionCpp
                 _ => LogLevel.Trace
             };
             _logger?.Log(logLevel, "[StableDiffusion.cpp] {message}", message);
-        }
-
-
-        /// <summary>
-        /// Gets the progres time.
-        /// </summary>
-        /// <param name="time">The time.</param>
-        private static TimeSpan GetProgresTime(float time)
-        {
-            if ((int)time == 2000) // No idea?
-                return TimeSpan.Zero;
-
-            return TimeSpan.FromSeconds(time);
         }
     }
 }

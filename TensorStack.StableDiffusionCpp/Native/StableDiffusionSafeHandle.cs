@@ -1,4 +1,5 @@
 ﻿using Microsoft.Win32.SafeHandles;
+using System;
 using TensorStack.StableDiffusionCpp.Common;
 
 namespace TensorStack.StableDiffusionCpp.Native
@@ -21,6 +22,7 @@ namespace TensorStack.StableDiffusionCpp.Native
                 SetHandle((nint)context);
                 DefaultImageOptions = GetDefaultImageOptions();
                 DefaultVideoOptions = GetDefaultVideoOptions();
+                ThrowIfUnsupported();
             }
         }
 
@@ -51,6 +53,37 @@ namespace TensorStack.StableDiffusionCpp.Native
         public NativeApi.sd_ctx_t* GetContext()
         {
             return (NativeApi.sd_ctx_t*)DangerousGetHandle();
+        }
+
+
+        /// <summary>
+        /// Replaces the model configuration of the idle context, components that are unchanged stay loaded.
+        /// </summary>
+        /// <param name="options">The options.</param>
+        /// <exception cref="System.Exception">Failed to update Diffusion context</exception>
+        public void SetModelOptions(StableDiffusionOptions options)
+        {
+            using (var parameters = options.ToUnmanaged())
+            {
+                var status = NativeApi.sd_ctx_set_model_options(GetContext(), parameters.Handle);
+                NativeApi.ThrowIfFailed(status, "Failed to update Diffusion context");
+            }
+        }
+
+
+        /// <summary>
+        /// Throws if the model supports neither image nor video generation.
+        /// The library creates the context without reading the model, a missing or invalid model is first found by the capability queries.
+        /// </summary>
+        /// <exception cref="System.Exception">Failed to load model</exception>
+        private void ThrowIfUnsupported()
+        {
+            if (DefaultImageOptions != null || DefaultVideoOptions != null)
+                return;
+
+            var error = NativeApi.GetLastError();
+            Dispose();
+            throw new Exception(string.IsNullOrEmpty(error) ? "Failed to load model: image and video generation are not supported" : $"Failed to load model: {error}");
         }
 
 

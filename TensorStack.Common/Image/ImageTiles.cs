@@ -15,8 +15,10 @@ namespace TensorStack.Common.Image
         /// <param name="tileSize">Size of the tile.</param>
         /// <param name="maxTileSize">Maximum size of the tile.</param>
         /// <returns>List&lt;TileJob&gt;.</returns>
+        /// <exception cref="System.ArgumentOutOfRangeException">Tile size must be greater than zero.</exception>
         public static List<TileJob> ComputeTiles(ImageTensor inputImage, int tileSize, int maxTileSize)
         {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tileSize);
             var ys = ComputeOffsets(inputImage.Height, tileSize);
             var xs = ComputeOffsets(inputImage.Width, tileSize);
             var imageTiles = new List<TileJob>();

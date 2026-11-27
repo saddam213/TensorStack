@@ -25,6 +25,15 @@ namespace TensorStack.WPF
 
         private static IntPtr HookProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
+            if (msg == WM_SYSCOMMAND && (wParam.ToInt64() & 0xFFF0) == SC_KEYMENU && lParam == IntPtr.Zero)
+            {
+                // A lone Alt or F10 would put the window into system menu mode. There is no menu bar to
+                // activate, and until Esc, Alt or a click ends it the whole window ignores the mouse wheel.
+                // Alt+Space (lParam is the key) still opens the system menu.
+                handled = true;
+                return IntPtr.Zero;
+            }
+
             if (msg == WM_GETMINMAXINFO)
             {
                 // We need to tell the system what our size should be when maximized. Otherwise it will

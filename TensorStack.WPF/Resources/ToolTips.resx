@@ -175,10 +175,10 @@
     <value>Save Video File</value>
   </data>
   <data name="Tooltip_VideoModePlayer" xml:space="preserve">
-    <value>Video Frame Viewer</value>
+    <value>Video Player</value>
   </data>
   <data name="Tooltip_VideoModeFrames" xml:space="preserve">
-    <value>Video Player</value>
+    <value>Video Frame Viewer</value>
   </data>
   <data name="Tooltip_ClearVideo" xml:space="preserve">
     <value>Clear Video</value>
@@ -188,5 +188,44 @@
   </data>
   <data name="Tooltip_MouseZoom" xml:space="preserve">
     <value>Mouse wheel to zoom</value>
+  </data>
+  <data name="Tooltip_CaptureImage" xml:space="preserve">
+    <value>Capture Image From Camera</value>
+  </data>
+  <data name="Tooltip_CaptureVideo" xml:space="preserve">
+    <value>Record Video From Camera</value>
+  </data>
+  <data name="Tooltip_CaptureAudio" xml:space="preserve">
+    <value>Record Audio From Microphone</value>
+  </data>
+  <data name="Tooltip_CaptureMirror" xml:space="preserve">
+    <value>Flip the camera image left to right</value>
+  </data>
+  <data name="Tooltip_CaptureTimer" xml:space="preserve">
+    <value>Count down before the capture starts</value>
+  </data>
+  <data name="Tooltip_MicrophoneStart" xml:space="preserve">
+    <value>Start Microphone</value>
+  </data>
+  <data name="Tooltip_MicrophoneStop" xml:space="preserve">
+    <value>Stop Microphone</value>
+  </data>
+  <data name="Tooltip_CropVideo" xml:space="preserve">
+    <value>Crop Video</value>
+  </data>
+  <data name="Tooltip_CropPlay" xml:space="preserve">
+    <value>Play or pause the clip (Space)</value>
+  </data>
+  <data name="Tooltip_CropSection" xml:space="preserve">
+    <value>Drag to choose the section, mouse wheel or arrow keys to move it a frame</value>
+  </data>
+  <data name="Tooltip_CropReset" xml:space="preserve">
+    <value>Reset the crop frame</value>
+  </data>
+  <data name="Tooltip_CropAudio" xml:space="preserve">
+    <value>Crop Audio</value>
+  </data>
+  <data name="Tooltip_CropAudioSection" xml:space="preserve">
+    <value>Drag to choose the section, mouse wheel or arrow keys to move it</value>
   </data>
 </root>

@@ -9,7 +9,7 @@ namespace TensorStack.StableDiffusionCpp.Native
 {
     public static unsafe partial class NativeApi
     {
-        public const string LibraryVersion = "532d2c1"; // https://github.com/leejet/stable-diffusion.cpp/blob/master-1106-532d2c1/include/stable-diffusion.h
+        public const string LibraryVersion = "5fa203c"; // https://github.com/leejet/stable-diffusion.cpp/blob/master-1132-5fa203c/include/stable-diffusion.h
         internal const string LibraryName = "stable-diffusion";
         private static nint _libraryHandle;
         private static BackendInfo _backendInfo;
@@ -194,6 +194,46 @@ namespace TensorStack.StableDiffusionCpp.Native
             SD_CANCEL_RESET
         }
 
+        [Flags]
+        internal enum sd_metadata_read_flags_t : uint
+        {
+            SD_METADATA_READ_DEFAULT = 0,
+            SD_METADATA_READ_JSON = 1 << 0,
+            SD_METADATA_READ_RAW = 1 << 1,
+            SD_METADATA_READ_BRIEF = 1 << 2,
+            SD_METADATA_READ_STRUCTURAL = 1 << 3
+        }
+
+        internal enum sd_metadata_format_t
+        {
+            SD_METADATA_PNG,
+            SD_METADATA_JPEG,
+            SD_METADATA_XMP,
+            SD_METADATA_AVI
+        }
+
+        internal enum sd_dgl_file_access_t
+        {
+            SD_DGL_FILE_READ,
+            SD_DGL_FILE_READ_MODEL,
+            SD_DGL_FILE_WRITE
+        }
+
+        internal enum sd_dgl_value_kind_t
+        {
+            SD_DGL_VALUE_INVALID = 0,
+            SD_DGL_VALUE_BOOL = 1,
+            SD_DGL_VALUE_INT = 2,
+            SD_DGL_VALUE_NUMBER = 3,
+            SD_DGL_VALUE_STRING = 4,
+            SD_DGL_VALUE_TENSOR = 5,
+            SD_DGL_VALUE_LIST = 6,
+            SD_DGL_VALUE_DICT = 7,
+            SD_DGL_VALUE_OPAQUE = 11,
+            SD_DGL_VALUE_VOID = 12,
+            SD_DGL_VALUE_BYTES = 13
+        }
+
 
         // ============================================================
         // Structs
@@ -255,6 +295,14 @@ namespace TensorStack.StableDiffusionCpp.Native
         }
 
 
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct sd_dgl_tensor_input_t
+        {
+            public byte* name;
+            public sd_tensor_t* tensor;
+        }
+
+
         // ============================================================
         // Opaque native types
         // ============================================================
@@ -263,8 +311,9 @@ namespace TensorStack.StableDiffusionCpp.Native
         internal struct sd_result_t { }
         internal struct sd_opt_t { }
         internal struct sd_upscaler_t { }
-        internal struct sd_vid_upscaler_t { }
-        internal struct sd_adetailer_t { }
+        internal struct sd_dgl_ctx_t { }
+        internal struct sd_dgl_result_t { }
+        internal struct sd_dgl_value_t { }
         internal struct ggml_tensor { }
 
 
@@ -292,6 +341,13 @@ namespace TensorStack.StableDiffusionCpp.Native
         [return: MarshalAs(UnmanagedType.I1)]
         internal delegate bool sd_prompt_image_cb_t(byte* source, void* data, sd_tensor_t** image_out);
 
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.I1)]
+        internal delegate bool sd_dgl_file_access_cb_t(byte* path, sd_dgl_file_access_t access, void* userdata);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        internal delegate void sd_dgl_preview_cb_t(sd_preview_info_t* info, int step, int frame_count, sd_tensor_t** frames, [MarshalAs(UnmanagedType.I1)] bool is_noisy, void* userdata);
+
 
         // ============================================================
         // API: Status and diagnostics
@@ -299,6 +355,20 @@ namespace TensorStack.StableDiffusionCpp.Native
 
         [LibraryImport(LibraryName, EntryPoint = nameof(sd_get_last_error))]
         internal static partial byte* sd_get_last_error();
+
+
+        // ============================================================
+        // API: Generation metadata
+        // ============================================================
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_get_generation_metadata), StringMarshalling = StringMarshalling.Utf8)]
+        internal static partial byte* sd_get_generation_metadata(string source);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_read_metadata), StringMarshalling = StringMarshalling.Utf8)]
+        internal static partial byte* sd_read_metadata(string path, sd_metadata_read_flags_t flags);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_get_metadata_chunk), StringMarshalling = StringMarshalling.Utf8)]
+        internal static partial sd_status_t sd_get_metadata_chunk(string source, sd_metadata_format_t format, out void* data_out, out nuint size_out);
 
 
         // ============================================================
@@ -329,6 +399,10 @@ namespace TensorStack.StableDiffusionCpp.Native
         [LibraryImport(LibraryName, EntryPoint = nameof(sd_tensor_data))]
         internal static partial void* sd_tensor_data(sd_tensor_t* tensor);
 
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_tensor_save), StringMarshalling = StringMarshalling.Utf8)]
+        [return: MarshalAs(UnmanagedType.I1)]
+        internal static partial bool sd_tensor_save(sd_tensor_t* tensor, string path);
+
 
         // ============================================================
         // API: Options
@@ -348,18 +422,6 @@ namespace TensorStack.StableDiffusionCpp.Native
 
         [LibraryImport(LibraryName, EntryPoint = nameof(sd_upscale_opt_create))]
         internal static partial sd_opt_t* sd_upscale_opt_create();
-
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_vid_upscaler_opt_create))]
-        internal static partial sd_opt_t* sd_vid_upscaler_opt_create();
-
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_vid_upscale_opt_create))]
-        internal static partial sd_opt_t* sd_vid_upscale_opt_create();
-
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_adetailer_opt_create))]
-        internal static partial sd_opt_t* sd_adetailer_opt_create();
-
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_adetail_opt_create))]
-        internal static partial sd_opt_t* sd_adetail_opt_create();
 
         [LibraryImport(LibraryName, EntryPoint = nameof(sd_opt_free))]
         internal static partial void sd_opt_free(sd_opt_t* opt);
@@ -414,6 +476,18 @@ namespace TensorStack.StableDiffusionCpp.Native
         [LibraryImport(LibraryName, EntryPoint = nameof(sd_ctx_free))]
         internal static partial void sd_ctx_free(sd_ctx_t* ctx);
 
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_ctx_get_dgl_ctx))]
+        internal static partial sd_dgl_ctx_t* sd_ctx_get_dgl_ctx(sd_ctx_t* ctx);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_ctx_set_model_options))]
+        internal static partial sd_status_t sd_ctx_set_model_options(sd_ctx_t* ctx, sd_opt_t* opt);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_ctx_set_model_options_for_generation))]
+        internal static partial sd_status_t sd_ctx_set_model_options_for_generation(sd_ctx_t* ctx, sd_opt_t* opt, sd_result_kind_t kind);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_ctx_set_file_access_callback))]
+        internal static partial sd_status_t sd_ctx_set_file_access_callback(sd_ctx_t* ctx, sd_dgl_file_access_cb_t callback, void* userdata);
+
         [LibraryImport(LibraryName, EntryPoint = nameof(sd_generate_image))]
         internal static partial sd_status_t sd_generate_image(sd_ctx_t* ctx, sd_opt_t* opt, out sd_result_t* result_out);
 
@@ -427,18 +501,6 @@ namespace TensorStack.StableDiffusionCpp.Native
         [LibraryImport(LibraryName, EntryPoint = nameof(sd_ctx_supports_video_generation))]
         [return: MarshalAs(UnmanagedType.I1)]
         internal static partial bool sd_ctx_supports_video_generation(sd_ctx_t* sd_ctx);
-
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_ctx_load_control_net), StringMarshalling = StringMarshalling.Utf8)]
-        [return: MarshalAs(UnmanagedType.I1)]
-        internal static partial bool sd_ctx_load_control_net(sd_ctx_t* sd_ctx, string path);
-
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_ctx_unload_control_net))]
-        [return: MarshalAs(UnmanagedType.I1)]
-        internal static partial bool sd_ctx_unload_control_net(sd_ctx_t* sd_ctx);
-
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_ctx_has_control_net))]
-        [return: MarshalAs(UnmanagedType.I1)]
-        internal static partial bool sd_ctx_has_control_net(sd_ctx_t* sd_ctx);
 
         [LibraryImport(LibraryName, EntryPoint = nameof(sd_get_model_version_name))]
         internal static partial byte* sd_get_model_version_name(sd_ctx_t* sd_ctx);
@@ -523,39 +585,103 @@ namespace TensorStack.StableDiffusionCpp.Native
 
 
         // ============================================================
-        // API: Video upscaling
+        // API: DGL (Diffusion Graph Language)
         // ============================================================
 
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_vid_upscaler_create))]
-        internal static partial sd_status_t sd_vid_upscaler_create(sd_opt_t* opt, out sd_vid_upscaler_t* upscaler_out);
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_builtin_catalog))]
+        internal static partial byte* sd_dgl_builtin_catalog();
 
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_vid_upscaler_free))]
-        internal static partial void sd_vid_upscaler_free(sd_vid_upscaler_t* upscaler);
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_ctx_create))]
+        internal static partial sd_dgl_ctx_t* sd_dgl_ctx_create();
 
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_upscale_video))]
-        internal static partial sd_status_t sd_upscale_video(sd_vid_upscaler_t* upscaler, sd_opt_t* opt, out sd_result_t* result_out);
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_ctx_create_once))]
+        internal static partial sd_dgl_ctx_t* sd_dgl_ctx_create_once();
 
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_ctx_free))]
+        internal static partial void sd_dgl_ctx_free(sd_dgl_ctx_t* ctx);
 
-        // ============================================================
-        // API: ADetailer
-        // ============================================================
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_ctx_set), StringMarshalling = StringMarshalling.Utf8)]
+        [return: MarshalAs(UnmanagedType.I1)]
+        internal static partial bool sd_dgl_ctx_set(sd_dgl_ctx_t* ctx, string key, string value);
 
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_adetailer_create))]
-        internal static partial sd_status_t sd_adetailer_create(sd_opt_t* opt, out sd_adetailer_t* adetailer_out);
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_ctx_release_staging))]
+        internal static partial sd_status_t sd_dgl_ctx_release_staging(sd_dgl_ctx_t* ctx);
 
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_adetailer_free))]
-        internal static partial void sd_adetailer_free(sd_adetailer_t* adetailer);
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_ctx_unload_models))]
+        internal static partial sd_status_t sd_dgl_ctx_unload_models(sd_dgl_ctx_t* ctx);
 
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_adetail))]
-        internal static partial sd_status_t sd_adetail(sd_adetailer_t* adetailer, sd_ctx_t* ctx, sd_opt_t* opt, out sd_result_t* result_out);
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_ctx_set_file_access_callback))]
+        [return: MarshalAs(UnmanagedType.I1)]
+        internal static partial bool sd_dgl_ctx_set_file_access_callback(sd_dgl_ctx_t* ctx, sd_dgl_file_access_cb_t callback, void* userdata);
 
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_ctx_set_progress_callback))]
+        internal static partial sd_status_t sd_dgl_ctx_set_progress_callback(sd_dgl_ctx_t* ctx, sd_generation_progress_cb_t callback, void* userdata);
 
-        // ============================================================
-        // API: Image preprocessing
-        // ============================================================
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_ctx_set_preview_callback), StringMarshalling = StringMarshalling.Utf8)]
+        internal static partial sd_status_t sd_dgl_ctx_set_preview_callback(sd_dgl_ctx_t* ctx, sd_dgl_preview_cb_t callback, string mode, int interval, [MarshalAs(UnmanagedType.I1)] bool denoised, [MarshalAs(UnmanagedType.I1)] bool noisy, void* userdata);
 
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_preprocess_canny))]
-        internal static partial sd_status_t sd_preprocess_canny(sd_tensor_t* image, float high_threshold, float low_threshold, float weak, float strong, [MarshalAs(UnmanagedType.I1)] bool inverse, out sd_tensor_t* image_out);
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_check), StringMarshalling = StringMarshalling.Utf8)]
+        internal static partial sd_status_t sd_dgl_check(string source, [MarshalAs(UnmanagedType.I1)] bool allow_tensor_inputs);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_run), StringMarshalling = StringMarshalling.Utf8)]
+        internal static partial sd_status_t sd_dgl_run(sd_dgl_ctx_t* ctx, string source, sd_dgl_tensor_input_t* inputs, nuint input_count, out sd_dgl_result_t* result_out);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_ctx_cancel))]
+        internal static partial sd_status_t sd_dgl_ctx_cancel(sd_dgl_ctx_t* ctx);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_error))]
+        internal static partial byte* sd_dgl_error();
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_result_free))]
+        internal static partial void sd_dgl_result_free(sd_dgl_result_t* result);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_result_root))]
+        internal static partial sd_dgl_value_t* sd_dgl_result_root(sd_dgl_result_t* result);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_value_kind))]
+        internal static partial sd_dgl_value_kind_t sd_dgl_value_kind(sd_dgl_value_t* value);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_value_count))]
+        internal static partial nuint sd_dgl_value_count(sd_dgl_value_t* value);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_value_at))]
+        internal static partial sd_dgl_value_t* sd_dgl_value_at(sd_dgl_value_t* value, nuint index);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_value_name))]
+        internal static partial byte* sd_dgl_value_name(sd_dgl_value_t* value);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_value_field), StringMarshalling = StringMarshalling.Utf8)]
+        internal static partial sd_dgl_value_t* sd_dgl_value_field(sd_dgl_value_t* value, string name);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_value_get_bool))]
+        internal static partial sd_status_t sd_dgl_value_get_bool(sd_dgl_value_t* value, [MarshalAs(UnmanagedType.I1)] out bool value_out);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_value_get_int))]
+        internal static partial sd_status_t sd_dgl_value_get_int(sd_dgl_value_t* value, out long value_out);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_value_get_number))]
+        internal static partial sd_status_t sd_dgl_value_get_number(sd_dgl_value_t* value, out double value_out);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_value_get_string))]
+        internal static partial sd_status_t sd_dgl_value_get_string(sd_dgl_value_t* value, out byte* value_out, out nuint size);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_value_get_bytes))]
+        internal static partial sd_status_t sd_dgl_value_get_bytes(sd_dgl_value_t* value, out void* value_out, out nuint size);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_value_tensor))]
+        internal static partial sd_tensor_t* sd_dgl_value_tensor(sd_dgl_value_t* value);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_result_type))]
+        internal static partial byte* sd_dgl_result_type(sd_dgl_result_t* result);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_result_count))]
+        internal static partial nuint sd_dgl_result_count(sd_dgl_result_t* result);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_result_name))]
+        internal static partial byte* sd_dgl_result_name(sd_dgl_result_t* result, nuint index);
+
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_result_tensor), StringMarshalling = StringMarshalling.Utf8)]
+        internal static partial sd_tensor_t* sd_dgl_result_tensor(sd_dgl_result_t* result, string name);
 
 
         // ============================================================

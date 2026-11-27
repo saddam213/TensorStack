@@ -7,7 +7,7 @@ namespace TensorStack.OnnxRuntime.LLM.Common
     public record GenerateOptions : IRunOptions
     {
         public string Prompt { get; set; }
-        public int MinLength { get; set; } = 20;
+        public int MinLength { get; set; } = 0;
         public int MaxLength { get; set; } = 200;
         public int NoRepeatNgramSize { get; set; } = 3;
 

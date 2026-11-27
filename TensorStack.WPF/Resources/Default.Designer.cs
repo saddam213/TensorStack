@@ -106,6 +106,15 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The audio is shorter than the clip, the rest is filled with silence..
+        /// </summary>
+        public static string AudioShorterThanClip {
+            get {
+                return ResourceManager.GetString("AudioShorterThanClip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Automate.
         /// </summary>
         public static string Automate {
@@ -129,6 +138,15 @@ namespace TensorStack.WPF.Resources {
         public static string Calculating {
             get {
                 return ResourceManager.GetString("Calculating", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Camera.
+        /// </summary>
+        public static string Camera {
+            get {
+                return ResourceManager.GetString("Camera", resourceCulture);
             }
         }
         
@@ -160,11 +178,65 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Capture.
+        /// </summary>
+        public static string Capture {
+            get {
+                return ResourceManager.GetString("Capture", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Record Audio.
+        /// </summary>
+        public static string CaptureAudio {
+            get {
+                return ResourceManager.GetString("CaptureAudio", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Capture Image.
+        /// </summary>
+        public static string CaptureImage {
+            get {
+                return ResourceManager.GetString("CaptureImage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Capture Video.
+        /// </summary>
+        public static string CaptureVideo {
+            get {
+                return ResourceManager.GetString("CaptureVideo", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Channels.
+        /// </summary>
+        public static string Channels {
+            get {
+                return ResourceManager.GetString("Channels", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Clear.
         /// </summary>
         public static string Clear {
             get {
                 return ResourceManager.GetString("Clear", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Clip.
+        /// </summary>
+        public static string Clip {
+            get {
+                return ResourceManager.GetString("Clip", resourceCulture);
             }
         }
         
@@ -277,6 +349,15 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Creating clip....
+        /// </summary>
+        public static string CreatingClip {
+            get {
+                return ResourceManager.GetString("CreatingClip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Crop.
         /// </summary>
         public static string Crop {
@@ -286,11 +367,47 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The crop area is smaller than the output size, it is scaled up..
+        /// </summary>
+        public static string CropAreaScaledUp {
+            get {
+                return ResourceManager.GetString("CropAreaScaledUp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Crop Audio.
+        /// </summary>
+        public static string CropAudio {
+            get {
+                return ResourceManager.GetString("CropAudio", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Crop Image.
         /// </summary>
         public static string CropImage {
             get {
                 return ResourceManager.GetString("CropImage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Input does not match {0}, click to re-crop.
+        /// </summary>
+        public static string CropRequired {
+            get {
+                return ResourceManager.GetString("CropRequired", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Crop Video.
+        /// </summary>
+        public static string CropVideo {
+            get {
+                return ResourceManager.GetString("CropVideo", resourceCulture);
             }
         }
         
@@ -309,6 +426,15 @@ namespace TensorStack.WPF.Resources {
         public static string DontAskAgain {
             get {
                 return ResourceManager.GetString("DontAskAgain", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Download.
+        /// </summary>
+        public static string Download {
+            get {
+                return ResourceManager.GetString("Download", resourceCulture);
             }
         }
         
@@ -349,15 +475,6 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Drag &amp; Drop Text Here.
-        /// </summary>
-        public static string DragDropText {
-            get {
-                return ResourceManager.GetString("DragDropText", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Drag &amp; Drop Video Here.
         /// </summary>
         public static string DragDropVideo {
@@ -394,11 +511,32 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Files.
+        ///   Looks up a localized string similar to External Link.
         /// </summary>
-        public static string Files {
+        public static string ExternalLink {
             get {
-                return ResourceManager.GetString("Files", resourceCulture);
+                return ResourceManager.GetString("ExternalLink", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This link was provided in a generated response and will open in your default web browser.
+        ///Generated content may contain incorrect/untrusted links.
+        ///
+        ///Do you want to continue?.
+        /// </summary>
+        public static string ExternalLinkWarning {
+            get {
+                return ResourceManager.GetString("ExternalLinkWarning", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} files.
+        /// </summary>
+        public static string FilesFormat {
+            get {
+                return ResourceManager.GetString("FilesFormat", resourceCulture);
             }
         }
         
@@ -408,15 +546,6 @@ namespace TensorStack.WPF.Resources {
         public static string Frame {
             get {
                 return ResourceManager.GetString("Frame", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Frame Count.
-        /// </summary>
-        public static string FrameCount {
-            get {
-                return ResourceManager.GetString("FrameCount", resourceCulture);
             }
         }
         
@@ -493,11 +622,29 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Include audio.
+        /// </summary>
+        public static string IncludeAudio {
+            get {
+                return ResourceManager.GetString("IncludeAudio", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Inputs.
         /// </summary>
         public static string Inputs {
             get {
                 return ResourceManager.GetString("Inputs", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to :.
+        /// </summary>
+        public static string LabelSuffix {
+            get {
+                return ResourceManager.GetString("LabelSuffix", resourceCulture);
             }
         }
         
@@ -529,20 +676,29 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Load Image.
-        /// </summary>
-        public static string LoadImage {
-            get {
-                return ResourceManager.GetString("LoadImage", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Loading.
         /// </summary>
         public static string Loading {
             get {
                 return ResourceManager.GetString("Loading", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Loading audio....
+        /// </summary>
+        public static string LoadingAudio {
+            get {
+                return ResourceManager.GetString("LoadingAudio", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Loading video....
+        /// </summary>
+        public static string LoadingVideo {
+            get {
+                return ResourceManager.GetString("LoadingVideo", resourceCulture);
             }
         }
         
@@ -574,20 +730,29 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Load Video.
-        /// </summary>
-        public static string LoadVideo {
-            get {
-                return ResourceManager.GetString("LoadVideo", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Mask.
         /// </summary>
         public static string Mask {
             get {
                 return ResourceManager.GetString("Mask", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Microphone.
+        /// </summary>
+        public static string Microphone {
+            get {
+                return ResourceManager.GetString("Microphone", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Mirror.
+        /// </summary>
+        public static string Mirror {
+            get {
+                return ResourceManager.GetString("Mirror", resourceCulture);
             }
         }
         
@@ -606,6 +771,15 @@ namespace TensorStack.WPF.Resources {
         public static string No {
             get {
                 return ResourceManager.GetString("No", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No microphone found.
+        /// </summary>
+        public static string NoMicrophoneFound {
+            get {
+                return ResourceManager.GetString("NoMicrophoneFound", resourceCulture);
             }
         }
         
@@ -637,6 +811,15 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Open Video.
+        /// </summary>
+        public static string OpenVideo {
+            get {
+                return ResourceManager.GetString("OpenVideo", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Overlap.
         /// </summary>
         public static string Overlap {
@@ -664,6 +847,33 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Pause.
+        /// </summary>
+        public static string Pause {
+            get {
+                return ResourceManager.GetString("Pause", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Play.
+        /// </summary>
+        public static string Play {
+            get {
+                return ResourceManager.GetString("Play", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Processing recording....
+        /// </summary>
+        public static string ProcessingRecording {
+            get {
+                return ResourceManager.GetString("ProcessingRecording", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Quality.
         /// </summary>
         public static string Quality {
@@ -682,11 +892,20 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Rebuild.
+        ///   Looks up a localized string similar to Record.
         /// </summary>
-        public static string Rebuild {
+        public static string Record {
             get {
-                return ResourceManager.GetString("Rebuild", resourceCulture);
+                return ResourceManager.GetString("Record", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Record audio.
+        /// </summary>
+        public static string RecordAudio {
+            get {
+                return ResourceManager.GetString("RecordAudio", resourceCulture);
             }
         }
         
@@ -727,20 +946,38 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Resize Mode.
-        /// </summary>
-        public static string ResizeMode {
-            get {
-                return ResourceManager.GetString("ResizeMode", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Resolution.
         /// </summary>
         public static string Resolution {
             get {
                 return ResourceManager.GetString("Resolution", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Result.
+        /// </summary>
+        public static string Result {
+            get {
+                return ResourceManager.GetString("Result", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Retake.
+        /// </summary>
+        public static string Retake {
+            get {
+                return ResourceManager.GetString("Retake", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Retry.
+        /// </summary>
+        public static string Retry {
+            get {
+                return ResourceManager.GetString("Retry", resourceCulture);
             }
         }
         
@@ -781,6 +1018,15 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Save Html.
+        /// </summary>
+        public static string SaveHtml {
+            get {
+                return ResourceManager.GetString("SaveHtml", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Save Image.
         /// </summary>
         public static string SaveImage {
@@ -817,6 +1063,69 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Save Video.
+        /// </summary>
+        public static string SaveVideo {
+            get {
+                return ResourceManager.GetString("SaveVideo", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} seconds.
+        /// </summary>
+        public static string SecondsFormat {
+            get {
+                return ResourceManager.GetString("SecondsFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Select Audio Range.
+        /// </summary>
+        public static string SelectAudioRange {
+            get {
+                return ResourceManager.GetString("SelectAudioRange", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Selection.
+        /// </summary>
+        public static string Selection {
+            get {
+                return ResourceManager.GetString("Selection", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Starting camera....
+        /// </summary>
+        public static string StartingCamera {
+            get {
+                return ResourceManager.GetString("StartingCamera", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Starting microphone....
+        /// </summary>
+        public static string StartingMicrophone {
+            get {
+                return ResourceManager.GetString("StartingMicrophone", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Stop.
+        /// </summary>
+        public static string Stop {
+            get {
+                return ResourceManager.GetString("Stop", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to System.
         /// </summary>
         public static string System {
@@ -844,6 +1153,15 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Thinking.
+        /// </summary>
+        public static string Thinking {
+            get {
+                return ResourceManager.GetString("Thinking", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Tile Overlap.
         /// </summary>
         public static string TileOverlap {
@@ -858,6 +1176,42 @@ namespace TensorStack.WPF.Resources {
         public static string TileSize {
             get {
                 return ResourceManager.GetString("TileSize", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Timer.
+        /// </summary>
+        public static string Timer {
+            get {
+                return ResourceManager.GetString("Timer", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} remaining.
+        /// </summary>
+        public static string TimeRemainingFormat {
+            get {
+                return ResourceManager.GetString("TimeRemainingFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Off.
+        /// </summary>
+        public static string TimerOff {
+            get {
+                return ResourceManager.GetString("TimerOff", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Tool Call.
+        /// </summary>
+        public static string ToolCall {
+            get {
+                return ResourceManager.GetString("ToolCall", resourceCulture);
             }
         }
         
@@ -916,11 +1270,11 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Video Information.
+        ///   Looks up a localized string similar to The video is shorter than the clip, its last frame is repeated..
         /// </summary>
-        public static string VideoInformation {
+        public static string VideoShorterThanClip {
             get {
-                return ResourceManager.GetString("VideoInformation", resourceCulture);
+                return ResourceManager.GetString("VideoShorterThanClip", resourceCulture);
             }
         }
         

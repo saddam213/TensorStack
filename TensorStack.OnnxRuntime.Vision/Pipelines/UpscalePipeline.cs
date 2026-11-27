@@ -92,7 +92,7 @@ namespace TensorStack.OnnxRuntime.Upscale
                 var frameTime = Stopwatch.GetTimestamp();
                 var resultTensor = await UpscaleInternalAsync(metadata, frame, options, default, cancellationToken);
                 results[i] = resultTensor;
-                progressCallback?.Report(new RunProgress(results.Length, videoLength, frameTime));
+                progressCallback?.Report(new RunProgress(i + 1, videoLength, frameTime));
             }
 
             var resultVideoTensor = new VideoSequence(results, options.Video.FrameRate);

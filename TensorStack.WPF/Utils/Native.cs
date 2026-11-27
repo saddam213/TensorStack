@@ -6,6 +6,8 @@ namespace TensorStack.WPF
     public static class Native
     {
         public const int WM_GETMINMAXINFO = 0x0024;
+        public const int WM_SYSCOMMAND = 0x0112;
+        public const int SC_KEYMENU = 0xF100;
         public const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
 
         [DllImport("USER32.DLL")]

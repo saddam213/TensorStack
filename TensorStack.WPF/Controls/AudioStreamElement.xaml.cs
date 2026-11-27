@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using TensorStack.Common;
 using TensorStack.Media.Audio;
 using TensorStack.Media.Video;
+using TensorStack.WPF.Dialogs;
 using TensorStack.WPF.Resources;
 using TensorStack.WPF.Services;
 using TensorStack.WPF.Utils;
@@ -36,6 +37,7 @@ namespace TensorStack.WPF.Controls
         public AudioStreamElement()
         {
             _progressTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Normal, UpdateProgress, Dispatcher);
+            _progressTimer.Stop();
             ClearCommand = new AsyncRelayCommand(ClearAsync, CanClear);
             PlayCommand = new AsyncRelayCommand(PlayAsync, CanSaveSource);
             PauseCommand = new AsyncRelayCommand(PauseAsync, CanSaveSource);
@@ -44,6 +46,8 @@ namespace TensorStack.WPF.Controls
             LoadCommand = new AsyncRelayCommand(LoadSourceAsync, CanLoadSource);
             CopyCommand = new AsyncRelayCommand(CopyAsync, CanCopySource);
             PasteCommand = new AsyncRelayCommand(PasteAsync, CanPasteSource);
+            CaptureCommand = new AsyncRelayCommand(CaptureAsync, CanCaptureSource);
+            CropCommand = new AsyncRelayCommand(CropAsync, CanCropSource);
             InitializeComponent();
         }
 
@@ -52,6 +56,10 @@ namespace TensorStack.WPF.Controls
         public static readonly DependencyProperty IsReplayEnabledProperty = DependencyProperty.Register(nameof(IsReplayEnabled), typeof(bool), typeof(AudioStreamElement), new PropertyMetadata(true));
         public static readonly DependencyProperty IsAutoPlayEnabledProperty = DependencyProperty.Register(nameof(IsAutoPlayEnabled), typeof(bool), typeof(AudioStreamElement), new PropertyMetadata(true));
         public static readonly DependencyProperty IsLoadEnabledProperty = DependencyProperty.Register(nameof(IsLoadEnabled), typeof(bool), typeof(AudioStreamElement), new PropertyMetadata(true));
+        public static readonly DependencyProperty IsCaptureEnabledProperty = DependencyProperty.Register(nameof(IsCaptureEnabled), typeof(bool), typeof(AudioStreamElement), new PropertyMetadata(true));
+        public static readonly DependencyProperty IsCropEnabledProperty = DependencyProperty.Register(nameof(IsCropEnabled), typeof(bool), typeof(AudioStreamElement));
+        public static readonly DependencyProperty CaptureSampleRateProperty = DependencyProperty.Register(nameof(CaptureSampleRate), typeof(int), typeof(AudioStreamElement));
+        public static readonly DependencyProperty CaptureChannelsProperty = DependencyProperty.Register(nameof(CaptureChannels), typeof(int), typeof(AudioStreamElement));
         public static readonly DependencyProperty IsSaveEnabledProperty = DependencyProperty.Register(nameof(IsSaveEnabled), typeof(bool), typeof(AudioStreamElement), new PropertyMetadata(true));
         public static readonly DependencyProperty IsRemoveEnabledProperty = DependencyProperty.Register(nameof(IsRemoveEnabled), typeof(bool), typeof(AudioStreamElement), new PropertyMetadata(true));
         public static readonly DependencyProperty VolumeProperty = DependencyProperty.Register(nameof(Volume), typeof(double), typeof(AudioStreamElement), new PropertyMetadata(0.10));
@@ -67,6 +75,8 @@ namespace TensorStack.WPF.Controls
         public AsyncRelayCommand SaveCommand { get; }
         public AsyncRelayCommand CopyCommand { get; }
         public AsyncRelayCommand PasteCommand { get; }
+        public AsyncRelayCommand CaptureCommand { get; }
+        public AsyncRelayCommand CropCommand { get; }
         public AsyncRelayCommand PlayCommand { get; }
         public AsyncRelayCommand PauseCommand { get; }
         public AsyncRelayCommand StopCommand { get; }
@@ -88,6 +98,39 @@ namespace TensorStack.WPF.Controls
         {
             get { return (bool)GetValue(IsLoadEnabledProperty); }
             set { SetValue(IsLoadEnabledProperty, value); }
+        }
+
+        public bool IsCaptureEnabled
+        {
+            get { return (bool)GetValue(IsCaptureEnabledProperty); }
+            set { SetValue(IsCaptureEnabledProperty, value); }
+        }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the source can be cropped to a clip, off unless the view turns it on as its button takes room on the toolbar.
+        /// </summary>
+        public bool IsCropEnabled
+        {
+            get { return (bool)GetValue(IsCropEnabledProperty); }
+            set { SetValue(IsCropEnabledProperty, value); }
+        }
+
+        /// <summary>
+        /// Gets or sets the sample rate audio is recorded or cropped at, zero for the default or the sample rate of the audio.
+        /// </summary>
+        public int CaptureSampleRate
+        {
+            get { return (int)GetValue(CaptureSampleRateProperty); }
+            set { SetValue(CaptureSampleRateProperty, value); }
+        }
+
+        /// <summary>
+        /// Gets or sets the channels audio is recorded or cropped with, zero for the default or the channels of the audio.
+        /// </summary>
+        public int CaptureChannels
+        {
+            get { return (int)GetValue(CaptureChannelsProperty); }
+            set { SetValue(CaptureChannelsProperty, value); }
         }
 
         public bool IsSaveEnabled
@@ -235,6 +278,68 @@ namespace TensorStack.WPF.Controls
         private bool CanLoadSource()
         {
             return IsLoadEnabled && IsInputEnabled;
+        }
+
+
+        /// <summary>
+        /// Captures the source from a microphone at the capture sample rate and channels.
+        /// The recording is in the temporary directory so it is not reported as a media import
+        /// </summary>
+        private async Task CaptureAsync()
+        {
+            var captureDialog = DialogService.GetDialog<CaptureDialog>();
+            var captureOptions = new CaptureOptions();
+            if (CaptureSampleRate > 0)
+                captureOptions = captureOptions with { SampleRate = CaptureSampleRate };
+            if (CaptureChannels > 0)
+                captureOptions = captureOptions with { Channels = CaptureChannels };
+
+            if (!await captureDialog.ShowDialogAsync(MediaType.Audio, captureOptions))
+                return;
+
+            Source = await AudioInputStream.CreateAsync(captureDialog.ResultFile);
+        }
+
+
+        /// <summary>
+        /// Determines whether this instance can capture source.
+        /// </summary>
+        /// <returns><c>true</c> if this instance can capture source; otherwise, <c>false</c>.</returns>
+        private bool CanCaptureSource()
+        {
+            return IsLoadEnabled && IsCaptureEnabled && IsInputEnabled;
+        }
+
+
+        /// <summary>
+        /// Crops the source to a clip at the capture sample rate and channels, the section of the audio is chosen in the crop dialog.
+        /// The clip is in the temporary directory so it is not reported as a media import
+        /// </summary>
+        private async Task CropAsync()
+        {
+            var cropOptions = new CropAudioOptions
+            {
+                SampleRate = CaptureSampleRate,
+                Channels = CaptureChannels
+            };
+
+            // The clip is played in the dialog
+            if (MediaState == MediaState.Play)
+                await PauseAsync();
+
+            var source = await DialogService.CropAudioAsync(Source, cropOptions);
+            if (source != null)
+                Source = source;
+        }
+
+
+        /// <summary>
+        /// Determines whether this instance can crop source.
+        /// </summary>
+        /// <returns><c>true</c> if this instance can crop source; otherwise, <c>false</c>.</returns>
+        private bool CanCropSource()
+        {
+            return IsLoadEnabled && IsCropEnabled && IsInputEnabled && HasAudio;
         }
 
 

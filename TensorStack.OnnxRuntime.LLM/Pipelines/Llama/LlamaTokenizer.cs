@@ -56,7 +56,10 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines.Llama
                 tokens.Insert(0, BOS);
 
             // Result
-            var inputIds = tokens.Take(Configuration.MaxLength).ToArray();
+            if (tokens.Count > Configuration.MaxLength)
+                tokens.RemoveRange(1, tokens.Count - Configuration.MaxLength);
+
+            var inputIds = tokens.ToArray();
             var mask = Enumerable.Repeat(1L, inputIds.Length).ToArray();
             return new TokenizerResult(inputIds, mask);
         }

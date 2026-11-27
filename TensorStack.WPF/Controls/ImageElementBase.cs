@@ -14,6 +14,8 @@ namespace TensorStack.WPF.Controls
     public class ImageElementBase : BaseControl
     {
         private bool _isContextMenuEnabled = true;
+        private BitmapSource _cropSource;
+        private ImageInput _cropResult;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ImageElementBase"/> class.
@@ -25,13 +27,15 @@ namespace TensorStack.WPF.Controls
             LoadSourceCommand = new AsyncRelayCommand(LoadSourceAsync, CanLoadSource);
             CopySourceCommand = new AsyncRelayCommand(CopySourceAsync, CanCopySource);
             PasteSourceCommand = new AsyncRelayCommand(PasteSourceAsync, CanPasteSource);
+            CaptureSourceCommand = new AsyncRelayCommand(CaptureSourceAsync, CanCaptureSource);
         }
 
         public static readonly DependencyProperty SourceProperty = DependencyProperty.Register(nameof(Source), typeof(ImageInput), typeof(ImageElementBase), new PropertyMetadata<ImageElementBase>((c) => c.OnValueChanged()));
-        public static readonly DependencyProperty CropWidthProperty = DependencyProperty.Register(nameof(CropWidth), typeof(int), typeof(ImageElementBase));
-        public static readonly DependencyProperty CropHeightProperty = DependencyProperty.Register(nameof(CropHeight), typeof(int), typeof(ImageElementBase));
+        public static readonly DependencyProperty CropWidthProperty = DependencyProperty.Register(nameof(CropWidth), typeof(int), typeof(ImageElementBase), new PropertyMetadata<ImageElementBase>((c) => c.OnCropChanged()));
+        public static readonly DependencyProperty CropHeightProperty = DependencyProperty.Register(nameof(CropHeight), typeof(int), typeof(ImageElementBase), new PropertyMetadata<ImageElementBase>((c) => c.OnCropChanged()));
         public static readonly DependencyProperty IsToolbarEnabledProperty = DependencyProperty.Register(nameof(IsToolbarEnabled), typeof(bool), typeof(ImageElementBase), new PropertyMetadata(true));
         public static readonly DependencyProperty IsLoadEnabledProperty = DependencyProperty.Register(nameof(IsLoadEnabled), typeof(bool), typeof(ImageElementBase), new PropertyMetadata(true));
+        public static readonly DependencyProperty IsCaptureEnabledProperty = DependencyProperty.Register(nameof(IsCaptureEnabled), typeof(bool), typeof(ImageElementBase), new PropertyMetadata(true));
         public static readonly DependencyProperty IsSaveEnabledProperty = DependencyProperty.Register(nameof(IsSaveEnabled), typeof(bool), typeof(ImageElementBase), new PropertyMetadata(true));
         public static readonly DependencyProperty IsRemoveEnabledProperty = DependencyProperty.Register(nameof(IsRemoveEnabled), typeof(bool), typeof(ImageElementBase), new PropertyMetadata(true));
         public static readonly DependencyProperty ProgressProperty = DependencyProperty.Register(nameof(Progress), typeof(ProgressInfo), typeof(ImageElementBase));
@@ -69,6 +73,12 @@ namespace TensorStack.WPF.Controls
         {
             get { return (bool)GetValue(IsLoadEnabledProperty); }
             set { SetValue(IsLoadEnabledProperty, value); }
+        }
+
+        public bool IsCaptureEnabled
+        {
+            get { return (bool)GetValue(IsCaptureEnabledProperty); }
+            set { SetValue(IsCaptureEnabledProperty, value); }
         }
 
         public bool IsSaveEnabled
@@ -118,7 +128,18 @@ namespace TensorStack.WPF.Controls
         public AsyncRelayCommand SaveSourceCommand { get; }
         public AsyncRelayCommand CopySourceCommand { get; }
         public AsyncRelayCommand PasteSourceCommand { get; }
+        public AsyncRelayCommand CaptureSourceCommand { get; }
         public bool HasSourceImage => Source != null;
+
+        /// <summary>
+        /// Gets a value indicating whether the source no longer matches the crop size, so it needs to be cropped again.
+        /// </summary>
+        public bool IsCropRequired => HasSourceImage && CropWidth > 0 && CropHeight > 0 && (Source.Width != CropWidth || Source.Height != CropHeight);
+
+        /// <summary>
+        /// Gets the message shown when the source needs to be cropped again.
+        /// </summary>
+        public string CropRequiredMessage => string.Format(Default.CropRequired, $"{CropWidth} x {CropHeight}");
 
 
         /// <summary>
@@ -126,8 +147,35 @@ namespace TensorStack.WPF.Controls
         /// </summary>
         protected virtual Task OnValueChanged()
         {
+            if (Source != _cropResult)
+            {
+                _cropSource = null;
+                _cropResult = null;
+            }
+
             SourceChanged?.Invoke(this, Source);
+            NotifyCropChanged();
             return Task.CompletedTask;
+        }
+
+
+        /// <summary>
+        /// Called when the crop size has changed.
+        /// </summary>
+        private Task OnCropChanged()
+        {
+            NotifyCropChanged();
+            return Task.CompletedTask;
+        }
+
+
+        /// <summary>
+        /// Notifies that the crop state has changed.
+        /// </summary>
+        private void NotifyCropChanged()
+        {
+            NotifyPropertyChanged(nameof(IsCropRequired));
+            NotifyPropertyChanged(nameof(CropRequiredMessage));
         }
 
 
@@ -177,7 +225,7 @@ namespace TensorStack.WPF.Controls
         /// </summary>
         protected virtual async Task SaveSourceAsync()
         {
-            var saveFilename = await DialogService.SaveFileAsync(Default.SaveImage, Default.Image, filter: $"PNG {Default.Files.ToLower()} (*.png)|*.png", defualtExt: "png");
+            var saveFilename = await DialogService.SaveFileAsync(Default.SaveImage, Default.Image, filter: $"{string.Format(Default.FilesFormat, "PNG")} (*.png)|*.png", defualtExt: "png");
             if (!string.IsNullOrEmpty(saveFilename))
             {
                 await Source.SaveAsync(saveFilename);
@@ -252,6 +300,73 @@ namespace TensorStack.WPF.Controls
 
 
         /// <summary>
+        /// Captures the source from a camera, the image is captured at the crop size
+        /// </summary>
+        protected virtual async Task CaptureSourceAsync()
+        {
+            var captureDialog = DialogService.GetDialog<CaptureDialog>();
+            var captureOptions = new CaptureOptions { CropWidth = CropWidth, CropHeight = CropHeight };
+            if (!await captureDialog.ShowDialogAsync(MediaType.Image, captureOptions))
+                return;
+
+            using (var captureImage = captureDialog.GetImageResult())
+            {
+                var image = await LoadImageAsync(initialImage: captureImage.Image);
+                if (image != null)
+                    Source = image;
+            }
+        }
+
+
+        /// <summary>
+        /// Determines whether this instance can capture source.
+        /// </summary>
+        /// <returns><c>true</c> if this instance can capture source; otherwise, <c>false</c>.</returns>
+        protected virtual bool CanCaptureSource()
+        {
+            return IsLoadEnabled && IsCaptureEnabled && IsInputEnabled;
+        }
+
+
+        /// <summary>
+        /// Crops the source again at the crop size, from the image it was cropped from when that is known.
+        /// </summary>
+        protected virtual async Task CropSourceAsync()
+        {
+            var cropSource = _cropResult == Source && _cropSource != null ? _cropSource : Source.Image;
+            var cropImageDialog = DialogService.GetDialog<CropImageDialog>();
+            if (!await cropImageDialog.ShowDialogAsync(cropSource, new CropImageOptions { Width = CropWidth, Height = CropHeight }))
+                return;
+
+            Source = SetCropResult(cropSource, new ImageInput(cropImageDialog.GetImageResult()));
+        }
+
+
+        /// <summary>
+        /// Determines whether this instance can crop source.
+        /// </summary>
+        /// <returns><c>true</c> if this instance can crop source; otherwise, <c>false</c>.</returns>
+        protected virtual bool CanCropSource()
+        {
+            return HasSourceImage && CropWidth > 0 && CropHeight > 0 && IsLoadEnabled && IsInputEnabled;
+        }
+
+
+        /// <summary>
+        /// Keeps the image a crop was made from, so the crop can be made again from it.
+        /// </summary>
+        /// <param name="cropSource">The image the crop was made from.</param>
+        /// <param name="cropResult">The crop.</param>
+        /// <returns>The crop.</returns>
+        private ImageInput SetCropResult(BitmapSource cropSource, ImageInput cropResult)
+        {
+            _cropSource = cropSource;
+            _cropResult = cropResult;
+            return cropResult;
+        }
+
+
+        /// <summary>
         /// Load image as an image from file
         /// </summary>
         /// <param name="initialFilename">The initial filename.</param>
@@ -264,9 +379,9 @@ namespace TensorStack.WPF.Controls
                 if (!string.IsNullOrEmpty(initialFilename))
                     initialImage = await ImageService.LoadFromFileAsync(initialFilename);
 
-                if (initialImage?.PixelWidth == CropWidth && initialImage?.PixelWidth == CropHeight)
+                if (initialImage?.PixelWidth == CropWidth && initialImage?.PixelHeight == CropHeight)
                 {
-                    var imageInput = new ImageInput(initialImage);
+                    var imageInput = SetCropResult(initialImage, new ImageInput(initialImage));
                     if (!string.IsNullOrEmpty(initialFilename))
                         OnMediaImport?.Invoke(this, new MediaImportEventArgs(initialFilename, initialImage));
 
@@ -274,9 +389,9 @@ namespace TensorStack.WPF.Controls
                 }
 
                 var loadImageDialog = DialogService.GetDialog<CropImageDialog>();
-                if (await loadImageDialog.ShowDialogAsync(CropWidth, CropHeight, initialImage))
+                if (await loadImageDialog.ShowDialogAsync(initialImage, new CropImageOptions { Width = CropWidth, Height = CropHeight }))
                 {
-                    var imageInput = new ImageInput(loadImageDialog.GetImageResult());
+                    var imageInput = SetCropResult(initialImage ?? loadImageDialog.InternalImage, new ImageInput(loadImageDialog.GetImageResult()));
                     if (!string.IsNullOrEmpty(initialFilename))
                         OnMediaImport?.Invoke(this, new MediaImportEventArgs(initialFilename, initialImage));
                     else if (!string.IsNullOrEmpty(loadImageDialog.ImageFile))

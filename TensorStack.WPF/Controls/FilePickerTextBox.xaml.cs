@@ -4,6 +4,8 @@ using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
 using TensorStack.WPF.Resources;
 using TensorStack.WPF.Services;
 
@@ -18,6 +20,7 @@ namespace TensorStack.WPF.Controls
         {
             ClearFileCommand = new RelayCommand(ClearFile, CanExecuteClearFile);
             OpenFileDialogCommand = new AsyncRelayCommand(OpenPicker, CanExecuteOpenPicker);
+            IsEnabledChanged += (s, e) => Revalidate();
             InitializeComponent();
         }
 
@@ -26,8 +29,8 @@ namespace TensorStack.WPF.Controls
         public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(nameof(Title), typeof(string), typeof(FilePickerTextBox));
         public static readonly DependencyProperty InitialDirectoryProperty = DependencyProperty.Register(nameof(InitialDirectory), typeof(string), typeof(FilePickerTextBox));
         public static readonly DependencyProperty DefaultExtProperty = DependencyProperty.Register(nameof(DefaultExt), typeof(string), typeof(FilePickerTextBox));
-        public static readonly DependencyProperty IsRequiredProperty = DependencyProperty.Register(nameof(IsRequired), typeof(bool), typeof(FilePickerTextBox));
-        public static readonly DependencyProperty IsFolderPickerProperty = DependencyProperty.Register(nameof(IsFolderPicker), typeof(bool), typeof(FilePickerTextBox));
+        public static readonly DependencyProperty IsRequiredProperty = DependencyProperty.Register(nameof(IsRequired), typeof(bool), typeof(FilePickerTextBox), new PropertyMetadata(false, OnValidationPropertyChanged));
+        public static readonly DependencyProperty IsFolderPickerProperty = DependencyProperty.Register(nameof(IsFolderPicker), typeof(bool), typeof(FilePickerTextBox), new PropertyMetadata(false, OnValidationPropertyChanged));
         public static readonly DependencyProperty IsReadOnlyProperty = DependencyProperty.Register(nameof(IsReadOnly), typeof(bool), typeof(FilePickerTextBox));
         public event EventHandler<string> FileNameChanged;
 
@@ -205,11 +208,33 @@ namespace TensorStack.WPF.Controls
         {
             return !IsRequired;
         }
+
+
+        /// <summary>
+        /// Validates the file name again with the current picker settings.
+        /// </summary>
+        private void Revalidate()
+        {
+            PathTextBox?.GetBindingExpression(TextBox.TextProperty)?.UpdateTarget();
+        }
+
+
+        /// <summary>
+        /// Called when a property the validation depends on changes.
+        /// </summary>
+        /// <param name="d">The picker.</param>
+        /// <param name="e">The event args.</param>
+        private static void OnValidationPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is FilePickerTextBox picker)
+                picker.Revalidate();
+        }
     }
 
 
     /// <summary>
-    /// ValidationRule to check if a file exists if its required
+    /// ValidationRule to check if a file exists if its required.
+    /// Inside a <see cref="FilePickerTextBox"/> the picker's IsEnabled, IsRequired and IsFolderPicker are used.
     /// </summary>
     /// <seealso cref="System.Windows.Controls.ValidationRule" />
     public class FileExistsValidationRule : ValidationRule
@@ -217,19 +242,69 @@ namespace TensorStack.WPF.Controls
         public bool IsFolder { get; set; }
         public bool IsRequired { get; set; }
 
-        public override ValidationResult Validate(object value, CultureInfo cultureInfo)
+        /// <summary>
+        /// Validates the file name with the settings of the picker that owns the binding, or of the rule when there is none.
+        /// </summary>
+        /// <param name="value">The file name.</param>
+        /// <param name="cultureInfo">The culture.</param>
+        /// <param name="owner">The binding expression.</param>
+        public override ValidationResult Validate(object value, CultureInfo cultureInfo, BindingExpressionBase owner)
         {
-            var filename = value?.ToString() ?? string.Empty;
-            if (!IsRequired && string.IsNullOrEmpty(filename))
+            var picker = FindPicker(owner?.Target);
+            if (picker == null)
+                return Validate(value, IsRequired, IsFolder);
+
+            if (!picker.IsEnabled || !picker.IsRequired)
                 return ValidationResult.ValidResult;
 
-            if (!IsFolder && !IsValidFileFormat(filename))
+            return Validate(value, true, picker.IsFolderPicker);
+        }
+
+
+        /// <summary>
+        /// Validates the file name with the settings of the rule.
+        /// </summary>
+        /// <param name="value">The file name.</param>
+        /// <param name="cultureInfo">The culture.</param>
+        public override ValidationResult Validate(object value, CultureInfo cultureInfo)
+        {
+            return Validate(value, IsRequired, IsFolder);
+        }
+
+
+        /// <summary>
+        /// Validates the file name.
+        /// </summary>
+        /// <param name="value">The file name.</param>
+        /// <param name="isRequired">Whether a file name is required.</param>
+        /// <param name="isFolder">Whether the file name is a folder.</param>
+        private static ValidationResult Validate(object value, bool isRequired, bool isFolder)
+        {
+            var filename = value?.ToString() ?? string.Empty;
+            if (!isRequired && string.IsNullOrEmpty(filename))
+                return ValidationResult.ValidResult;
+
+            if (!isFolder && !IsValidFileFormat(filename))
                 return new ValidationResult(false, Errors.FileNotExists);
 
-            if (IsFolder && !Directory.Exists(filename))
+            if (isFolder && !Directory.Exists(filename))
                 return new ValidationResult(false, Errors.DirectoryNotExists);
 
             return ValidationResult.ValidResult;
+        }
+
+
+        /// <summary>
+        /// Finds the picker the element belongs to.
+        /// </summary>
+        /// <param name="element">The binding target.</param>
+        private static FilePickerTextBox FindPicker(DependencyObject element)
+        {
+            while (element != null && element is not FilePickerTextBox)
+            {
+                element = LogicalTreeHelper.GetParent(element) ?? (element is Visual ? VisualTreeHelper.GetParent(element) : null);
+            }
+            return element as FilePickerTextBox;
         }
 
 

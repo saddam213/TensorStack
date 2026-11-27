@@ -8,6 +8,7 @@ namespace TensorStack.Common.Audio
     {
         public bool IsFirst { get; set; }
         public bool IsLast { get; set; }
+        public float Volume { get; init; } = 1f;
         public string FileName { get; set; }
     }
 }

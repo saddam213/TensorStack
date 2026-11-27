@@ -1,0 +1,166 @@
+﻿<Controls:DialogControl x:Class="TensorStack.WPF.Dialogs.CropVideoDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:TensorStack.WPF.Dialogs"
+        xmlns:Controls="clr-namespace:TensorStack.WPF.Controls"
+        Title="{Controls:Localize CropVideo}"
+        x:Name="UI"
+        Icon="{DynamicResource ImageIcon}"
+        Style="{StaticResource {x:Type Controls:DialogControl}}">
+    <DockPanel DataContext="{Binding ElementName=UI}" Margin="15, 15, 15, 10">
+
+        <!--Ok/Cancel-->
+        <DockPanel DockPanel.Dock="Bottom" Height="30" Margin="0,15,0,0">
+            <UniformGrid DockPanel.Dock="Right" Columns="2">
+                <Button Content="{Controls:Localize Ok}" Command="{Binding SaveCommand}" IsDefault="True" MinWidth="100" />
+                <Button Content="{Controls:Localize Cancel}" Command="{Binding CancelCommand}" IsCancel="True" MinWidth="100" />
+            </UniformGrid>
+            <Grid Margin="0,0,10,0">
+                <TextBlock Text="{Binding StatusMessage}" VerticalAlignment="Center" FontSize="11" FontStyle="Italic" Opacity=".7" TextTrimming="CharacterEllipsis" Visibility="{Binding IsProcessing, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                <Controls:ProgressElement Progress="{Binding Progress}" Height="22" Visibility="{Binding IsProcessing, Converter={StaticResource BooleanToVisibilityConverter}}" />
+            </Grid>
+        </DockPanel>
+
+        <!--Section-->
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" IsEnabled="{Binding IsReady}">
+
+            <!--Play, the position in the clip-->
+            <DockPanel Height="26">
+                <Button DockPanel.Dock="Left" Command="{Binding PlayCommand}" Width="34" Focusable="False" ToolTip="{Controls:Localize Tooltip_CropPlay}" ToolTipService.InitialShowDelay="200" AutomationProperties.Name="{Controls:Localize Play}">
+                    <Grid>
+                        <Controls:FontAwesome Icon="f04b" Size="12" Visibility="{Binding IsPlaying, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                        <Controls:FontAwesome Icon="f04c" Size="12" Visibility="{Binding IsPlaying, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    </Grid>
+                </Button>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding PositionText}" MinWidth="118" TextAlignment="Right" VerticalAlignment="Center" Margin="10,0,0,0" />
+                <Slider x:Name="PositionControl"
+                    Margin="8,0,0,0"
+                    VerticalAlignment="Center"
+                    Minimum="0"
+                    Maximum="{Binding ClipFrameLast}"
+                    Value="{Binding ClipPosition}"
+                    TickFrequency="1"
+                    SmallChange="1"
+                    LargeChange="1"
+                    IsSnapToTickEnabled="True"
+                    IsMoveToPointEnabled="True"
+                    AutomationProperties.Name="{Controls:Localize Clip}" />
+            </DockPanel>
+
+            <!--Film strip, the section of the video the clip is made from-->
+            <Border Height="58" Margin="0,6,0,0" BorderThickness="1" BorderBrush="{StaticResource ContainerBorder}" Background="{StaticResource ContainerBackground}">
+                <Grid ClipToBounds="True">
+
+                    <!--The pictures fill the width they are given, so they are given the width of the strip and never make the dialog wider-->
+                    <ItemsControl ItemsSource="{Binding Thumbnails}" Width="{Binding ActualWidth, ElementName=TimelineControl}" HorizontalAlignment="Left" IsHitTestVisible="False" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Rows="1" Columns="{Binding ThumbnailCount}" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Image Source="{Binding}" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Controls:RangeSliderElement x:Name="TimelineControl"
+                        Minimum="0"
+                        Maximum="{Binding SourceFrameCount}"
+                        RangeStart="{Binding SelectionStart, Mode=OneWay}"
+                        RangeEnd="{Binding SelectionEnd, Mode=OneWay}"
+                        Position="{Binding SourcePosition}"
+                        IsRangeFixed="{Binding IsFixedLength}"
+                        MinimumRange="1"
+                        TickFrequency="1"
+                        SmallChange="1"
+                        LargeChange="{Binding SourceFrameRate}"
+                        Fill="{StaticResource AccentColour2}"
+                        RangeChanged="TimelineControl_RangeChanged"
+                        AutomationProperties.Name="{Controls:Localize Selection}" />
+                </Grid>
+            </Border>
+
+            <!--Start and end of the section in the video-->
+            <DockPanel Margin="0,3,0,0">
+                <TextBlock DockPanel.Dock="Left" Text="{Binding SelectionStartText}" FontSize="11" Opacity=".7" />
+                <TextBlock DockPanel.Dock="Right" Text="{Binding SelectionEndText}" FontSize="11" Opacity=".7" />
+                <TextBlock Text="{Controls:Localize Tooltip_CropSection}" FontSize="11" FontStyle="Italic" Opacity=".5" Margin="10,0" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+        </StackPanel>
+
+        <!--Settings-->
+        <StackPanel DockPanel.Dock="Right" Width="250" Margin="15,0,0,0" IsEnabled="{Binding IsReady}">
+
+            <!--Video-->
+            <TextBlock Text="{Controls:Localize Video}" Style="{StaticResource FieldTextBlockStyle}" Margin="0,0,0,1" />
+            <Separator Opacity=".4" Margin="0,0,0,4" />
+            <TextBlock Text="{Binding SourceText}" />
+            <TextBlock Text="{Binding SourceLengthText}" Opacity=".7" />
+
+            <!--Clip-->
+            <TextBlock Text="{Controls:Localize Clip}" Style="{StaticResource FieldTextBlockStyle}" Margin="0,14,0,1" />
+            <Separator Opacity=".4" Margin="0,0,0,4" />
+            <TextBlock Text="{Binding ClipText}" />
+            <TextBlock Text="{Binding ClipLengthText}" Opacity=".7" />
+
+            <!--Crop, the area of the video the clip is made from-->
+            <StackPanel Visibility="{Binding IsCropEnabled, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <TextBlock Text="{Controls:Localize Crop}" Style="{StaticResource FieldTextBlockStyle}" Margin="0,14,0,1" />
+                <Separator Opacity=".4" Margin="0,0,0,4" />
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Command="{Binding ResetCommand}" Height="26" MinWidth="90" Padding="10,0" ToolTip="{Controls:Localize Tooltip_CropReset}" ToolTipService.InitialShowDelay="200" AutomationProperties.Name="{Controls:Localize Reset}">
+                        <StackPanel Orientation="Horizontal">
+                            <Controls:FontAwesome Icon="f2ea" Size="12" />
+                            <TextBlock Text="{Controls:Localize Reset}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="{Binding CropText}" VerticalAlignment="Center" />
+                </DockPanel>
+            </StackPanel>
+
+            <!--Audio-->
+            <CheckBox Content="{Controls:Localize IncludeAudio}" IsChecked="{Binding IsAudioEnabled}" Margin="0,16,0,0" Visibility="{Binding HasAudio, Converter={StaticResource BooleanToVisibilityConverter}}" />
+
+        </StackPanel>
+
+        <!--Preview-->
+        <Border BorderThickness="2" MinWidth="420" BorderBrush="{StaticResource ContainerBorder}" Background="{StaticResource ContainerBackground}">
+            <Grid Width="{Binding PreviewWidth}" Height="{Binding PreviewHeight}" ClipToBounds="True">
+
+                <!--Placeholder, hidden once there is a picture-->
+                <Image Source="{StaticResource ImageTensorstackCubeG}" Opacity=".1" Margin="30" Visibility="{Binding IsPlaceholderVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
+
+                <!--Frame-->
+                <Image Source="{Binding PreviewSource}" Stretch="Fill" RenderOptions.BitmapScalingMode="LowQuality" />
+
+                <!--Crop, the area of the picture the clip is made from-->
+                <Grid IsEnabled="{Binding IsReady}" Visibility="{Binding IsCropVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Controls:CropFrameControl x:Name="CropControl"
+                        SourceWidth="{Binding SourceWidth}"
+                        SourceHeight="{Binding SourceHeight}"
+                        AspectRatio="{Binding CropAspectRatio}"
+                        Area="{Binding CropArea, Mode=TwoWay}" />
+                </Grid>
+
+                <!--Loading/Processing-->
+                <Border HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24,16" CornerRadius="6" Background="#A0000000" Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <StackPanel>
+                        <Controls:FontAwesome Icon="f3f4" IconStyle="Light" Size="30" IsSpinner="True" Color="White" />
+                        <TextBlock Text="{Binding Message}" HorizontalAlignment="Center" Margin="0,10,0,0" Foreground="White" Visibility="{Binding Message, Converter={StaticResource NullOrEmptyVisibilityConverter}}" />
+                    </StackPanel>
+                </Border>
+
+                <!--Failed-->
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="30,0" Visibility="{Binding IsFailed, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Controls:FontAwesome Icon="f071" IconStyle="Light" Size="30" Color="{StaticResource WarningColour}" />
+                    <TextBlock Text="{Binding Message}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" />
+                </StackPanel>
+
+            </Grid>
+        </Border>
+
+    </DockPanel>
+</Controls:DialogControl>

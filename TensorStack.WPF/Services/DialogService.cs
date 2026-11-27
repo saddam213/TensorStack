@@ -5,8 +5,12 @@ using Microsoft.Win32;
 using System;
 using System.IO;
 using System.Threading.Tasks;
+using TensorStack.Common;
+using TensorStack.Media.Audio;
+using TensorStack.Media.Video;
 using TensorStack.WPF.Controls;
 using TensorStack.WPF.Dialogs;
+using TensorStack.WPF.Image;
 
 namespace TensorStack.WPF.Services
 {
@@ -122,6 +126,196 @@ namespace TensorStack.WPF.Services
             var dialog = GetDialogInstance<DownloadDialog>();
             var result = await dialog.ShowDialogAsync(message, downloadSource, downloadDestination);
             return new DialogResult(result, false);
+        }
+
+
+        /// <summary>
+        /// Shows the capture dialog to take an image with a camera.
+        /// </summary>
+        /// <param name="options">The capture options (crop size), null for the defaults.</param>
+        /// <returns>The image, null if the dialog was cancelled.</returns>
+        public static async Task<ImageInput> CaptureImageAsync(CaptureOptions options = default)
+        {
+            var dialog = GetDialogInstance<CaptureDialog>();
+            if (!await dialog.ShowDialogAsync(MediaType.Image, options))
+                return null;
+
+            return dialog.GetImageResult();
+        }
+
+
+        /// <summary>
+        /// Shows the capture dialog to record audio with a microphone.
+        /// </summary>
+        /// <param name="options">The capture options (sample rate, channels, length), null for the defaults.</param>
+        /// <returns>The audio, its source file is the recording in the temporary directory, null if the dialog was cancelled.</returns>
+        public static async Task<AudioInput> CaptureAudioAsync(CaptureOptions options = default)
+        {
+            var dialog = GetDialogInstance<CaptureDialog>();
+            if (!await dialog.ShowDialogAsync(MediaType.Audio, options))
+                return null;
+
+            return dialog.GetAudioResult();
+        }
+
+
+        /// <summary>
+        /// Shows the capture dialog to record a video with a camera and microphone.
+        /// </summary>
+        /// <param name="options">The capture options (crop size, frame rate, frame count or length), null for the defaults.</param>
+        /// <returns>The VideoSequence (in-memory) with its audio, its source file is the recording in the temporary directory, null if the dialog was cancelled.</returns>
+        public static async Task<VideoInput> CaptureVideoAsync(CaptureOptions options = default)
+        {
+            var dialog = GetDialogInstance<CaptureDialog>();
+            if (!await dialog.ShowDialogAsync(MediaType.Video, options))
+                return null;
+
+            return await dialog.GetVideoResultAsync();
+        }
+
+
+        /// <summary>
+        /// Shows the capture dialog to capture an image, a video or audio as a file.
+        /// </summary>
+        /// <param name="mediaType">The media to capture: an image, a video or audio.</param>
+        /// <param name="options">The capture options, null for the defaults.</param>
+        /// <returns>The file in the temporary directory (png, mp4 or wav), null if the dialog was cancelled.</returns>
+        public static async Task<string> CaptureFileAsync(MediaType mediaType, CaptureOptions options = default)
+        {
+            var dialog = GetDialogInstance<CaptureDialog>();
+            if (!await dialog.ShowDialogAsync(mediaType, options))
+                return null;
+
+            // An image is only kept as the file
+            using (dialog.GetImageResult())
+            {
+                return await dialog.GetResultFileAsync();
+            }
+        }
+
+
+        /// <summary>
+        /// Shows the crop dialog to crop an image: an area of it, scaled to the size the receiving model needs.
+        /// </summary>
+        /// <param name="image">The image, null to choose an image file in the dialog.</param>
+        /// <param name="options">The crop options (size), null for the defaults.</param>
+        /// <returns>The cropped image, its source file is the file of the image it was cropped from, null if the dialog was cancelled.</returns>
+        public static async Task<ImageInput> CropImageAsync(ImageInput image, CropImageOptions options = default)
+        {
+            var dialog = GetDialogInstance<CropImageDialog>();
+            if (!await dialog.ShowDialogAsync(image?.Image, options))
+                return null;
+
+            return new ImageInput(dialog.GetImageResult(), dialog.ImageFile ?? image?.SourceFile);
+        }
+
+
+        /// <summary>
+        /// Shows the crop dialog to make a clip of a video file: a section of it, cropped to the size, frame rate and frame count the receiving model needs.
+        /// </summary>
+        /// <param name="video">The video.</param>
+        /// <param name="options">The crop options (size, frame rate, frame count), null for the defaults.</param>
+        /// <returns>The clip, a video file in the temporary directory, null if the dialog was cancelled.</returns>
+        public static async Task<VideoInputStream> CropVideoAsync(VideoInputStream video, CropVideoOptions options = default)
+        {
+            var dialog = GetDialogInstance<CropVideoDialog>();
+            if (!await dialog.ShowDialogAsync(video, options))
+                return null;
+
+            return dialog.GetVideoStreamResult();
+        }
+
+
+        /// <summary>
+        /// Shows the crop dialog to make a clip of a video (in-memory): a section of it, cropped to the size, frame rate and frame count the receiving model needs.
+        /// </summary>
+        /// <param name="video">The video.</param>
+        /// <param name="options">The crop options (size, frame rate, frame count), null for the defaults.</param>
+        /// <returns>The clip (in-memory) with its audio, its source file is the clip in the temporary directory, null if the dialog was cancelled.</returns>
+        public static async Task<VideoInput> CropVideoAsync(VideoInput video, CropVideoOptions options = default)
+        {
+            var dialog = GetDialogInstance<CropVideoDialog>();
+            if (!await dialog.ShowDialogAsync(video, options))
+                return null;
+
+            return dialog.GetVideoResult();
+        }
+
+
+        /// <summary>
+        /// Shows the crop dialog to make a clip of an audio file: a section of it, at the sample rate, channels and length the receiving model needs.
+        /// </summary>
+        /// <param name="audio">The audio.</param>
+        /// <param name="options">The crop options (sample rate, channels, length), null for the defaults.</param>
+        /// <returns>The clip, an audio file in the temporary directory, null if the dialog was cancelled.</returns>
+        public static async Task<AudioInputStream> CropAudioAsync(AudioInputStream audio, CropAudioOptions options = default)
+        {
+            var dialog = GetDialogInstance<CropAudioDialog>();
+            if (!await dialog.ShowDialogAsync(audio, GetCropAudioOptions(options, false)))
+                return null;
+
+            return dialog.GetAudioStreamResult();
+        }
+
+
+        /// <summary>
+        /// Shows the crop dialog to make a clip of audio (in-memory): a section of it, at the sample rate, channels and length the receiving model needs.
+        /// </summary>
+        /// <param name="audio">The audio.</param>
+        /// <param name="options">The crop options (sample rate, channels, length), null for the defaults.</param>
+        /// <returns>The clip (in-memory), its source file is the clip in the temporary directory, null if the dialog was cancelled.</returns>
+        public static async Task<AudioInput> CropAudioAsync(AudioInput audio, CropAudioOptions options = default)
+        {
+            var dialog = GetDialogInstance<CropAudioDialog>();
+            if (!await dialog.ShowDialogAsync(audio, GetCropAudioOptions(options, false)))
+                return null;
+
+            return dialog.GetAudioResult();
+        }
+
+
+        /// <summary>
+        /// Shows the crop dialog to choose a section of an audio file, for a model that works on a part of its input.
+        /// The audio is not processed, only the start and end of the section are returned.
+        /// </summary>
+        /// <param name="audio">The audio.</param>
+        /// <param name="options">The crop options (length, longest length, the section that is selected first), null for the defaults.</param>
+        /// <returns>The section, its start and end in seconds, null if the dialog was cancelled.</returns>
+        public static async Task<AudioRange> SelectAudioRangeAsync(AudioInputStream audio, CropAudioOptions options = default)
+        {
+            var dialog = GetDialogInstance<CropAudioDialog>();
+            if (!await dialog.ShowDialogAsync(audio, GetCropAudioOptions(options, true)))
+                return null;
+
+            return dialog.ResultRange;
+        }
+
+
+        /// <summary>
+        /// Shows the crop dialog to choose a section of audio (in-memory), for a model that works on a part of its input.
+        /// The audio is not processed, only the start and end of the section are returned.
+        /// </summary>
+        /// <param name="audio">The audio.</param>
+        /// <param name="options">The crop options (length, longest length, the section that is selected first), null for the defaults.</param>
+        /// <returns>The section, its start and end in seconds, null if the dialog was cancelled.</returns>
+        public static async Task<AudioRange> SelectAudioRangeAsync(AudioInput audio, CropAudioOptions options = default)
+        {
+            var dialog = GetDialogInstance<CropAudioDialog>();
+            if (!await dialog.ShowDialogAsync(audio, GetCropAudioOptions(options, true)))
+                return null;
+
+            return dialog.ResultRange;
+        }
+
+
+        /// <summary>
+        /// Gets the options of an audio crop that makes a clip, or one that only chooses a section.
+        /// </summary>
+        /// <param name="options">The crop options, null for the defaults.</param>
+        /// <param name="isRangeOnly">if set to <c>true</c> only the section is chosen.</param>
+        private static CropAudioOptions GetCropAudioOptions(CropAudioOptions options, bool isRangeOnly)
+        {
+            return (options ?? new CropAudioOptions()) with { IsRangeOnly = isRangeOnly };
         }
 
 

@@ -14,7 +14,6 @@ namespace TensorStack.StableDiffusionCpp.Common
         public int ClipSkip { get; set; } = -1;
         public ImageTensor InitImage { get; set; }
         public ImageTensor[] RefImages { get; set; }
-        public string RefImageArgs { get; set; }
         public ImageTensor MaskImage { get; set; }
         public int Width { get; set; } = 512;
         public int Height { get; set; } = 512;
@@ -24,17 +23,12 @@ namespace TensorStack.StableDiffusionCpp.Common
         public int BatchCount { get; set; } = 1;
         public ImageTensor ControlImage { get; set; }
         public float ControlStrength { get; set; } = 0.9f;
-        public ImageTensor IpAdapterImage { get; set; }
-        public float IpAdapterStrength { get; set; } = 1f;
-        public PhotoMakerOptions PmParameters { get; set; } = new PhotoMakerOptions();
-        public PulidOptions PulidParameters { get; set; } = new PulidOptions();
         public TilingOptions VaeTilingParameters { get; set; } = new TilingOptions();
         public CacheOptions Cache { get; set; } = new CacheOptions();
         public HiresOptions Hires { get; set; } = new HiresOptions();
         public int QwenImageLayers { get; set; } = 3;
         public bool CircularX { get; set; }
         public bool CircularY { get; set; }
-        public string ImagePreprocess { get; set; }
         public ControlNetType ControlNetType { get; set; } = ControlNetType.None;
         public UpscaleImageOptions UpscaleOptions { get; set; }
     }

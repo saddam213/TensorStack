@@ -74,7 +74,7 @@ result = await result.AddAudioAsync("Music.mp3");
 Video is written by FFmpeg as H.264 (MP4) with the first encoder that works at the output size, the result is cached per size:
 NVIDIA `h264_nvenc`, AMD `h264_amf`, Intel `h264_qsv`, then the CPU encoders `libopenh264` and `mpeg4` (MPEG-4 Part 2, for sizes the H.264 encoders can't take).
 Odd sizes are rounded down to even. An audio track is encoded as AAC and padded or trimmed to the video length, in the same pass as the frames.
-OpenCvSharp is used for reading video frames only.
+OpenCvSharp is used for reading video frames and cameras only.
 
 ---
 
@@ -104,3 +104,51 @@ await audioTensor.Resample(24000).ToMono().SaveAsync("Output.wav");
 - `SaveAudio` - Save an `AudioTensor`
 - `AddAudioAsync` - Add the audio track of a file, or a mixed `AudioTimeline`, to a video. The video is not encoded again, the audio is encoded as AAC and padded or trimmed to the video length, a source with no audio is skipped
 - `CreateAudioTimelineAsync` - Mix an `AudioTimeline` of segments to a file
+
+---
+
+## Capture
+
+### CameraCapture
+`CameraCapture` reads the cameras attached to the system, with OpenCvSharp over Windows Media Foundation
+```csharp
+var cameras = CameraCapture.GetDevices();
+
+// Frames are BGR24, the camera uses the closest size and frame rate it supports
+await foreach (var frame in CameraCapture.CaptureAsync(cameras[0], 1280, 720, 30, stopToken))
+{
+    using (frame)
+    {
+        var image = frame.ToTensor();
+        var cropped = frame.Resize(512, 512, ResizeMode.Crop);
+    }
+}
+```
+Cancelling the stop token ends the stream without an exception. Frame buffers are pooled, dispose each frame when it is no longer needed.
+
+### CameraRecording
+`CameraRecording` keeps camera frames in memory as JPEG and reads them back at a constant frame rate, cameras send frames at an uneven rate that drops in low light
+```csharp
+var recording = new CameraRecording();
+recording.Add(frame);
+
+// A VideoSequence or a video file, at a frame rate and an exact frame count (zero for the camera rate and the recorded length)
+var sequence = await recording.ToSequenceAsync(frameRate: 16, frameCount: 81, audio: audioRecording);
+await recording.SaveAsync("Output.mp4", frameRate: 16, frameCount: 81, audio: audioRecording);
+```
+
+### AudioCapture
+`AudioCapture` reads the Windows recording devices, Windows converts the device format to the requested format
+```csharp
+var microphones = AudioCapture.GetDevices();
+
+// Chunks are AudioTensors with the time they were captured, a null device is the default recording device
+await foreach (var chunk in AudioCapture.CaptureAsync(sampleRate: 16000, channels: 1, device: microphones[0], stopToken: stopToken))
+{
+    // Process chunk
+}
+```
+
+### AudioRecording
+`AudioRecording` keeps captured chunks in memory. `GetAudio` returns the audio for a range of capture time (`Stopwatch` timestamps), so it lines up with camera frames captured on the same clock.
+Pass one to a `CameraRecording` to add the audio recorded with the frames to its `VideoSequence` or video file.

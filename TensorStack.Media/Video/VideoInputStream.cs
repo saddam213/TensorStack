@@ -125,6 +125,23 @@ namespace TensorStack.Media.Video
 
 
         /// <summary>
+        /// Creates a clip of the video as a new video file: a run of its frames at a frame rate, cut from an area of the picture and scaled to a size.
+        /// The clip has exactly the frames asked for, the audio of the same time is added in the same pass.
+        /// </summary>
+        /// <param name="outputFile">The output file.</param>
+        /// <param name="clip">The clip.</param>
+        /// <param name="progress">Reports the number of frames written.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The clip.</returns>
+        /// <exception cref="System.Exception">Failed to read video frames.</exception>
+        public async Task<VideoInputStream> CreateClipAsync(string outputFile, VideoClip clip, IProgress<int> progress = default, CancellationToken cancellationToken = default)
+        {
+            await VideoManager.WriteClipAsync(this, outputFile, clip, progress, cancellationToken);
+            return await CreateAsync(outputFile);
+        }
+
+
+        /// <summary>
         /// Processes every frame to a new video file with buffered read, process and write, the audio track is added in the same pass.
         /// </summary>
         /// <param name="outputFile">The output file.</param>

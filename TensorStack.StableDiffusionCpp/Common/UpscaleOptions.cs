@@ -7,6 +7,7 @@
         public int Threads { get; set; } = -1;
         public int TileSize { get; set; } = 0;
         public string ModelPath { get; set; }
+        public UpscalerType UpscalerType { get; set; } = UpscalerType.SeedVR2;
         public string DiffusionModelPath { get; set; }
         public string VaePath { get; set; }
         public int ScaleFactor { get; set; }

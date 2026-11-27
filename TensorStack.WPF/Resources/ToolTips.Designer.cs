@@ -61,6 +61,51 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Record Audio From Microphone.
+        /// </summary>
+        public static string Tooltip_CaptureAudio {
+            get {
+                return ResourceManager.GetString("Tooltip_CaptureAudio", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Capture Image From Camera.
+        /// </summary>
+        public static string Tooltip_CaptureImage {
+            get {
+                return ResourceManager.GetString("Tooltip_CaptureImage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Flip the camera image left to right.
+        /// </summary>
+        public static string Tooltip_CaptureMirror {
+            get {
+                return ResourceManager.GetString("Tooltip_CaptureMirror", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Count down before the capture starts.
+        /// </summary>
+        public static string Tooltip_CaptureTimer {
+            get {
+                return ResourceManager.GetString("Tooltip_CaptureTimer", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Record Video From Camera.
+        /// </summary>
+        public static string Tooltip_CaptureVideo {
+            get {
+                return ResourceManager.GetString("Tooltip_CaptureVideo", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Clear Audio.
         /// </summary>
         public static string Tooltip_ClearAudio {
@@ -84,6 +129,60 @@ namespace TensorStack.WPF.Resources {
         public static string Tooltip_ClearVideo {
             get {
                 return ResourceManager.GetString("Tooltip_ClearVideo", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Crop Audio.
+        /// </summary>
+        public static string Tooltip_CropAudio {
+            get {
+                return ResourceManager.GetString("Tooltip_CropAudio", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Drag to choose the section, mouse wheel or arrow keys to move it.
+        /// </summary>
+        public static string Tooltip_CropAudioSection {
+            get {
+                return ResourceManager.GetString("Tooltip_CropAudioSection", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Play or pause the clip (Space).
+        /// </summary>
+        public static string Tooltip_CropPlay {
+            get {
+                return ResourceManager.GetString("Tooltip_CropPlay", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Reset the crop frame.
+        /// </summary>
+        public static string Tooltip_CropReset {
+            get {
+                return ResourceManager.GetString("Tooltip_CropReset", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Drag to choose the section, mouse wheel or arrow keys to move it a frame.
+        /// </summary>
+        public static string Tooltip_CropSection {
+            get {
+                return ResourceManager.GetString("Tooltip_CropSection", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Crop Video.
+        /// </summary>
+        public static string Tooltip_CropVideo {
+            get {
+                return ResourceManager.GetString("Tooltip_CropVideo", resourceCulture);
             }
         }
         
@@ -214,6 +313,24 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Start Microphone.
+        /// </summary>
+        public static string Tooltip_MicrophoneStart {
+            get {
+                return ResourceManager.GetString("Tooltip_MicrophoneStart", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Stop Microphone.
+        /// </summary>
+        public static string Tooltip_MicrophoneStop {
+            get {
+                return ResourceManager.GetString("Tooltip_MicrophoneStop", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Mouse wheel to zoom.
         /// </summary>
         public static string Tooltip_MouseZoom {
@@ -259,7 +376,7 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Video Player.
+        ///   Looks up a localized string similar to Video Frame Viewer.
         /// </summary>
         public static string Tooltip_VideoModeFrames {
             get {
@@ -268,7 +385,7 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Video Frame Viewer.
+        ///   Looks up a localized string similar to Video Player.
         /// </summary>
         public static string Tooltip_VideoModePlayer {
             get {

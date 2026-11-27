@@ -15,6 +15,8 @@
         <KeyBinding Modifiers="Ctrl" Key="S" Command="{Binding SaveSourceCommand, Mode=OneTime, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:VideoStreamElement}}}" />
         <KeyBinding Modifiers="Ctrl" Key="V"  Command="{Binding PasteSourceCommand, Mode=OneTime, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:VideoStreamElement}}}" />
         <KeyBinding Modifiers="Ctrl" Key="Z"  Command="{Binding ClearCommand, Mode=OneTime, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:VideoStreamElement}}}" />
+        <KeyBinding Modifiers="Ctrl" Key="R" Command="{Binding CaptureSourceCommand, Mode=OneTime, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:VideoStreamElement}}}" />
+        <KeyBinding Modifiers="Ctrl" Key="T" Command="{Binding CropSourceCommand, Mode=OneTime, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:VideoStreamElement}}}" />
         <KeyBinding Modifiers="Ctrl" Key="F" Command="{Binding LoadOverlayCommand, Mode=OneTime , RelativeSource={RelativeSource AncestorType={x:Type CommonControls:VideoStreamElement}}}" />
         <KeyBinding Modifiers="Ctrl" Key="G"  Command="{Binding CopyOverlayCommand, Mode=OneTime, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:VideoStreamElement}}}" />
         <KeyBinding Modifiers="Ctrl" Key="H" Command="{Binding SaveOverlayCommand, Mode=OneTime, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:VideoStreamElement}}}" />
@@ -54,8 +56,30 @@
                         Visibility="{Binding IsLoadEnabled, Converter={StaticResource BooleanToVisibilityConverter}}" >
                         <CommonControls:FontAwesome Icon="f008" />
                     </Button>
-                    <Button 
-                        ToolTip="{CommonControls:Localize Tooltip_SaveVideo}" 
+                    <Grid Visibility="{Binding IsLoadEnabled, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <Button
+                            ToolTip="{CommonControls:Localize Tooltip_CaptureVideo}"
+                            ToolTipService.Placement="Top"
+                            ToolTipService.InitialShowDelay="600"
+                            Command="{Binding CaptureSourceCommand}"
+                            Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}"
+                            Visibility="{Binding IsCaptureEnabled, Converter={StaticResource BooleanToVisibilityConverter}}" >
+                            <CommonControls:FontAwesome Icon="f03d" />
+                        </Button>
+                    </Grid>
+                    <Grid Visibility="{Binding IsLoadEnabled, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <Button
+                            ToolTip="{CommonControls:Localize Tooltip_CropVideo}"
+                            ToolTipService.Placement="Top"
+                            ToolTipService.InitialShowDelay="600"
+                            Command="{Binding CropSourceCommand}"
+                            Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}"
+                            Visibility="{Binding IsCropEnabled, Converter={StaticResource BooleanToVisibilityConverter}}" >
+                            <CommonControls:FontAwesome Icon="f125" />
+                        </Button>
+                    </Grid>
+                    <Button
+                        ToolTip="{CommonControls:Localize Tooltip_SaveVideo}"
                         ToolTipService.Placement="Top"
                         ToolTipService.InitialShowDelay="600" 
                         Command="{Binding SaveSourceCommand}" 
@@ -68,8 +92,8 @@
                         IconFalse="e76b" 
                         ColorTrue="{StaticResource DefaultForeground}"
                         ColorFalse="{StaticResource DefaultForeground}"
-                        ToolTipTrue="{CommonControls:Localize Tooltip_VideoModePlayer}"
-                        ToolTipFalse="{CommonControls:Localize Tooltip_VideoModeFrames}"
+                        ToolTipTrue="{CommonControls:Localize Tooltip_VideoModeFrames}"
+                        ToolTipFalse="{CommonControls:Localize Tooltip_VideoModePlayer}"
                         ToolTipPlacement="Top"
                         ToolTipInitialDelay="600"
                         IsChecked="{Binding IsVideoFrameView, Mode=TwoWay}"
@@ -121,7 +145,7 @@
                     <StackPanel Margin="0,0,10,0" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <TextBlock Text="{Binding Source.FrameCount, FallbackValue=0}" />
-                            <TextBlock Text=" frames" Opacity=".7" VerticalAlignment="Center" FontStyle="Italic" FontSize="11"/>
+                            <TextBlock Text="{CommonControls:Localize Frames}" Margin="3,0,0,0" Opacity=".7" VerticalAlignment="Center" FontStyle="Italic" FontSize="11"/>
                             <TextBlock Text="{Binding Source.VideoCodec, Converter={StaticResource StringCaseConverter}, ConverterParameter=Upper}" Margin="10,0,0,0" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -144,7 +168,7 @@
 
             <!--Main Content-->
             <Border x:Name="DragDropContainer">
-                <Grid x:Name="MainContent" Background="Transparent">
+                <Grid x:Name="MainContent" Background="Transparent" MouseLeftButtonUp="MainContent_MouseLeftButtonUp">
 
                     <!--Video Player-->
                     <Grid Visibility="{Binding IsVideoFrameView, Converter={StaticResource InverseBooleanToVisibilityConverter}, FallbackValue=Collapsed}" HorizontalAlignment="Center" VerticalAlignment="Center" >
@@ -382,6 +406,14 @@
                     </Popup>
 
 
+                    <!--Crop Required-->
+                    <Border VerticalAlignment="Top" HorizontalAlignment="Center" Margin="6" Padding="8,3" Background="#C0000000" BorderBrush="{StaticResource DangerColour}" BorderThickness="1" IsHitTestVisible="False" Visibility="{Binding IsCropRequired, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <StackPanel Orientation="Horizontal">
+                            <CommonControls:FontAwesome Icon="f071" Size="12" Color="{StaticResource DangerColour}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding CropRequiredMessage}" Foreground="{StaticResource DangerColour}" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Border>
+
                     <!--DragDrop Notification-->
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding AllowDrop, ElementName=DragDropContainer, Converter={StaticResource BooleanToVisibilityConverter}}" IsHitTestVisible="False">
                         <CommonControls:FontAwesome Icon="e74c" Size="30" IconStyle="SharpLight" Color="{StaticResource AccentColour2}"/>
@@ -395,6 +427,16 @@
                             <MenuItem Header="{CommonControls:Localize Load}" InputGestureText="Ctrl+O" Command="{Binding LoadSourceCommand}">
                                 <MenuItem.Icon>
                                     <CommonControls:FontAwesome Icon="f07c" IconStyle="Light" Size="15" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="{CommonControls:Localize Capture}" InputGestureText="Ctrl+R" Command="{Binding CaptureSourceCommand}">
+                                <MenuItem.Icon>
+                                    <CommonControls:FontAwesome Icon="f03d" IconStyle="Light" Size="15" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="{CommonControls:Localize Crop}" InputGestureText="Ctrl+T" Command="{Binding CropSourceCommand}" Visibility="{Binding IsCropEnabled, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <MenuItem.Icon>
+                                    <CommonControls:FontAwesome Icon="f125" IconStyle="Light" Size="15" />
                                 </MenuItem.Icon>
                             </MenuItem>
                             <MenuItem Header="{CommonControls:Localize Copy}" InputGestureText="Ctrl+C" Command="{Binding CopySourceCommand}">
@@ -463,6 +505,9 @@
                         <Setter Property="BorderBrush" Value="Transparent"/>
                         <Setter Property="BorderThickness" Value="1"/>
                         <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsCropRequired}" Value="True">
+                                <Setter Property="BorderBrush" Value="{StaticResource DangerColour}"/>
+                            </DataTrigger>
                             <MultiDataTrigger>
                                 <MultiDataTrigger.Conditions>
                                     <Condition Binding="{Binding IsLoadEnabled}" Value="True" />

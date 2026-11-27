@@ -62,52 +62,75 @@ namespace TensorStack.Media.Video
                 if (!await enumerator.MoveNextAsync())
                     throw new Exception("No frames to write.");
 
-                // Size, yuv420p needs an even width and height
+                // Frames
                 var firstFrame = enumerator.Current;
                 var width = firstFrame.Width;
                 var height = firstFrame.Height;
-                var outputWidth = ToEven(widthOverride.NullIfZero() ?? width);
-                var outputHeight = ToEven(heightOverride.NullIfZero() ?? height);
                 var frameRate = frameRateOverride ?? firstFrame.SourceFrameRate;
-
-                // Encoder
-                var encoder = await GetEncoderAsync(outputWidth, outputHeight, cancellationToken);
-                var audio = await GetAudioArgumentsAsync(audioSourceFile, cancellationToken);
-                var scale = outputWidth != width || outputHeight != height ? $"-vf scale={outputWidth}:{outputHeight}" : string.Empty;
-                var arguments = string.Create(CultureInfo.InvariantCulture, $"-hide_banner -loglevel error -f rawvideo -pix_fmt rgba -video_size {width}x{height} -framerate {frameRate} -i pipe:0 {audio.Input} -map 0:v:0 {audio.Map} {scale} -c:v {encoder.Name} {encoder.GetArguments(outputWidth, outputHeight)} -pix_fmt yuv420p {audio.Codec} -movflags +faststart -y \"{videoFile}\"");
-
-                // Frames, a failed or cancelled write removes the partial file
-                try
+                await WriteAsync(videoFile, "rgba", width, height, frameRate, async inputStream =>
                 {
                     var frameCount = 0;
-                    using (var process = CreateProcess(FFMpegPath, arguments))
+                    var buffer = new byte[checked(width * height * 4)];
+                    await WriteFrameAsync(inputStream, firstFrame.Frame, buffer, cancellationToken);
+                    frameCount++;
+                    while (await enumerator.MoveNextAsync())
                     {
-                        await RunAsync(process, async inputStream =>
-                        {
-                            var buffer = new byte[checked(width * height * 4)];
-                            await WriteFrameAsync(inputStream, firstFrame.Frame, buffer, cancellationToken);
-                            frameCount++;
-                            while (await enumerator.MoveNextAsync())
-                            {
-                                var frame = enumerator.Current.Frame;
-                                if (frame.Width != width || frame.Height != height)
-                                    throw new Exception($"Frame size changed from {width}x{height} to {frame.Width}x{frame.Height}, every frame must be the same size.");
+                        var frame = enumerator.Current.Frame;
+                        if (frame.Width != width || frame.Height != height)
+                            throw new Exception($"Frame size changed from {width}x{height} to {frame.Width}x{frame.Height}, every frame must be the same size.");
 
-                                await WriteFrameAsync(inputStream, frame, buffer, cancellationToken);
-                                frameCount++;
-                            }
-                        }, cancellationToken);
+                        await WriteFrameAsync(inputStream, frame, buffer, cancellationToken);
+                        frameCount++;
                     }
+                    return frameCount;
+                }, widthOverride, heightOverride, audioSourceFile, cancellationToken: cancellationToken);
+            }
+        }
 
-                    // Audio, -shortest overshoots piped frames so the file is trimmed to the frames written
-                    if (!string.IsNullOrEmpty(audio.Input))
-                        await TrimAsync(videoFile, TimeSpan.FromSeconds(frameCount / frameRate), cancellationToken);
-                }
-                catch (Exception)
+
+        /// <summary>
+        /// Writes raw video frames to file, for frames that are already in a pixel format ffmpeg reads.
+        /// </summary>
+        /// <param name="videoFile">The video file.</param>
+        /// <param name="pixelFormat">The ffmpeg pixel format of the frames (rgba, bgr24 etc).</param>
+        /// <param name="width">The frame width.</param>
+        /// <param name="height">The frame height.</param>
+        /// <param name="frameRate">The frame rate.</param>
+        /// <param name="frameWriter">Writes every frame to the ffmpeg input stream and returns the number of frames written.</param>
+        /// <param name="widthOverride">The output width, the frames are scaled, null for the frame width.</param>
+        /// <param name="heightOverride">The output height, the frames are scaled, null for the frame height.</param>
+        /// <param name="audioSourceFile">The audio or video file to take the audio track from, fitted to the video length, null for no audio.</param>
+        /// <param name="audioStart">The time in the audio source the audio track starts at.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        public static async Task WriteAsync(string videoFile, string pixelFormat, int width, int height, float frameRate, Func<Stream, Task<int>> frameWriter, int? widthOverride = default, int? heightOverride = default, string audioSourceFile = default, TimeSpan audioStart = default, CancellationToken cancellationToken = default)
+        {
+            // Size, yuv420p needs an even width and height
+            var outputWidth = ToEven(widthOverride.NullIfZero() ?? width);
+            var outputHeight = ToEven(heightOverride.NullIfZero() ?? height);
+
+            // Encoder
+            var encoder = await GetEncoderAsync(outputWidth, outputHeight, cancellationToken);
+            var audio = await GetAudioArgumentsAsync(audioSourceFile, audioStart, cancellationToken);
+            var scale = outputWidth != width || outputHeight != height ? $"-vf scale={outputWidth}:{outputHeight}" : string.Empty;
+            var arguments = string.Create(CultureInfo.InvariantCulture, $"-hide_banner -loglevel error -f rawvideo -pix_fmt {pixelFormat} -video_size {width}x{height} -framerate {frameRate} -i pipe:0 {audio.Input} -map 0:v:0 {audio.Map} {scale} -c:v {encoder.Name} {encoder.GetArguments(outputWidth, outputHeight)} -pix_fmt yuv420p {audio.Codec} -movflags +faststart -y \"{videoFile}\"");
+
+            // Frames, a failed or cancelled write removes the partial file
+            try
+            {
+                var frameCount = 0;
+                using (var process = CreateProcess(FFMpegPath, arguments))
                 {
-                    FileHelper.DeleteFile(videoFile);
-                    throw;
+                    await RunAsync(process, async inputStream => frameCount = await frameWriter(inputStream), cancellationToken);
                 }
+
+                // Audio, -shortest overshoots piped frames so the file is trimmed to the frames written
+                if (!string.IsNullOrEmpty(audio.Input))
+                    await TrimAsync(videoFile, TimeSpan.FromSeconds(frameCount / frameRate), cancellationToken);
+            }
+            catch (Exception)
+            {
+                FileHelper.DeleteFile(videoFile);
+                throw;
             }
         }
 
@@ -176,9 +199,10 @@ namespace TensorStack.Media.Video
         /// Gets the audio arguments, the audio is encoded as AAC and padded or trimmed to the video length.
         /// </summary>
         /// <param name="audioSourceFile">The audio source file, null for no audio.</param>
+        /// <param name="audioStart">The time in the audio source the audio starts at.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <exception cref="System.IO.FileNotFoundException">Audio source not found</exception>
-        private static async Task<(string Input, string Map, string Codec)> GetAudioArgumentsAsync(string audioSourceFile, CancellationToken cancellationToken)
+        private static async Task<(string Input, string Map, string Codec)> GetAudioArgumentsAsync(string audioSourceFile, TimeSpan audioStart, CancellationToken cancellationToken)
         {
             if (string.IsNullOrEmpty(audioSourceFile))
                 return (string.Empty, string.Empty, string.Empty);
@@ -186,11 +210,14 @@ namespace TensorStack.Media.Video
             if (!File.Exists(audioSourceFile))
                 throw new FileNotFoundException("Audio source not found", audioSourceFile);
 
-            // No audio track
-            if (await AudioManager.ReadInfoAsync(audioSourceFile, cancellationToken) == null)
+            // No audio track, or none left after the start
+            var audioInfo = await AudioManager.ReadInfoAsync(audioSourceFile, cancellationToken);
+            if (audioInfo == null || (audioStart > TimeSpan.Zero && audioStart >= audioInfo.Duration))
                 return (string.Empty, string.Empty, string.Empty);
 
-            return ($"-i \"{audioSourceFile}\"", "-map 1:a:0", "-c:a aac -b:a 192k -af apad -shortest");
+            // Seek, an input seek is exact to the sample as the audio is decoded
+            var seek = audioStart > TimeSpan.Zero ? string.Create(CultureInfo.InvariantCulture, $"-ss {audioStart.TotalSeconds:F6} ") : string.Empty;
+            return ($"{seek}-i \"{audioSourceFile}\"", "-map 1:a:0", "-c:a aac -b:a 192k -af apad -shortest");
         }
 
 

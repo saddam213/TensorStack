@@ -1,5 +1,4 @@
-﻿using System;
-using System.Threading;
+﻿using System.Threading;
 using System.Threading.Tasks;
 using TensorStack.Common.Tensor;
 
@@ -34,6 +33,31 @@ namespace TensorStack.Media.Audio
 
 
         /// <summary>
+        /// Creates a clip of the audio (in-memory): a section of it, converted to a sample rate and a number of channels.
+        /// A clip of an exact length that runs past the end of the audio is filled with silence.
+        /// </summary>
+        /// <param name="audioTensor">The audio tensor.</param>
+        /// <param name="clip">The clip.</param>
+        /// <exception cref="System.ArgumentOutOfRangeException">The clip starts after the audio ends.</exception>
+        public static AudioTensor GetClip(this AudioTensor audioTensor, AudioClip clip)
+        {
+            return AudioManager.ReadClip(audioTensor, clip);
+        }
+
+
+        /// <summary>
+        /// Gets the levels of the audio (in-memory): the peak of each part of the audio, a number of parts for each second.
+        /// </summary>
+        /// <param name="audioTensor">The audio tensor.</param>
+        /// <param name="levelsPerSecond">The levels for each second of audio.</param>
+        /// <returns>The levels, each from 0 to 1.</returns>
+        public static float[] GetLevels(this AudioTensor audioTensor, int levelsPerSecond = 100)
+        {
+            return AudioManager.ReadLevels(audioTensor, levelsPerSecond);
+        }
+
+
+        /// <summary>
         /// Resamples the audio to the sample rate, every channel is resampled.
         /// </summary>
         /// <param name="audioTensor">The audio tensor.</param>
@@ -44,11 +68,9 @@ namespace TensorStack.Media.Audio
             if (audioTensor.SampleRate == sampleRate)
                 return audioTensor;
 
-            // Mono
             if (audioTensor.Channels == 1)
                 return new AudioTensor(AudioResampler.Resample(audioTensor.Span, audioTensor.SampleRate, sampleRate), 1, sampleRate);
 
-            // Channels, each channel is resampled on its own and interleaved again
             var channels = audioTensor.Channels;
             var sampleCount = AudioResampler.GetSampleCount(audioTensor.Samples, audioTensor.SampleRate, sampleRate);
             var samples = new float[channels * sampleCount];
@@ -60,8 +82,6 @@ namespace TensorStack.Media.Audio
                     samples[i * channels + channel] = channelSamples[i];
                 }
             }
-
-            // Result
             return new AudioTensor(samples, channels, sampleRate);
         }
     }

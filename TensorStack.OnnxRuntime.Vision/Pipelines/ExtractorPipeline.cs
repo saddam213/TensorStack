@@ -96,7 +96,7 @@ namespace TensorStack.OnnxRuntime.Extract
                     resultTensor = MergeResult(frame, resultTensor);
 
                 results[i] = resultTensor;
-                progressCallback?.Report(new RunProgress(results.Length, videoLength, frameTime));
+                progressCallback?.Report(new RunProgress(i + 1, videoLength, frameTime));
             }
 
             var resultVideoSequence = new VideoSequence(results, options.Video.FrameRate);

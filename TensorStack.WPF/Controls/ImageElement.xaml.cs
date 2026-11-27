@@ -174,7 +174,7 @@ namespace TensorStack.WPF.Controls
         /// </summary>
         private async Task SaveOverlayAsync()
         {
-            var saveFilename = await DialogService.SaveFileAsync(Default.SaveOverlay, Default.Overlay, filter: $"PNG {Default.Files.ToLower()} (*.png)|*.png", defualtExt: "png");
+            var saveFilename = await DialogService.SaveFileAsync(Default.SaveOverlay, Default.Overlay, filter: $"{string.Format(Default.FilesFormat, "PNG")} (*.png)|*.png", defualtExt: "png");
             if (!string.IsNullOrEmpty(saveFilename))
             {
                 await OverlaySource.SaveAsync(saveFilename);
@@ -197,7 +197,7 @@ namespace TensorStack.WPF.Controls
         /// </summary>
         private async Task SaveCanvasAsync()
         {
-            var saveFilename = await DialogService.SaveFileAsync(Default.SaveCanvas, Default.Canvas, filter: $"PNG {Default.Files.ToLower()} (*.png)|*.png", defualtExt: "png");
+            var saveFilename = await DialogService.SaveFileAsync(Default.SaveCanvas, Default.Canvas, filter: $"{string.Format(Default.FilesFormat, "PNG")} (*.png)|*.png", defualtExt: "png");
             if (!string.IsNullOrEmpty(saveFilename))
             {
                 var canvasSource = CreateCanvasSource();
@@ -371,6 +371,21 @@ namespace TensorStack.WPF.Controls
                     }
                 }
             }
+        }
+
+
+        /// <summary>
+        /// Handles the MouseLeftButtonUp event of the MainContent control, a click crops the source again when it no longer matches the crop size.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The <see cref="MouseButtonEventArgs"/> instance containing the event data.</param>
+        private async void MainContent_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (!IsCropRequired || !CanCropSource())
+                return;
+
+            e.Handled = true;
+            await CropSourceAsync();
         }
 
 

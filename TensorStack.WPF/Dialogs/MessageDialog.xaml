@@ -69,14 +69,36 @@
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding DialogType, ElementName=UI}" Value="Ok">
                                 <Setter Property="Visibility" Value="Visible" />
+                                <Setter Property="IsDefault" Value="True" />
+                                <Setter Property="IsCancel" Value="True" />
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </Button.Style>
             </Button>
             <UniformGrid Columns="2">
-                <Button Content="{controls:Localize Yes}" Command="{Binding YesCommand}" Width="100" IsDefault="True"/>
-                <Button Content="{controls:Localize No}" Command="{Binding NoCommand}"/>
+                <Button Content="{controls:Localize Yes}" Command="{Binding YesCommand}" Width="100">
+                    <Button.Style>
+                        <Style TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding DialogType, ElementName=UI}" Value="YesNo">
+                                    <Setter Property="IsDefault" Value="True" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Button Content="{controls:Localize No}" Command="{Binding NoCommand}">
+                    <Button.Style>
+                        <Style TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding DialogType, ElementName=UI}" Value="YesNo">
+                                    <Setter Property="IsCancel" Value="True" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
                 <UniformGrid.Style>
                     <Style TargetType="{x:Type UniformGrid}">
                         <Setter Property="Visibility" Value="Collapsed" />

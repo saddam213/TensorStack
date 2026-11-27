@@ -1,90 +1,81 @@
-﻿<controls:DialogControl x:Class="TensorStack.WPF.Dialogs.CropImageDialog"
+﻿<Controls:DialogControl x:Class="TensorStack.WPF.Dialogs.CropImageDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:TensorStack.WPF.Dialogs"
-        xmlns:controls="clr-namespace:TensorStack.WPF.Controls"
-        Title="{controls:Localize CropImage}" 
-        MinHeight="620"
-        MinWidth="440"
+        xmlns:Controls="clr-namespace:TensorStack.WPF.Controls"
+        xmlns:wpf="clr-namespace:TensorStack.WPF"
+        Title="{Controls:Localize CropImage}"
         x:Name="UI"
         Icon="{DynamicResource ImageIcon}"
-        Style="{StaticResource {x:Type controls:DialogControl}}">
+        Style="{StaticResource {x:Type Controls:DialogControl}}">
     <DockPanel DataContext="{Binding ElementName=UI}" Margin="15, 15, 15, 10">
 
-        <StackPanel  DockPanel.Dock="Bottom" >
-            <DockPanel VerticalAlignment="Bottom">
-                <StackPanel DockPanel.Dock="Right" VerticalAlignment="Bottom">
-                    <Button Content="{controls:Localize Crop}" Command="{Binding CropCommand}" Visibility="{Binding IsCropped, Converter={StaticResource InverseBooleanToVisibilityConverter}}" Width="100" Height="25" ></Button>
-                    <Button Content="{controls:Localize Reset}" Command="{Binding ResetCommand}" Visibility="{Binding IsCropped, Converter={StaticResource BooleanToVisibilityConverter}}" Width="100" Height="25"></Button>
-                </StackPanel>
-                <StackPanel >
-                    <TextBlock Text="{controls:Localize ImageFile}"/>
-                    <controls:FilePickerTextBox FileName="{Binding ImageFile, Mode=TwoWay}" IsEnabled="{Binding HasInitialImage, Converter={StaticResource InverseBoolConverter}}" IsRequired="True" Filter="Image Files|*.bmp;*.jpg;*.jpeg;*.png;*.gif;*.tif;*.tiff|All Files|*.*" />
-                    <StackPanel.Style>
-                        <Style TargetType="{x:Type StackPanel}">
-                            <Setter Property="Visibility" Value="Visible" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding HasInitialImage, FallbackValue=Visible}" Value="True">
-                                    <Setter Property="Visibility" Value="Hidden" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </StackPanel.Style>
-                </StackPanel>
-            </DockPanel>
-            <UniformGrid Columns="4" Margin="0,25,0,0">
-                <TextBlock/>
-                <TextBlock/>
-                <Button IsDefault="True" Command="{Binding SaveCommand}" MinWidth="100" Height="30">Done</Button>
-                <Button IsCancel="True" Command="{Binding CloseCommand}" MinWidth="100" Height="30">_Cancel</Button>
+        <!--Ok/Cancel-->
+        <DockPanel DockPanel.Dock="Bottom" Height="30" Margin="0,15,0,0">
+            <UniformGrid DockPanel.Dock="Right" Columns="2">
+                <Button Content="{Controls:Localize Ok}" Command="{Binding SaveCommand}" IsDefault="True" MinWidth="100" />
+                <Button Content="{Controls:Localize Cancel}" Command="{Binding CloseCommand}" IsCancel="True" MinWidth="100" />
             </UniformGrid>
-        </StackPanel>
-        <Border BorderThickness="2" BorderBrush="{StaticResource ContainerBorder}" >
-            <Grid  Width="{Binding ImageWidth}" Height="{Binding ImageHeight}">
-                <Image Source="{StaticResource ImageTensorstackCubeG}" Visibility="{Binding InternalImage, Converter={StaticResource InverseNullVisibilityConverter}}" Opacity=".1" Margin="30" />
-                <Canvas Width="{Binding ImageWidth}" Height="{Binding ImageHeight}"  MouseWheel="CropFrame_MouseWheel">
-                    <Image Source="{Binding InternalImage}" Width="{Binding ImageWidth}" Height="{Binding ImageHeight}" />
-                    <Canvas x:Name="CropFrame" Width="{Binding ZoomWidth}" Height="{Binding ZoomHeight}" Visibility="{Binding IsCropped, Converter={StaticResource InverseBooleanToVisibilityConverter}}"  MouseLeftButtonUp="CropFrame_MouseLeftButtonUp" MouseLeftButtonDown="CropFrame_MouseLeftButtonDown" MouseMove="CropFrame_MouseMove"  >
-                        <Grid>
-                            <Rectangle Width="{Binding Width, ElementName=CropFrame}" Height="{Binding Height, ElementName=CropFrame}"  Stroke="{StaticResource CropFrameBrush}" StrokeThickness="2" Fill="Transparent"/>
-                            <Grid Background="Transparent">
-                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                    <controls:FontAwesome Icon="f047" IconStyle="Light" Size="40" Color="{StaticResource CropFrameBrush}"/>
-                                    <TextBlock Text="{controls:Localize Tooltip_DragToMove}" Foreground="{StaticResource CropFrameBrush}" HorizontalAlignment="Center"/>
-                                    <TextBlock Text="{controls:Localize Tooltip_MouseZoom}" Foreground="{StaticResource CropFrameBrush}" HorizontalAlignment="Center"/>
-                                </StackPanel>
-                                <Grid.Style>
-                                    <Style TargetType="{x:Type Grid}">
-                                        <Setter Property="Opacity" Value="0"/>
-                                        <Style.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Trigger.EnterActions>
-                                                    <BeginStoryboard>
-                                                        <Storyboard>
-                                                            <DoubleAnimation Storyboard.TargetProperty="Opacity" To=".7" Duration="0:0:0.3"  />
-                                                        </Storyboard>
-                                                    </BeginStoryboard>
-                                                </Trigger.EnterActions>
-                                                <Trigger.ExitActions>
-                                                    <BeginStoryboard>
-                                                        <Storyboard>
-                                                            <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.3" />
-                                                        </Storyboard>
-                                                    </BeginStoryboard>
-                                                </Trigger.ExitActions>
-                                            </Trigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Grid.Style>
-                            </Grid>
-                        </Grid>
-                    </Canvas>
-                </Canvas>
-            </Grid>
+            <TextBlock Text="{Binding StatusMessage}" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="11" FontStyle="Italic" Opacity=".7" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
 
-          
+        <!--Settings-->
+        <StackPanel DockPanel.Dock="Right" Width="250" Margin="15,0,0,0">
+
+            <!--Image file, when the dialog is not given an image-->
+            <StackPanel Margin="0,0,0,14" Visibility="{Binding HasInitialImage, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                <TextBlock Text="{Controls:Localize ImageFile}" Style="{StaticResource FieldTextBlockStyle}" Margin="0,0,0,1" />
+                <Controls:FilePickerTextBox FileName="{Binding ImageFile, Mode=TwoWay}" IsRequired="True" Filter="{x:Static wpf:Common.ImageFileFilter}" />
+            </StackPanel>
+
+            <!--Image-->
+            <TextBlock Text="{Controls:Localize Image}" Style="{StaticResource FieldTextBlockStyle}" Margin="0,0,0,1" />
+            <Separator Opacity=".4" Margin="0,0,0,4" />
+            <TextBlock Text="{Binding SourceText}" />
+
+            <!--Result-->
+            <TextBlock Text="{Controls:Localize Result}" Style="{StaticResource FieldTextBlockStyle}" Margin="0,14,0,1" />
+            <Separator Opacity=".4" Margin="0,0,0,4" />
+            <TextBlock Text="{Binding ResultText}" />
+
+            <!--Crop, the area of the image the result is made from-->
+            <TextBlock Text="{Controls:Localize Crop}" Style="{StaticResource FieldTextBlockStyle}" Margin="0,14,0,1" />
+            <Separator Opacity=".4" Margin="0,0,0,4" />
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Command="{Binding ResetCommand}" Height="26" MinWidth="90" Padding="10,0" ToolTip="{Controls:Localize Tooltip_CropReset}" ToolTipService.InitialShowDelay="200" AutomationProperties.Name="{Controls:Localize Reset}">
+                    <StackPanel Orientation="Horizontal">
+                        <Controls:FontAwesome Icon="f2ea" Size="12" />
+                        <TextBlock Text="{Controls:Localize Reset}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <TextBlock Text="{Binding CropText}" VerticalAlignment="Center" />
+            </DockPanel>
+
+        </StackPanel>
+
+        <!--Preview-->
+        <Border BorderThickness="2" MinWidth="420" BorderBrush="{StaticResource ContainerBorder}" Background="{StaticResource ContainerBackground}">
+            <Grid Width="{Binding PreviewWidth}" Height="{Binding PreviewHeight}" ClipToBounds="True">
+
+                <!--Placeholder, hidden once there is an image-->
+                <Image Source="{StaticResource ImageTensorstackCubeG}" Opacity=".1" Margin="30" Visibility="{Binding InternalImage, Converter={StaticResource InverseNullVisibilityConverter}}" />
+
+                <!--Image-->
+                <Image Source="{Binding InternalImage}" Stretch="Fill" />
+
+                <!--Crop, the area of the image the result is made from-->
+                <Grid Visibility="{Binding InternalImage, Converter={StaticResource NullVisibilityConverter}}">
+                    <Controls:CropFrameControl x:Name="CropControl"
+                        SourceWidth="{Binding SourceWidth}"
+                        SourceHeight="{Binding SourceHeight}"
+                        AspectRatio="{Binding CropAspectRatio}"
+                        Area="{Binding CropArea, Mode=TwoWay}" />
+                </Grid>
+
+            </Grid>
         </Border>
+
     </DockPanel>
-</controls:DialogControl>
+</Controls:DialogControl>

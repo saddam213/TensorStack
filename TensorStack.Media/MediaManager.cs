@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Buffers;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -17,7 +18,11 @@ namespace TensorStack.Media
         internal static string FFMpegPath = "ffmpeg.exe";
         internal static string FFProbePath = "ffprobe.exe";
         internal static string DirectoryTemp = "Temp";
+        private const int OutputBufferSize = 81920;
         private static readonly TimeSpan BrokenPipeTimeout = TimeSpan.FromSeconds(10);
+        private const string OpenCvHardwareTransforms = "OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS";
+        private static readonly object _openCvLock = new object();
+        private static bool _isOpenCvConfigured;
 
         /// <summary>
         /// Initializes the MediaManager.
@@ -63,6 +68,25 @@ namespace TensorStack.Media
             finally
             {
                 FileHelper.QueueDeleteFile(audioFile);
+            }
+        }
+
+
+        /// <summary>
+        /// Configures OpenCV, it reads its settings from the environment the first time it is used so this is called before every first use.
+        /// </summary>
+        internal static void ConfigureOpenCv()
+        {
+            lock (_openCvLock)
+            {
+                if (_isOpenCvConfigured)
+                    return;
+
+                // Media Foundation hardware transforms make some cameras take many seconds to open
+                if (Environment.GetEnvironmentVariable(OpenCvHardwareTransforms) == null)
+                    Environment.SetEnvironmentVariable(OpenCvHardwareTransforms, "0");
+
+                _isOpenCvConfigured = true;
             }
         }
 
@@ -160,6 +184,49 @@ namespace TensorStack.Media
             {
                 TryKill(process);
                 throw;
+            }
+        }
+
+
+        /// <summary>
+        /// Runs the process to completion and passes its standard output to a reader as it is written, the output is never all in memory.
+        /// The process is killed if cancelled.
+        /// </summary>
+        /// <param name="process">The process, not started.</param>
+        /// <param name="outputReader">Reads each part of the standard output, the part is only valid until the reader returns.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <exception cref="System.Exception">The process failed, the message has its error output</exception>
+        internal static async Task ReadOutputAsync(Process process, Action<ReadOnlyMemory<byte>> outputReader, CancellationToken cancellationToken = default)
+        {
+            process.StartInfo.RedirectStandardOutput = true;
+            process.StartInfo.RedirectStandardError = true;
+            process.Start();
+
+            var errorOutput = process.StandardError.ReadToEndAsync(CancellationToken.None);
+            var buffer = ArrayPool<byte>.Shared.Rent(OutputBufferSize);
+            try
+            {
+                var output = process.StandardOutput.BaseStream;
+                while (true)
+                {
+                    var count = await output.ReadAsync(buffer, cancellationToken);
+                    if (count == 0)
+                        break;
+
+                    outputReader(buffer.AsMemory(0, count));
+                }
+
+                await process.WaitForExitAsync(cancellationToken);
+                ThrowIfFailed(process, await errorOutput);
+            }
+            catch (Exception)
+            {
+                TryKill(process);
+                throw;
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
             }
         }
 

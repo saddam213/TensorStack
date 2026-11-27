@@ -1,0 +1,534 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Add" xml:space="preserve">
+    <value>添加</value>
+  </data>
+  <data name="AllFiles" xml:space="preserve">
+    <value>所有文件</value>
+  </data>
+  <data name="Alpha" xml:space="preserve">
+    <value>Alpha</value>
+  </data>
+  <data name="Audio" xml:space="preserve">
+    <value>音频</value>
+  </data>
+  <data name="AudioFiles" xml:space="preserve">
+    <value>音频文件</value>
+  </data>
+  <data name="Automate" xml:space="preserve">
+    <value>自动执行</value>
+  </data>
+  <data name="Browse" xml:space="preserve">
+    <value>浏览</value>
+  </data>
+  <data name="Calculating" xml:space="preserve">
+    <value>正在计算</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="Canceling" xml:space="preserve">
+    <value>正在取消</value>
+  </data>
+  <data name="Canvas" xml:space="preserve">
+    <value>画布</value>
+  </data>
+  <data name="Clear" xml:space="preserve">
+    <value>清除</value>
+  </data>
+  <data name="Complete" xml:space="preserve">
+    <value>完成</value>
+  </data>
+  <data name="Copy" xml:space="preserve">
+    <value>复制</value>
+  </data>
+  <data name="CopyCanvas" xml:space="preserve">
+    <value>复制画布</value>
+  </data>
+  <data name="CopyHtml" xml:space="preserve">
+    <value>复制 HTML</value>
+  </data>
+  <data name="CopyMask" xml:space="preserve">
+    <value>复制蒙版</value>
+  </data>
+  <data name="CopyOverlay" xml:space="preserve">
+    <value>复制叠加层</value>
+  </data>
+  <data name="CopyResponse" xml:space="preserve">
+    <value>复制回复</value>
+  </data>
+  <data name="CopyResponseHtml" xml:space="preserve">
+    <value>复制回复 HTML</value>
+  </data>
+  <data name="CopyText" xml:space="preserve">
+    <value>复制文本</value>
+  </data>
+  <data name="CopyThinking" xml:space="preserve">
+    <value>复制思考内容</value>
+  </data>
+  <data name="CopyThinkingHtml" xml:space="preserve">
+    <value>复制思考内容 HTML</value>
+  </data>
+  <data name="Create" xml:space="preserve">
+    <value>创建</value>
+  </data>
+  <data name="Crop" xml:space="preserve">
+    <value>裁剪</value>
+  </data>
+  <data name="CropImage" xml:space="preserve">
+    <value>裁剪图像</value>
+  </data>
+  <data name="Delete" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="DontAskAgain" xml:space="preserve">
+    <value>不再询问</value>
+  </data>
+  <data name="DragDropAudio" xml:space="preserve">
+    <value>将音频拖放到此处</value>
+  </data>
+  <data name="DragDropConversation" xml:space="preserve">
+    <value>将对话拖放到此处</value>
+  </data>
+  <data name="DragDropImage" xml:space="preserve">
+    <value>将图像拖放到此处</value>
+  </data>
+  <data name="DragDropMask" xml:space="preserve">
+    <value>将蒙版拖放到此处</value>
+  </data>
+  <data name="DragDropVideo" xml:space="preserve">
+    <value>将视频拖放到此处</value>
+  </data>
+  <data name="Edit" xml:space="preserve">
+    <value>编辑</value>
+  </data>
+  <data name="Elapsed" xml:space="preserve">
+    <value>已用时间</value>
+  </data>
+  <data name="Export" xml:space="preserve">
+    <value>导出</value>
+  </data>
+  <data name="Frame" xml:space="preserve">
+    <value>帧</value>
+  </data>
+  <data name="FrameRate" xml:space="preserve">
+    <value>帧率</value>
+  </data>
+  <data name="Frames" xml:space="preserve">
+    <value>帧数</value>
+  </data>
+  <data name="Generate" xml:space="preserve">
+    <value>生成</value>
+  </data>
+  <data name="Height" xml:space="preserve">
+    <value>高度</value>
+  </data>
+  <data name="Image" xml:space="preserve">
+    <value>图像</value>
+  </data>
+  <data name="ImageFile" xml:space="preserve">
+    <value>图像文件</value>
+  </data>
+  <data name="ImageFiles" xml:space="preserve">
+    <value>图像文件</value>
+  </data>
+  <data name="Import" xml:space="preserve">
+    <value>导入</value>
+  </data>
+  <data name="Inputs" xml:space="preserve">
+    <value>输入</value>
+  </data>
+  <data name="Language" xml:space="preserve">
+    <value>语言</value>
+  </data>
+  <data name="Load" xml:space="preserve">
+    <value>加载</value>
+  </data>
+  <data name="LoadAudio" xml:space="preserve">
+    <value>加载音频</value>
+  </data>
+  <data name="Loading" xml:space="preserve">
+    <value>正在加载</value>
+  </data>
+  <data name="LoadMask" xml:space="preserve">
+    <value>加载蒙版</value>
+  </data>
+  <data name="LoadOverlay" xml:space="preserve">
+    <value>加载叠加层</value>
+  </data>
+  <data name="LoadText" xml:space="preserve">
+    <value>加载文本</value>
+  </data>
+  <data name="Mask" xml:space="preserve">
+    <value>蒙版</value>
+  </data>
+  <data name="Mode" xml:space="preserve">
+    <value>模式</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>否</value>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>确定</value>
+  </data>
+  <data name="Open" xml:space="preserve">
+    <value>打开</value>
+  </data>
+  <data name="OpenImage" xml:space="preserve">
+    <value>打开图像</value>
+  </data>
+  <data name="Overlap" xml:space="preserve">
+    <value>重叠</value>
+  </data>
+  <data name="Overlay" xml:space="preserve">
+    <value>叠加层</value>
+  </data>
+  <data name="Paste" xml:space="preserve">
+    <value>粘贴</value>
+  </data>
+  <data name="Quality" xml:space="preserve">
+    <value>质量</value>
+  </data>
+  <data name="Random" xml:space="preserve">
+    <value>随机</value>
+  </data>
+  <data name="Redo" xml:space="preserve">
+    <value>重做</value>
+  </data>
+  <data name="Remaining" xml:space="preserve">
+    <value>剩余</value>
+  </data>
+  <data name="Remove" xml:space="preserve">
+    <value>移除</value>
+  </data>
+  <data name="Reset" xml:space="preserve">
+    <value>重置</value>
+  </data>
+  <data name="Resolution" xml:space="preserve">
+    <value>分辨率</value>
+  </data>
+  <data name="Save" xml:space="preserve">
+    <value>保存</value>
+  </data>
+  <data name="SaveAs" xml:space="preserve">
+    <value>另存为</value>
+  </data>
+  <data name="SaveAudio" xml:space="preserve">
+    <value>保存音频</value>
+  </data>
+  <data name="SaveCanvas" xml:space="preserve">
+    <value>保存画布</value>
+  </data>
+  <data name="SaveImage" xml:space="preserve">
+    <value>保存图像</value>
+  </data>
+  <data name="SaveMask" xml:space="preserve">
+    <value>保存蒙版</value>
+  </data>
+  <data name="SaveOverlay" xml:space="preserve">
+    <value>保存叠加层</value>
+  </data>
+  <data name="SaveText" xml:space="preserve">
+    <value>保存文本</value>
+  </data>
+  <data name="System" xml:space="preserve">
+    <value>系统</value>
+  </data>
+  <data name="Text" xml:space="preserve">
+    <value>文本</value>
+  </data>
+  <data name="TextFiles" xml:space="preserve">
+    <value>文本文件</value>
+  </data>
+  <data name="TileOverlap" xml:space="preserve">
+    <value>分块重叠</value>
+  </data>
+  <data name="TileSize" xml:space="preserve">
+    <value>分块大小</value>
+  </data>
+  <data name="ToolSize" xml:space="preserve">
+    <value>工具大小</value>
+  </data>
+  <data name="Type" xml:space="preserve">
+    <value>类型</value>
+  </data>
+  <data name="Undo" xml:space="preserve">
+    <value>撤销</value>
+  </data>
+  <data name="Update" xml:space="preserve">
+    <value>更新</value>
+  </data>
+  <data name="Video" xml:space="preserve">
+    <value>视频</value>
+  </data>
+  <data name="VideoFiles" xml:space="preserve">
+    <value>视频文件</value>
+  </data>
+  <data name="Width" xml:space="preserve">
+    <value>宽度</value>
+  </data>
+  <data name="Yes" xml:space="preserve">
+    <value>是</value>
+  </data>
+  <data name="Channels" xml:space="preserve">
+    <value>通道</value>
+  </data>
+  <data name="Download" xml:space="preserve">
+    <value>下载</value>
+  </data>
+  <data name="ExternalLink" xml:space="preserve">
+    <value>外部链接</value>
+  </data>
+  <data name="ExternalLinkWarning" xml:space="preserve">
+    <value>此链接来自生成的回复，将在您的默认网页浏览器中打开。
+生成的内容可能包含不正确或不可信的链接。
+
+是否继续？</value>
+  </data>
+  <data name="OpenVideo" xml:space="preserve">
+    <value>打开视频</value>
+  </data>
+  <data name="SaveHtml" xml:space="preserve">
+    <value>保存 HTML</value>
+  </data>
+  <data name="SaveVideo" xml:space="preserve">
+    <value>保存视频</value>
+  </data>
+  <data name="Thinking" xml:space="preserve">
+    <value>思考</value>
+  </data>
+  <data name="ToolCall" xml:space="preserve">
+    <value>工具调用</value>
+  </data>
+  <data name="LabelSuffix" xml:space="preserve">
+    <value>：</value>
+  </data>
+  <data name="FilesFormat" xml:space="preserve">
+    <value>{0} 文件</value>
+  </data>
+  <data name="TimeRemainingFormat" xml:space="preserve">
+    <value>剩余 {0}</value>
+  </data>
+  <data name="CaptureImage" xml:space="preserve">
+    <value>拍摄图像</value>
+  </data>
+  <data name="CaptureVideo" xml:space="preserve">
+    <value>录制视频</value>
+  </data>
+  <data name="CaptureAudio" xml:space="preserve">
+    <value>录制音频</value>
+  </data>
+  <data name="Camera" xml:space="preserve">
+    <value>摄像头</value>
+  </data>
+  <data name="Microphone" xml:space="preserve">
+    <value>麦克风</value>
+  </data>
+  <data name="NoMicrophoneFound" xml:space="preserve">
+    <value>未找到麦克风</value>
+  </data>
+  <data name="Mirror" xml:space="preserve">
+    <value>镜像</value>
+  </data>
+  <data name="RecordAudio" xml:space="preserve">
+    <value>录制音频</value>
+  </data>
+  <data name="Timer" xml:space="preserve">
+    <value>倒计时</value>
+  </data>
+  <data name="TimerOff" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="SecondsFormat" xml:space="preserve">
+    <value>{0} 秒</value>
+  </data>
+  <data name="Capture" xml:space="preserve">
+    <value>拍摄</value>
+  </data>
+  <data name="Record" xml:space="preserve">
+    <value>录制</value>
+  </data>
+  <data name="Stop" xml:space="preserve">
+    <value>停止</value>
+  </data>
+  <data name="Retake" xml:space="preserve">
+    <value>重来</value>
+  </data>
+  <data name="Retry" xml:space="preserve">
+    <value>重试</value>
+  </data>
+  <data name="Play" xml:space="preserve">
+    <value>播放</value>
+  </data>
+  <data name="Pause" xml:space="preserve">
+    <value>暂停</value>
+  </data>
+  <data name="StartingCamera" xml:space="preserve">
+    <value>正在启动摄像头...</value>
+  </data>
+  <data name="StartingMicrophone" xml:space="preserve">
+    <value>正在启动麦克风...</value>
+  </data>
+  <data name="ProcessingRecording" xml:space="preserve">
+    <value>正在处理录制内容...</value>
+  </data>
+  <data name="CropVideo" xml:space="preserve">
+    <value>裁剪视频</value>
+  </data>
+  <data name="Clip" xml:space="preserve">
+    <value>片段</value>
+  </data>
+  <data name="Selection" xml:space="preserve">
+    <value>选区</value>
+  </data>
+  <data name="IncludeAudio" xml:space="preserve">
+    <value>包含音频</value>
+  </data>
+  <data name="LoadingVideo" xml:space="preserve">
+    <value>正在加载视频...</value>
+  </data>
+  <data name="CreatingClip" xml:space="preserve">
+    <value>正在创建片段...</value>
+  </data>
+  <data name="VideoShorterThanClip" xml:space="preserve">
+    <value>视频比片段短，将重复最后一帧。</value>
+  </data>
+  <data name="CropAreaScaledUp" xml:space="preserve">
+    <value>裁剪区域小于输出尺寸，将被放大。</value>
+  </data>
+  <data name="CropRequired" xml:space="preserve">
+    <value>输入与 {0} 不匹配，单击重新裁剪</value>
+  </data>
+  <data name="Result" xml:space="preserve">
+    <value>结果</value>
+  </data>
+  <data name="CropAudio" xml:space="preserve">
+    <value>裁剪音频</value>
+  </data>
+  <data name="SelectAudioRange" xml:space="preserve">
+    <value>选择音频范围</value>
+  </data>
+  <data name="LoadingAudio" xml:space="preserve">
+    <value>正在加载音频...</value>
+  </data>
+  <data name="AudioShorterThanClip" xml:space="preserve">
+    <value>音频比片段短，其余部分将用静音填充。</value>
+  </data>
+</root>

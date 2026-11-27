@@ -1,4 +1,7 @@
-﻿using System;
+﻿// Copyright (c) Adam Clark. All rights reserved.
+// Licensed under the Apache 2.0 License.
+using System;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
@@ -6,6 +9,8 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using TensorStack.WPF.Controls;
 using TensorStack.WPF.Image;
+using TensorStack.WPF.Resources;
+using TensorStack.WPF.Services;
 
 namespace TensorStack.WPF.Dialogs
 {
@@ -14,125 +19,124 @@ namespace TensorStack.WPF.Dialogs
     /// </summary>
     public partial class CropImageDialog : DialogControl
     {
-        private double _zoom = 100;
-        private double _scale = 1.0;
-        private int _maxWidth = 960;
-        private int _maxHeight = 448;
-        private bool _isCropped;
-        private double _cropWidth;
-        private double _cropHeight;
-        private double _imageWidth = 400;
-        private double _imageHeight = 400;
-        private double _zoomX;
-        private double _zoomY;
-        private double _zoomWidth;
-        private double _zoomHeight;
-        private int _requiredWidth;
-        private int _requiredHeight;
-        private string _imageFile;
-        private BitmapSource _sourceImage;
+        private const double MaxPreviewWidth = 640;
+        private const double MaxPreviewHeight = 420;
+        private const double MaxPreviewScale = 4;
+
+        private CropImageOptions _options = new CropImageOptions();
         private BitmapSource _internalImage;
         private WriteableBitmap _resultImage;
-        private bool _cropIsDragging;
-        private Point _cropClickPosition;
-        private TranslateTransform _cropTransform;
+        private Rect _cropArea = Rect.Empty;
+        private string _imageFile;
+        private string _statusMessage;
+        private double _previewWidth = MaxPreviewWidth;
+        private double _previewHeight = MaxPreviewWidth * 9 / 16;
         private bool _hasInitialImage;
-        private BitmapSource _initialImage;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="CropImageDialog"/> class.
         /// </summary>
-        /// <param name="logger">The logger.</param>
         public CropImageDialog()
         {
             SaveCommand = new AsyncRelayCommand(SaveAsync, CanExecuteSave);
-            CropCommand = new AsyncRelayCommand(Crop, CanExecuteCrop);
-            ResetCommand = new AsyncRelayCommand(ResetSource);
+            ResetCommand = new AsyncRelayCommand(ResetAsync, CanReset);
             InitializeComponent();
         }
 
         public AsyncRelayCommand SaveCommand { get; }
-        public AsyncRelayCommand CropCommand { get; }
         public AsyncRelayCommand ResetCommand { get; }
 
+        public int SourceWidth => _internalImage?.PixelWidth ?? 0;
+        public int SourceHeight => _internalImage?.PixelHeight ?? 0;
+        public int ResultWidth => GetResultSize().Width;
+        public int ResultHeight => GetResultSize().Height;
+        public double CropAspectRatio => ResultHeight > 0 ? (double)ResultWidth / ResultHeight : 0;
+        public string SourceText => _internalImage == null ? null : $"{SourceWidth} x {SourceHeight}";
+        public string ResultText => ResultWidth > 0 ? $"{ResultWidth} x {ResultHeight}" : null;
+        public string CropText => _cropArea.IsEmpty ? null : $"{Math.Round(_cropArea.Width)} x {Math.Round(_cropArea.Height)}";
+
+        /// <summary>
+        /// Gets the image that is cropped, the image the dialog was given or the image file that was chosen in it.
+        /// </summary>
         public BitmapSource InternalImage
         {
             get { return _internalImage; }
-            set { _internalImage = value; NotifyPropertyChanged(); }
+            private set { SetProperty(ref _internalImage, value); }
         }
 
-        public BitmapSource SourceImage
-        {
-            get { return _sourceImage; }
-            set { _sourceImage = value; NotifyPropertyChanged(); }
-        }
-
+        /// <summary>
+        /// Gets or sets the image file that is cropped, chosen in the dialog when it is not given an image.
+        /// </summary>
         public string ImageFile
         {
             get { return _imageFile; }
-            set { _imageFile = value; NotifyPropertyChanged(); LoadImage(); }
-        }
-
-        public double ImageWidth
-        {
-            get { return _imageWidth; }
-            set { _imageWidth = value; NotifyPropertyChanged(); }
-        }
-
-        public double ImageHeight
-        {
-            get { return _imageHeight; }
-            set { _imageHeight = value; NotifyPropertyChanged(); }
-        }
-
-        public double ZoomWidth
-        {
-            get { return _zoomWidth; }
-            set { _zoomWidth = value; NotifyPropertyChanged(); }
-        }
-
-        public double ZoomHeight
-        {
-            get { return _zoomHeight; }
-            set { _zoomHeight = value; NotifyPropertyChanged(); }
-        }
-
-        public bool IsCropped
-        {
-            get { return _isCropped; }
-            set { _isCropped = value; NotifyPropertyChanged(); }
+            set
+            {
+                if (SetProperty(ref _imageFile, value))
+                    SetImage(LoadImageFile(value), !string.IsNullOrEmpty(value));
+            }
         }
 
         public bool HasInitialImage
         {
             get { return _hasInitialImage; }
-            set { _hasInitialImage = value; NotifyPropertyChanged(); }
+            private set { SetProperty(ref _hasInitialImage, value); }
+        }
+
+        /// <summary>
+        /// Gets or sets the area of the image the result is made from, in pixels of the image.
+        /// </summary>
+        public Rect CropArea
+        {
+            get { return _cropArea; }
+            set
+            {
+                if (!SetProperty(ref _cropArea, value))
+                    return;
+
+                NotifyPropertyChanged(nameof(CropText));
+                NotifyPropertyChanged(nameof(ResultText));
+                UpdateStatus();
+            }
+        }
+
+        public double PreviewWidth
+        {
+            get { return _previewWidth; }
+            private set { SetProperty(ref _previewWidth, value); }
+        }
+
+        public double PreviewHeight
+        {
+            get { return _previewHeight; }
+            private set { SetProperty(ref _previewHeight, value); }
+        }
+
+        public string StatusMessage
+        {
+            get { return _statusMessage; }
+            private set { SetProperty(ref _statusMessage, value); }
         }
 
 
         /// <summary>
-        /// Initializes the specified the Dialog.
+        /// Shows the dialog to crop an image: an area of it, scaled to the size of the options.
         /// </summary>
-        /// <param name="width">The width.</param>
-        /// <param name="height">The height.</param>
-        public Task<bool> ShowDialogAsync(int requiredWidth, int requiredHeight, BitmapSource initialImage = null)
+        /// <param name="image">The image, null to choose an image file in the dialog.</param>
+        /// <param name="options">The options, the size the image is cropped to, null for the defaults.</param>
+        /// <returns><c>true</c> if the image was cropped, it is read with <see cref="GetImageResult"/>.</returns>
+        public Task<bool> ShowDialogAsync(BitmapSource image, CropImageOptions options = default)
         {
-            _requiredWidth = requiredWidth;
-            _requiredHeight = requiredHeight;
-            if (initialImage != null)
-            {
-                HasInitialImage = true;
-                _initialImage = initialImage;
-                LoadImage();
-            }
+            _options = options ?? new CropImageOptions();
+            HasInitialImage = image != null;
+            SetImage(image, false);
             return ShowDialogAsync();
         }
 
 
         /// <summary>
-        /// Gets the image.
+        /// Gets the cropped image, null if the dialog was cancelled.
         /// </summary>
-        /// <returns></returns>
         public WriteableBitmap GetImageResult()
         {
             return _resultImage?.Clone();
@@ -140,244 +144,178 @@ namespace TensorStack.WPF.Dialogs
 
 
         /// <summary>
-        /// Saves the cropped image.
+        /// Crops the image and closes the dialog.
         /// </summary>
         protected override async Task SaveAsync()
         {
-            if (!IsCropped)
-                await Crop();
-
-            await base.SaveAsync();
-        }
-
-
-        /// <summary>
-        /// Determines whether this instance can execute Done.
-        /// </summary>
-        /// <returns>
-        ///   <c>true</c> if this instance can execute Done; otherwise, <c>false</c>.
-        /// </returns>
-        protected override bool CanExecuteSave()
-        {
-            return IsCropped || CanExecuteCrop();
-        }
-
-
-        /// <summary>
-        /// Crops this SourceImage.
-        /// </summary>
-        /// <returns></returns>
-        private Task Crop()
-        {
-            _resultImage = CropAndResizeImage();
-            Reset();
-            IsCropped = true;
-            ImageWidth = _cropWidth;
-            ImageHeight = _cropHeight;
-            ZoomWidth = _cropWidth;
-            ZoomHeight = _cropHeight;
-            SourceImage = _resultImage;
-            // Set ResultImage to the Image control
-            return Task.CompletedTask;
-        }
-
-
-        /// <summary>
-        /// Determines whether this instance can execute Crop.
-        /// </summary>
-        /// <returns>
-        ///   <c>true</c> if this instance can execute Crop; otherwise, <c>false</c>.
-        /// </returns>
-        private bool CanExecuteCrop()
-        {
-            return (!string.IsNullOrEmpty(ImageFile) || HasInitialImage) && !IsCropped;
-        }
-
-
-        /// <summary>
-        /// Loads the image.
-        /// </summary>
-        private void LoadImage()
-        {
-            Reset();
-            InternalImage = _hasInitialImage
-                ? _initialImage.Clone()
-                : ImageService.LoadFromFile(_imageFile);
-            var actualWidth = (double)_internalImage.PixelWidth;
-            var actualHeight = (double)_internalImage.PixelHeight;
-
-            // Scale Image
-            double scaleX = _maxWidth / actualWidth;
-            double scaleY = _maxHeight / actualHeight;
-            _scale = Math.Min(scaleX, scaleY);
-            ImageWidth = actualWidth * _scale;
-            ImageHeight = actualHeight * _scale;
-
-            // Scale Crop Rectangle
-            var cropScaleX = ImageWidth / _requiredWidth;
-            var cropScaleY = ImageHeight / _requiredHeight;
-            var cropScale = Math.Min(cropScaleX, cropScaleY);
-            _cropWidth = _requiredWidth * cropScale;
-            _cropHeight = _requiredHeight * cropScale;
-
-            ZoomWidth = _cropWidth;
-            ZoomHeight = _cropHeight;
-            CropFrame.RenderTransform = new TranslateTransform((ImageWidth - ZoomWidth) / 2, (ImageHeight - ZoomHeight) / 2);
-            HandleZoom();
-        }
-
-
-        /// <summary>
-        /// Resets this instance.
-        /// </summary>
-        private void Reset()
-        {
-            _zoom = 100;
-            _zoomX = 0;
-            _zoomY = 0;
-            _scale = 1;
-            IsCropped = false;
-            _cropTransform = new TranslateTransform(0, 0);
-            CropFrame.RenderTransform = new TranslateTransform(0, 0);
-        }
-
-
-        /// <summary>
-        /// Resets the source image.
-        /// </summary>
-        /// <returns></returns>
-        private Task ResetSource()
-        {
-            LoadImage();
-            return Task.CompletedTask;
-        }
-
-
-        /// <summary>
-        /// Crops and resize image.
-        /// </summary>
-        /// <returns></returns>
-        private WriteableBitmap CropAndResizeImage()
-        {
-            var zoom = _zoom / 100.0;
-            var rect = new Int32Rect
-            {
-                X = (int)Math.Max(_zoomX / _scale, 0),
-                Y = (int)Math.Max(_zoomY / _scale, 0),
-                Width = (int)Math.Min((_cropWidth * zoom) / _scale, _internalImage.PixelWidth),
-                Height = (int)Math.Min((_cropHeight * zoom) / _scale, _internalImage.PixelHeight)
-            };
-
             try
             {
-                var croppedBitmap = new CroppedBitmap(_internalImage, rect);
-                double scaleX = (double)_requiredWidth / croppedBitmap.PixelWidth;
-                double scaleY = (double)_requiredHeight / croppedBitmap.PixelHeight;
-                var scaleTransform = new ScaleTransform(scaleX, scaleY);
-                return new WriteableBitmap(new TransformedBitmap(croppedBitmap, scaleTransform));
+                _resultImage = CropImage();
+                await base.SaveAsync();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[CropImageDialog] Failed to crop image: {ex.Message}");
+                _resultImage = null;
+                await DialogService.ShowErrorAsync(Errors.CropErrorTitle, ex.Message);
+            }
+        }
+
+
+        /// <summary>
+        /// Determines whether there is an image to crop.
+        /// </summary>
+        protected override bool CanExecuteSave()
+        {
+            return _internalImage != null;
+        }
+
+
+        /// <summary>
+        /// Resets the area of the image the result is made from.
+        /// </summary>
+        private Task ResetAsync()
+        {
+            CropControl.Reset();
+            return Task.CompletedTask;
+        }
+
+
+        /// <summary>
+        /// Determines whether the area of the image can be reset.
+        /// </summary>
+        private bool CanReset()
+        {
+            return _internalImage != null;
+        }
+
+
+        /// <summary>
+        /// Sets the image that is cropped, the preview takes its shape and the area is reset.
+        /// </summary>
+        /// <param name="image">The image, null for none.</param>
+        /// <param name="isFailureShown">if set to <c>true</c> a notice is shown when there is no image.</param>
+        private void SetImage(BitmapSource image, bool isFailureShown)
+        {
+            // Preview, the image is shown whole inside the largest preview
+            if (image != null)
+            {
+                var scale = Math.Min(MaxPreviewScale, Math.Min(MaxPreviewWidth / image.PixelWidth, MaxPreviewHeight / image.PixelHeight));
+                PreviewWidth = Math.Max(1, Math.Round(image.PixelWidth * scale));
+                PreviewHeight = Math.Max(1, Math.Round(image.PixelHeight * scale));
+            }
+
+            // Image
+            _cropArea = Rect.Empty;
+            InternalImage = image;
+            NotifyPropertyChanged(nameof(SourceWidth));
+            NotifyPropertyChanged(nameof(SourceHeight));
+            NotifyPropertyChanged(nameof(SourceText));
+            NotifyPropertyChanged(nameof(ResultWidth));
+            NotifyPropertyChanged(nameof(ResultHeight));
+            NotifyPropertyChanged(nameof(ResultText));
+            NotifyPropertyChanged(nameof(CropAspectRatio));
+
+            // Area, the largest in the center of the image
+            CropControl.Reset();
+            _cropArea = CropControl.Area;
+            NotifyPropertyChanged(nameof(CropText));
+            StatusMessage = image == null && isFailureShown ? Errors.ImageLoadFailed : null;
+            UpdateStatus();
+            CommandManager.InvalidateRequerySuggested();
+        }
+
+
+        /// <summary>
+        /// Gets the size the image is cropped to, a size with only a width or a height keeps the shape of the image.
+        /// </summary>
+        private (int Width, int Height) GetResultSize()
+        {
+            var width = Math.Max(0, _options.Width);
+            var height = Math.Max(0, _options.Height);
+            if ((width > 0 && height > 0) || _internalImage == null)
+                return (width, height);
+            if (width > 0)
+                return (width, Math.Max(1, (int)Math.Round((double)SourceHeight * width / SourceWidth)));
+            if (height > 0)
+                return (Math.Max(1, (int)Math.Round((double)SourceWidth * height / SourceHeight)), height);
+
+            // No size, the result is the area as it is
+            return _cropArea.IsEmpty
+                ? (SourceWidth, SourceHeight)
+                : (Math.Max(1, (int)Math.Round(_cropArea.Width)), Math.Max(1, (int)Math.Round(_cropArea.Height)));
+        }
+
+
+        /// <summary>
+        /// Shows a notice when the area the result is made from is smaller than the result.
+        /// </summary>
+        private void UpdateStatus()
+        {
+            if (_internalImage == null)
+                return;
+
+            StatusMessage = !_cropArea.IsEmpty && _options.Width > 0 && Math.Round(_cropArea.Width) < ResultWidth
+                ? Default.CropAreaScaledUp
+                : null;
+        }
+
+
+        /// <summary>
+        /// Crops the area out of the image and scales it to the size of the result.
+        /// </summary>
+        private WriteableBitmap CropImage()
+        {
+            // Area, in whole pixels inside the image
+            var area = _cropArea.IsEmpty ? new Rect(0, 0, SourceWidth, SourceHeight) : _cropArea;
+            var width = Math.Clamp((int)Math.Round(area.Width), 1, SourceWidth);
+            var height = Math.Clamp((int)Math.Round(area.Height), 1, SourceHeight);
+            var x = Math.Clamp((int)Math.Round(area.X), 0, SourceWidth - width);
+            var y = Math.Clamp((int)Math.Round(area.Y), 0, SourceHeight - height);
+            var croppedBitmap = new CroppedBitmap(_internalImage, new Int32Rect(x, y, width, height));
+
+            // Size
+            var resultSize = GetResultSize();
+            if (resultSize.Width <= 0 || resultSize.Height <= 0 || (resultSize.Width == width && resultSize.Height == height))
+                return new WriteableBitmap(croppedBitmap);
+
+            var scaleTransform = new ScaleTransform((double)resultSize.Width / width, (double)resultSize.Height / height);
+            return new WriteableBitmap(new TransformedBitmap(croppedBitmap, scaleTransform));
+        }
+
+
+        /// <summary>
+        /// Loads the image file, null if the file is missing or is not an image.
+        /// </summary>
+        /// <param name="filename">The filename.</param>
+        private static BitmapSource LoadImageFile(string filename)
+        {
+            try
+            {
+                return ImageService.LoadFromFile(filename);
             }
             catch (Exception)
             {
-                DialogResult = false;
                 return null;
             }
         }
+    }
 
+
+    /// <summary>
+    /// The options of an image crop: the size the image is cropped to, for the model that receives it.
+    /// </summary>
+    public sealed record CropImageOptions
+    {
+        /// <summary>
+        /// Gets the width of the result, zero for the width of the area that is chosen.
+        /// An area of the shape of the result is chosen in the image and scaled to the size.
+        /// </summary>
+        public int Width { get; init; }
 
         /// <summary>
-        /// Gets the crop transfrom.
+        /// Gets the height of the result, zero for the height of the area that is chosen.
         /// </summary>
-        /// <returns></returns>
-        private TranslateTransform GetCropTransfrom()
-        {
-            return CropFrame.RenderTransform as TranslateTransform;
-        }
-
-
-        /// <summary>
-        /// Handles the zoom.
-        /// </summary>
-        /// <param name="delta">The delta.</param>
-        private void HandleZoom(int delta = 1)
-        {
-            var isZoomIn = delta > 0;
-            var currentZoom = _zoom;
-            var newZoom = isZoomIn
-                ? Math.Min(++currentZoom, 500)
-                : Math.Max(--currentZoom, -90);
-
-            var transform = GetCropTransfrom();
-            var zoomWidth = (_cropWidth / 100.0) * newZoom;
-            var zoomHeight = (_cropHeight / 100.0) * newZoom;
-            var zoomX = transform.X + ((ZoomWidth - zoomWidth) / 2);
-            var zoomY = transform.Y + ((ZoomHeight - zoomHeight) / 2);
-            var outOfBounds = zoomX + CropFrame.ActualWidth > ImageWidth || zoomY + CropFrame.ActualHeight > ImageHeight || transform.X < 0 || transform.Y < 0;
-            if (isZoomIn && outOfBounds)
-                return;
-
-            _zoomX = zoomX;
-            _zoomY = zoomY;
-            _zoom = newZoom;
-            ZoomWidth = zoomWidth;
-            ZoomHeight = zoomHeight;
-            CropFrame.RenderTransform = new TranslateTransform(_zoomX, _zoomY);
-        }
-
-
-        /// <summary>
-        /// Handles the MouseLeftButtonDown event of the CropFrame control.
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The <see cref="MouseButtonEventArgs"/> instance containing the event data.</param>
-        private void CropFrame_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-        {
-            _cropTransform = GetCropTransfrom();
-            _cropIsDragging = true;
-            _cropClickPosition = e.GetPosition(this);
-            CropFrame.CaptureMouse();
-        }
-
-
-        /// <summary>
-        /// Handles the MouseLeftButtonUp event of the CropFrame control.
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The <see cref="MouseButtonEventArgs"/> instance containing the event data.</param>
-        private void CropFrame_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
-        {
-            _cropIsDragging = false;
-            CropFrame.ReleaseMouseCapture();
-        }
-
-
-
-        /// <summary>
-        /// Handles the MouseMove event of the CropFrame control.
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The <see cref="MouseEventArgs"/> instance containing the event data.</param>
-        private void CropFrame_MouseMove(object sender, MouseEventArgs e)
-        {
-            if (!_cropIsDragging)
-                return;
-
-            Point currentPosition = e.GetPosition(this);
-            var x = _cropTransform.X + (currentPosition.X - _cropClickPosition.X);
-            var y = _cropTransform.Y + (currentPosition.Y - _cropClickPosition.Y);
-            _zoomX = Math.Max(0, Math.Min(x, ImageWidth - ZoomWidth));
-            _zoomY = Math.Max(0, Math.Min(y, ImageHeight - ZoomHeight));
-            CropFrame.RenderTransform = new TranslateTransform(_zoomX, _zoomY);
-        }
-
-
-        /// <summary>
-        /// Handles the MouseWheel event of the CropFrame control.
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The <see cref="MouseWheelEventArgs"/> instance containing the event data.</param>
-        private void CropFrame_MouseWheel(object sender, MouseWheelEventArgs e)
-        {
-            HandleZoom(e.Delta);
-        }
+        public int Height { get; init; }
     }
 }

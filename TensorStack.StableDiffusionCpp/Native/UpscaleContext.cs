@@ -1,6 +1,8 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Threading;
-using System.Threading.Tasks;
+using TensorStack.Common;
 using TensorStack.Common.Tensor;
 using TensorStack.StableDiffusionCpp.Common;
 
@@ -8,8 +10,10 @@ namespace TensorStack.StableDiffusionCpp.Native
 {
     internal unsafe sealed class UpscaleContext : IDisposable
     {
+        private const long TensorLimit = 256L * 1024 * 1024;
+        private readonly UpscaleOptions _options;
         private readonly UpscaleImageSafeHandle _upscaleImageHandle;
-        private readonly UpscaleVideoSafeHandle _upscaleVideoHandle;
+        private readonly DiffusionGraphSafeHandle _upscaleVideoHandle;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="UpscaleContext"/> class.
@@ -17,13 +21,21 @@ namespace TensorStack.StableDiffusionCpp.Native
         /// <param name="options">The options.</param>
         public UpscaleContext(UpscaleOptions options)
         {
+            _options = options;
             if (!string.IsNullOrEmpty(options.ModelPath))
             {
                 _upscaleImageHandle = new UpscaleImageSafeHandle(options);
             }
             else
             {
-                _upscaleVideoHandle = new UpscaleVideoSafeHandle(options);
+                if (!File.Exists(options.DiffusionModelPath))
+                    throw new FileNotFoundException("Video upscale diffusion model not found", options.DiffusionModelPath);
+                if (!File.Exists(options.VaePath))
+                    throw new FileNotFoundException("Video upscale VAE not found", options.VaePath);
+
+                DefaultVideoOptions = new UpscaleVideoOptions();
+                DiffusionGraphSafeHandle.Check(VideoUpscaleScript.Create(options, DefaultVideoOptions.Seed, DefaultVideoOptions.WindowSize));
+                _upscaleVideoHandle = new DiffusionGraphSafeHandle(options.Threads);
             }
         }
 
@@ -35,7 +47,7 @@ namespace TensorStack.StableDiffusionCpp.Native
         /// <summary>
         /// Gets the default video upscale options.
         /// </summary>
-        public UpscaleVideoOptions DefaultVideoOptions => _upscaleVideoHandle?.DefaultOptions;
+        public UpscaleVideoOptions DefaultVideoOptions { get; }
 
         /// <summary>
         /// Determines whether image upscale is supported.
@@ -127,38 +139,51 @@ namespace TensorStack.StableDiffusionCpp.Native
         /// </summary>
         /// <param name="videoSequence">The video sequence.</param>
         /// <param name="options">The options.</param>
+        /// <param name="progressCallback">The progress callback, completed and total windows.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        public VideoSequence UpscaleVideo(VideoSequence videoSequence, UpscaleVideoOptions options = default, CancellationToken cancellationToken = default)
+        public VideoSequence UpscaleVideo(VideoSequence videoSequence, UpscaleVideoOptions options = default, Action<int, int> progressCallback = null, CancellationToken cancellationToken = default)
         {
-            // Upscaling requires RGB frames
-            var unmanaged = videoSequence.Frames.ToUnmanaged(3);
-            try
-            {
-                var videoFrames = UpscaleVideoInternal(unmanaged, (int)videoSequence.FrameRate, options, cancellationToken);
-                return new VideoSequence(videoFrames, videoSequence.FrameRate, videoSequence.Audio);
-            }
-            finally
-            {
-                NativeApi.sd_tensor_free(unmanaged);
-            }
+            var videoFrames = UpscaleVideo(videoSequence.Frames, options, progressCallback, cancellationToken);
+            return new VideoSequence(videoFrames, videoSequence.FrameRate, videoSequence.Audio);
         }
 
 
         /// <summary>
-        /// Upscales the video of an unmanaged result.
+        /// Upscales managed video frames, one window at a time so each tensor stays within the library limit.
+        /// The models are loaded by the first window and reused by the rest.
         /// </summary>
-        /// <param name="result">The video result, borrowed.</param>
+        /// <param name="videoFrames">The video frames, all the same size.</param>
         /// <param name="options">The options.</param>
+        /// <param name="progressCallback">The progress callback, completed and total windows.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        /// <exception cref="System.Exception">Failed to read video result</exception>
-        internal ImageTensor[] UpscaleVideo(NativeApi.sd_result_t* result, UpscaleVideoOptions options = default, CancellationToken cancellationToken = default)
+        public ImageTensor[] UpscaleVideo(ImageTensor[] videoFrames, UpscaleVideoOptions options = default, Action<int, int> progressCallback = null, CancellationToken cancellationToken = default)
         {
-            // Packs the frames into a single [C,W,H,T] tensor, owned by the result
-            var video = NativeApi.sd_result_get_video(result);
-            if (video == null || video->data == null)
-                throw new Exception($"Failed to read video result: {NativeApi.GetLastError()}");
+            ArgumentNullException.ThrowIfNull(_upscaleVideoHandle);
+            if (videoFrames.IsNullOrEmpty())
+                return null;
 
-            return UpscaleVideoInternal(video->data, video->fps, options, cancellationToken);
+            options = options ?? DefaultVideoOptions;
+            var overlap = GetWindowOverlap();
+            var windowSize = GetWindowSize(videoFrames[0], options);
+            var windowStep = Math.Max(1, windowSize - overlap);
+            var windowCount = Math.Max(1, (int)Math.Ceiling((videoFrames.Length - overlap) / (double)windowStep));
+            var result = new List<ImageTensor>(videoFrames.Length);
+            using (cancellationToken.Register(_upscaleVideoHandle.Cancel))
+            {
+                for (int i = 0; i < windowCount; i++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    progressCallback?.Invoke(i, windowCount);
+
+                    var start = i * windowStep;
+                    var count = Math.Min(windowSize, videoFrames.Length - start);
+                    var source = VideoUpscaleScript.Create(_options, options.Seed + i, windowSize);
+                    var window = UpscaleWindow(source, videoFrames.AsSpan(start, count).ToArray(), cancellationToken);
+                    result.AddRange(i == 0 ? window : window.AsSpan(overlap).ToArray());
+                }
+            }
+            progressCallback?.Invoke(windowCount, windowCount);
+            return result.ToArray();
         }
 
 
@@ -190,41 +215,63 @@ namespace TensorStack.StableDiffusionCpp.Native
 
 
         /// <summary>
-        /// Upscales unmanaged video.
+        /// Upscales one window of frames.
         /// </summary>
-        /// <param name="videoFrames">The video frames [C,W,H,T], borrowed.</param>
-        /// <param name="frameRate">The frame rate.</param>
-        /// <param name="options">The options.</param>
+        /// <param name="source">The script source.</param>
+        /// <param name="windowFrames">The window frames.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        private ImageTensor[] UpscaleVideoInternal(NativeApi.sd_tensor_t* videoFrames, int frameRate, UpscaleVideoOptions options, CancellationToken cancellationToken = default)
+        /// <exception cref="System.OperationCanceledException">The upscale was cancelled</exception>
+        private ImageTensor[] UpscaleWindow(string source, ImageTensor[] windowFrames, CancellationToken cancellationToken)
         {
-            options = options ?? DefaultVideoOptions;
-            using (var parameters = options.ToUnmanaged(videoFrames, frameRate))
+            var unmanagedFrames = windowFrames.ToUnmanaged(3);
+            try
             {
-                var status = NativeApi.sd_upscale_video(_upscaleVideoHandle.GetContext(), parameters.Handle, out NativeApi.sd_result_t* unmanagedResult);
-                NativeApi.ThrowIfFailed(status, "Failed to upscale video");
+                var unmanagedResult = _upscaleVideoHandle.Run(source, VideoUpscaleScript.InputName, unmanagedFrames, VideoUpscaleScript.OutputName);
+                if (unmanagedResult == null)
+                    throw new OperationCanceledException(cancellationToken);
 
                 try
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var result = (nint)unmanagedResult;
-                    var frameCount = checked((int)NativeApi.sd_result_get_image_count(unmanagedResult));
-                    if (frameCount <= 0)
-                        return null;
-
-                    var managedVideo = new ImageTensor[frameCount];
-                    Parallel.For(0, frameCount, i =>
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        managedVideo[i] = NativeApiExtensions.ToImageTensor(NativeApi.sd_result_get_image((NativeApi.sd_result_t*)result, (nuint)i));
-                    });
-                    return managedVideo;
+                    return NativeApiExtensions.ToImageTensors(unmanagedResult);
                 }
                 finally
                 {
-                    NativeApi.sd_result_free(unmanagedResult);
+                    NativeApi.sd_tensor_free(unmanagedResult);
                 }
             }
+            finally
+            {
+                NativeApi.sd_tensor_free(unmanagedFrames);
+            }
+        }
+
+
+        /// <summary>
+        /// Gets the frames shared by consecutive windows, RelayVSR repeats one frame and drops the duplicate when joining.
+        /// </summary>
+        private int GetWindowOverlap()
+        {
+            return _options.UpscalerType == UpscalerType.RelayVSR ? 1 : 0;
+        }
+
+
+        /// <summary>
+        /// Gets the frames per window.
+        /// SeedVR2 pads each window to 4n+1 frames and its float tensors must fit the library limit, so the chunk is reduced for large outputs.
+        /// </summary>
+        /// <param name="frame">A video frame.</param>
+        /// <param name="options">The options.</param>
+        private int GetWindowSize(ImageTensor frame, UpscaleVideoOptions options)
+        {
+            if (_options.UpscalerType == UpscalerType.RelayVSR)
+                return Math.Max(2, options.WindowSize);
+
+            var factor = Math.Max(1, _options.ScaleFactor);
+            var alignedWidth = (long)Math.Ceiling(frame.Dimensions[3] * factor / 16.0) * 16;
+            var alignedHeight = (long)Math.Ceiling(frame.Dimensions[2] * factor / 16.0) * 16;
+            var frameLimit = TensorLimit / (alignedWidth * alignedHeight * 3 * sizeof(float));
+            var chunkLimit = Math.Max(0, (frameLimit - 1) / 4) * 4 + 1;
+            return (int)Math.Clamp(options.TemporalChunkSize, 1, chunkLimit);
         }
 
 

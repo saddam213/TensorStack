@@ -29,9 +29,24 @@ namespace TensorStack.AudioCpp.Common
         public AudioTensor Audio { get; init; }
 
         /// <summary>
+        /// Gets the sample rate of the audio that will be streamed, zero if the request is not a stream.
+        /// </summary>
+        public int StreamSampleRate { get; init; }
+
+        /// <summary>
+        /// Gets the channels of the audio that will be streamed, zero if the request is not a stream.
+        /// </summary>
+        public int StreamChannels { get; init; }
+
+        /// <summary>
         /// Gets the speaker reference audio.
         /// </summary>
         public AudioTensor VoiceAudio { get; init; }
+
+        /// <summary>
+        /// Gets the reference audio, passed to audio.cpp as a WAV file in the reference_audio request option.
+        /// </summary>
+        public AudioTensor ReferenceAudio { get; init; }
 
         /// <summary>
         /// Gets the built-in voice id.

@@ -3,7 +3,6 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Threading.Tasks;
-using TensorStack.AudioCpp.Common;
 using TensorStack.AudioCpp.Native;
 using TensorStack.Common;
 using TensorStack.Common.Common;
@@ -139,7 +138,7 @@ namespace TensorStack.AudioCpp
             var tempDirectory = Path.Combine(directory, "temp");
             try
             {
-                if (status == BackendStatus.Update || status == BackendStatus.Rebuild || status == BackendStatus.Reinstall)
+                if (status == BackendStatus.Update || status == BackendStatus.Reinstall)
                 {
                     LogProgress("Uninstall Environment...");
                     FileHelper.DeleteDirectory(directory);
@@ -268,22 +267,22 @@ namespace TensorStack.AudioCpp
                 VendorType.Nvidia => new BackendConfig
                 {
                     Name = "cuda",
-                    Version = "95",
+                    Version = "96",
                     Directory = "AudioCpp",
                     Requirements =
                     [
-                        "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.5/audio-v0.9.5-lib-windows-x64-cuda12.4.zip",
-                        "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.5/audio-v0.9.5-cudart-windows-x64-cuda12.4.zip"
+                        "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.6/audio-v0.9.6-lib-windows-x64-cuda12.4.zip",
+                        "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.6/audio-v0.9.6-cudart-windows-x64-cuda12.4.zip"
                     ]
                 },
                 _ => new BackendConfig
                 {
                     Name = "vulkan",
-                    Version = "95",
+                    Version = "96",
                     Directory = "AudioCpp",
                     Requirements =
                     [
-                        "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.5/audio-v0.9.5-lib-windows-x64-vulkan-portable.zip"
+                        "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.6/audio-v0.9.6-lib-windows-x64-vulkan-portable.zip"
                     ]
                 },
             };

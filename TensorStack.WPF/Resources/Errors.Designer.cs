@@ -61,6 +61,60 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The audio could not be opened..
+        /// </summary>
+        public static string AudioLoadFailed {
+            get {
+                return ResourceManager.GetString("AudioLoadFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No camera was found. Connect a camera and try again..
+        /// </summary>
+        public static string CameraNotFound {
+            get {
+                return ResourceManager.GetString("CameraNotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The camera could not be started. Check that another app is not using it and that camera access is allowed in the Windows privacy settings..
+        /// </summary>
+        public static string CameraStartFailed {
+            get {
+                return ResourceManager.GetString("CameraStartFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Nothing was recorded..
+        /// </summary>
+        public static string CaptureEmpty {
+            get {
+                return ResourceManager.GetString("CaptureEmpty", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Capture Error.
+        /// </summary>
+        public static string CaptureErrorTitle {
+            get {
+                return ResourceManager.GetString("CaptureErrorTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Crop Error.
+        /// </summary>
+        public static string CropErrorTitle {
+            get {
+                return ResourceManager.GetString("CropErrorTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Directory does not exist.
         /// </summary>
         public static string DirectoryNotExists {
@@ -70,20 +124,56 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Queried file headers returned 0 bytes.
-        /// </summary>
-        public static string DownloadQueriedZero {
-            get {
-                return ResourceManager.GetString("DownloadQueriedZero", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to File does not exist.
         /// </summary>
         public static string FileNotExists {
             get {
                 return ResourceManager.GetString("FileNotExists", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The file '{0}' does not exist..
+        /// </summary>
+        public static string FileNotExistsFormat {
+            get {
+                return ResourceManager.GetString("FileNotExistsFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Generate Error.
+        /// </summary>
+        public static string GenerateErrorTitle {
+            get {
+                return ResourceManager.GetString("GenerateErrorTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The image could not be opened..
+        /// </summary>
+        public static string ImageLoadFailed {
+            get {
+                return ResourceManager.GetString("ImageLoadFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No microphone was found. Connect a recording device and try again..
+        /// </summary>
+        public static string MicrophoneNotFound {
+            get {
+                return ResourceManager.GetString("MicrophoneNotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The microphone could not be started. Check that microphone access is allowed in the Windows privacy settings..
+        /// </summary>
+        public static string MicrophoneStartFailed {
+            get {
+                return ResourceManager.GetString("MicrophoneStartFailed", resourceCulture);
             }
         }
         
@@ -102,6 +192,15 @@ namespace TensorStack.WPF.Resources {
         public static string NavigateToUrl {
             get {
                 return ResourceManager.GetString("NavigateToUrl", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The video could not be opened..
+        /// </summary>
+        public static string VideoLoadFailed {
+            get {
+                return ResourceManager.GetString("VideoLoadFailed", resourceCulture);
             }
         }
         

@@ -15,7 +15,9 @@ using System.Windows.Threading;
 using TensorStack.Common;
 using TensorStack.Common.Video;
 using TensorStack.Media.Video;
+using TensorStack.WPF.Dialogs;
 using TensorStack.WPF.Image;
+using TensorStack.WPF.Resources;
 using TensorStack.WPF.Services;
 using TensorStack.WPF.Utils;
 
@@ -50,6 +52,7 @@ namespace TensorStack.WPF.Controls
         public VideoStreamElement()
         {
             _progressTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Normal, UpdateProgress, Dispatcher);
+            _progressTimer.Stop();
             VideoFrames = new ObservableCollection<VideoFrame>();
             ClearCommand = new AsyncRelayCommand(ClearAsync, CanClear);
             PlayCommand = new AsyncRelayCommand(PlayAsync, CanSaveSource);
@@ -62,6 +65,8 @@ namespace TensorStack.WPF.Controls
             CopySourceCommand = new AsyncRelayCommand(CopySourceAsync, CanCopySource);
             CopyOverlayCommand = new AsyncRelayCommand(CopyOverlayAsync, CanCopyOverlay);
             PasteSourceCommand = new AsyncRelayCommand(PasteSourceAsync, CanPasteSource);
+            CaptureSourceCommand = new AsyncRelayCommand(CaptureSourceAsync, CanCaptureSource);
+            CropSourceCommand = new AsyncRelayCommand(CropSourceAsync, CanCropSource);
             ChangeViewCommand = new AsyncRelayCommand<bool>(ChangeViewAsync, CanChangeView);
             SaveVideoFrameCommand = new AsyncRelayCommand<int>(SaveVideoFrameAsync);
             CopyVideoFrameCommand = new AsyncRelayCommand<int>(CopyVideoFrameAsync);
@@ -75,6 +80,12 @@ namespace TensorStack.WPF.Controls
         public static readonly DependencyProperty SplitterVisibilityProperty = DependencyProperty.Register(nameof(SplitterVisibility), typeof(SplitterVisibility), typeof(VideoStreamElement), new PropertyMetadata<VideoStreamElement>((c) => c.OnValueChanged()));
         public static readonly DependencyProperty SplitterDirectionProperty = DependencyProperty.Register(nameof(SplitterDirection), typeof(SplitterDirection), typeof(VideoStreamElement), new PropertyMetadata<VideoStreamElement>((c) => c.OnValueChanged()));
         public static readonly DependencyProperty IsLoadEnabledProperty = DependencyProperty.Register(nameof(IsLoadEnabled), typeof(bool), typeof(VideoStreamElement), new PropertyMetadata(true));
+        public static readonly DependencyProperty IsCaptureEnabledProperty = DependencyProperty.Register(nameof(IsCaptureEnabled), typeof(bool), typeof(VideoStreamElement), new PropertyMetadata(true));
+        public static readonly DependencyProperty IsCropEnabledProperty = DependencyProperty.Register(nameof(IsCropEnabled), typeof(bool), typeof(VideoStreamElement), new PropertyMetadata<VideoStreamElement>((c) => c.OnCropChanged()));
+        public static readonly DependencyProperty CaptureWidthProperty = DependencyProperty.Register(nameof(CaptureWidth), typeof(int), typeof(VideoStreamElement), new PropertyMetadata<VideoStreamElement>((c) => c.OnCropChanged()));
+        public static readonly DependencyProperty CaptureHeightProperty = DependencyProperty.Register(nameof(CaptureHeight), typeof(int), typeof(VideoStreamElement), new PropertyMetadata<VideoStreamElement>((c) => c.OnCropChanged()));
+        public static readonly DependencyProperty CaptureFrameRateProperty = DependencyProperty.Register(nameof(CaptureFrameRate), typeof(float), typeof(VideoStreamElement), new PropertyMetadata<VideoStreamElement>((c) => c.OnCropChanged()));
+        public static readonly DependencyProperty CaptureFrameCountProperty = DependencyProperty.Register(nameof(CaptureFrameCount), typeof(int), typeof(VideoStreamElement), new PropertyMetadata<VideoStreamElement>((c) => c.OnCropChanged()));
         public static readonly DependencyProperty IsSaveEnabledProperty = DependencyProperty.Register(nameof(IsSaveEnabled), typeof(bool), typeof(VideoStreamElement), new PropertyMetadata(true));
         public static readonly DependencyProperty IsRemoveEnabledProperty = DependencyProperty.Register(nameof(IsRemoveEnabled), typeof(bool), typeof(VideoStreamElement), new PropertyMetadata(true));
         public static readonly DependencyProperty IsLoadOverlayEnabledProperty = DependencyProperty.Register(nameof(IsLoadOverlayEnabled), typeof(bool), typeof(VideoStreamElement));
@@ -95,6 +106,8 @@ namespace TensorStack.WPF.Controls
         public AsyncRelayCommand SaveSourceCommand { get; }
         public AsyncRelayCommand CopySourceCommand { get; }
         public AsyncRelayCommand PasteSourceCommand { get; }
+        public AsyncRelayCommand CaptureSourceCommand { get; }
+        public AsyncRelayCommand CropSourceCommand { get; }
         public AsyncRelayCommand<bool> ChangeViewCommand { get; }
         public AsyncRelayCommand<int> SaveVideoFrameCommand { get; }
         public AsyncRelayCommand<int> CopyVideoFrameCommand { get; }
@@ -107,6 +120,20 @@ namespace TensorStack.WPF.Controls
         public ObservableCollection<VideoFrame> VideoFrames { get; }
         public bool HasSourceVideo => Source != null;
         public bool HasOverlayVideo => OverlaySource != null;
+
+        /// <summary>
+        /// Gets a value indicating whether the source no longer matches the capture size, frame rate or frame count, so it needs to be cropped again.
+        /// </summary>
+        public bool IsCropRequired => IsCropEnabled && HasSourceVideo
+            && ((CaptureWidth > 0 && Source.Width != CaptureWidth)
+            || (CaptureHeight > 0 && Source.Height != CaptureHeight)
+            || (CaptureFrameRate > 0 && Math.Abs(Source.FrameRate - CaptureFrameRate) > 0.01f)
+            || (CaptureFrameCount > 0 && Source.FrameCount != CaptureFrameCount));
+
+        /// <summary>
+        /// Gets the message shown when the source needs to be cropped again.
+        /// </summary>
+        public string CropRequiredMessage => string.Format(Default.CropRequired, GetCropText());
 
         public IUIConfiguration Configuration
         {
@@ -148,6 +175,57 @@ namespace TensorStack.WPF.Controls
         {
             get { return (bool)GetValue(IsLoadEnabledProperty); }
             set { SetValue(IsLoadEnabledProperty, value); }
+        }
+
+        public bool IsCaptureEnabled
+        {
+            get { return (bool)GetValue(IsCaptureEnabledProperty); }
+            set { SetValue(IsCaptureEnabledProperty, value); }
+        }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the source can be cropped to a clip, off unless the view turns it on as its button takes room on the toolbar.
+        /// </summary>
+        public bool IsCropEnabled
+        {
+            get { return (bool)GetValue(IsCropEnabledProperty); }
+            set { SetValue(IsCropEnabledProperty, value); }
+        }
+
+        /// <summary>
+        /// Gets or sets the width a video is captured or cropped at, zero for the size of the camera or the video.
+        /// </summary>
+        public int CaptureWidth
+        {
+            get { return (int)GetValue(CaptureWidthProperty); }
+            set { SetValue(CaptureWidthProperty, value); }
+        }
+
+        /// <summary>
+        /// Gets or sets the height a video is captured or cropped at, zero for the size of the camera or the video.
+        /// </summary>
+        public int CaptureHeight
+        {
+            get { return (int)GetValue(CaptureHeightProperty); }
+            set { SetValue(CaptureHeightProperty, value); }
+        }
+
+        /// <summary>
+        /// Gets or sets the frame rate a video is captured or cropped at, zero for the frame rate of the camera or the video.
+        /// </summary>
+        public float CaptureFrameRate
+        {
+            get { return (float)GetValue(CaptureFrameRateProperty); }
+            set { SetValue(CaptureFrameRateProperty, value); }
+        }
+
+        /// <summary>
+        /// Gets or sets the exact number of frames a video is captured or cropped with, zero for any length.
+        /// </summary>
+        public int CaptureFrameCount
+        {
+            get { return (int)GetValue(CaptureFrameCountProperty); }
+            set { SetValue(CaptureFrameCountProperty, value); }
         }
 
         public bool IsSaveEnabled
@@ -282,6 +360,7 @@ namespace TensorStack.WPF.Controls
         /// </summary>
         private async Task OnValueChanged()
         {
+            NotifyCropChanged();
             await StopAsync();
 
             VideoControl.Source = default;
@@ -325,6 +404,41 @@ namespace TensorStack.WPF.Controls
             {
                 await PlayAsync();
             }
+        }
+
+
+        /// <summary>
+        /// Called when the crop options have changed.
+        /// </summary>
+        private Task OnCropChanged()
+        {
+            NotifyCropChanged();
+            return Task.CompletedTask;
+        }
+
+
+        /// <summary>
+        /// Notifies that the crop state has changed.
+        /// </summary>
+        private void NotifyCropChanged()
+        {
+            NotifyPropertyChanged(nameof(IsCropRequired));
+            NotifyPropertyChanged(nameof(CropRequiredMessage));
+        }
+
+
+        /// <summary>
+        /// Gets the size, frame rate and frame count the source is cropped to.
+        /// </summary>
+        /// <returns>The crop text.</returns>
+        private string GetCropText()
+        {
+            var cropText = $"{CaptureWidth} x {CaptureHeight}";
+            if (CaptureFrameRate > 0)
+                cropText += $" @ {CaptureFrameRate:0.##} fps";
+            if (CaptureFrameCount > 0)
+                cropText += $", {CaptureFrameCount} {Default.Frames}";
+            return cropText;
         }
 
 
@@ -375,6 +489,71 @@ namespace TensorStack.WPF.Controls
 
 
         /// <summary>
+        /// Captures the source from a camera at the capture size, frame rate and frame count.
+        /// The recording is in the temporary directory so it is not reported as a media import
+        /// </summary>
+        private async Task CaptureSourceAsync()
+        {
+            var captureDialog = DialogService.GetDialog<CaptureDialog>();
+            var captureOptions = new CaptureOptions
+            {
+                CropWidth = CaptureWidth,
+                CropHeight = CaptureHeight,
+                FrameRate = CaptureFrameRate,
+                FrameCount = CaptureFrameCount
+            };
+            if (!await captureDialog.ShowDialogAsync(MediaType.Video, captureOptions))
+                return;
+
+            Source = await VideoInputStream.CreateAsync(captureDialog.ResultFile);
+        }
+
+
+        /// <summary>
+        /// Determines whether this instance can capture source.
+        /// </summary>
+        /// <returns><c>true</c> if this instance can capture source; otherwise, <c>false</c>.</returns>
+        private bool CanCaptureSource()
+        {
+            return IsLoadEnabled && IsCaptureEnabled && IsInputEnabled;
+        }
+
+
+        /// <summary>
+        /// Crops the source to a clip of the capture size, frame rate and frame count, the section and area of the video are chosen in the crop dialog.
+        /// The clip is in the temporary directory so it is not reported as a media import
+        /// </summary>
+        private async Task CropSourceAsync()
+        {
+            var cropOptions = new CropVideoOptions
+            {
+                Width = CaptureWidth,
+                Height = CaptureHeight,
+                FrameRate = CaptureFrameRate,
+                FrameCount = CaptureFrameCount
+            };
+
+            // The clip is played in the dialog
+            if (MediaState == MediaState.Play)
+                await PauseAsync();
+
+            var source = await DialogService.CropVideoAsync(Source, cropOptions);
+            if (source != null)
+                Source = source;
+        }
+
+
+        /// <summary>
+        /// Determines whether this instance can crop source.
+        /// </summary>
+        /// <returns><c>true</c> if this instance can crop source; otherwise, <c>false</c>.</returns>
+        private bool CanCropSource()
+        {
+            return IsLoadEnabled && IsCropEnabled && IsInputEnabled && HasSourceVideo;
+        }
+
+
+        /// <summary>
         /// Load overlay
         /// </summary>
         private async Task LoadOverlayAsync()
@@ -400,7 +579,7 @@ namespace TensorStack.WPF.Controls
         /// </summary>
         private async Task SaveSourceAsync()
         {
-            var saveFilename = await DialogService.SaveFileAsync("Save Video", "Video", filter: "mp4 files (*.mp4)|*.mp4", defualtExt: "mp4");
+            var saveFilename = await DialogService.SaveFileAsync(Default.SaveVideo, Default.Video, filter: $"{string.Format(Default.FilesFormat, "MP4")} (*.mp4)|*.mp4", defualtExt: "mp4");
             if (!string.IsNullOrEmpty(saveFilename))
             {
                 File.Copy(Source.SourceFile, saveFilename, true);
@@ -423,7 +602,7 @@ namespace TensorStack.WPF.Controls
         /// </summary>
         private async Task SaveOverlayAsync()
         {
-            var saveFilename = await DialogService.SaveFileAsync("Save Video", "Overlay", filter: "mp4 files (*.mp4)|*.mp4", defualtExt: "mp4");
+            var saveFilename = await DialogService.SaveFileAsync(Default.SaveVideo, Default.Overlay, filter: $"{string.Format(Default.FilesFormat, "MP4")} (*.mp4)|*.mp4", defualtExt: "mp4");
             if (!string.IsNullOrEmpty(saveFilename))
             {
                 File.Copy(OverlaySource.SourceFile, saveFilename, true);
@@ -600,7 +779,7 @@ namespace TensorStack.WPF.Controls
         /// <returns>VideoInput</returns>
         private async Task<VideoInputStream> LoadVideoAsync(string initialFilename = null)
         {
-            var sourceFilename = initialFilename ?? await DialogService.OpenFileAsync("Open Video", filter: "Videos|*.mp4;*.gif;|All Files|*.*;");
+            var sourceFilename = initialFilename ?? await DialogService.OpenFileAsync(Default.OpenVideo, filter: Common.VideoFileFilter);
             if (string.IsNullOrEmpty(sourceFilename))
                 return default;
 
@@ -631,10 +810,28 @@ namespace TensorStack.WPF.Controls
         /// <param name="e">The <see cref="MouseButtonEventArgs"/> instance containing the event data.</param>
         private async void VideoControl_MouseDown(object sender, MouseButtonEventArgs e)
         {
+            if (IsCropRequired)
+                return;
+
             if (MediaState == MediaState.Play)
                 await PauseAsync();
             else if (MediaState == MediaState.Pause || MediaState == MediaState.Stop)
                 await PlayAsync();
+        }
+
+
+        /// <summary>
+        /// Handles the MouseLeftButtonUp event of the MainContent control, a click crops the source again when it no longer matches the capture options.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The <see cref="MouseButtonEventArgs"/> instance containing the event data.</param>
+        private async void MainContent_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (!IsCropRequired || IsVideoFrameView || !CanCropSource())
+                return;
+
+            e.Handled = true;
+            await CropSourceAsync();
         }
 
 
@@ -759,7 +956,7 @@ namespace TensorStack.WPF.Controls
         /// <param name="frameIndex">Index of the frame.</param>
         private async Task SaveVideoFrameAsync(int frameIndex)
         {
-            var saveFilename = await DialogService.SaveFileAsync("Save Image", $"VideoFrame_{frameIndex:0000}", filter: "png files (*.png)|*.png", defualtExt: "png");
+            var saveFilename = await DialogService.SaveFileAsync(Default.SaveImage, $"VideoFrame_{frameIndex:0000}", filter: $"{string.Format(Default.FilesFormat, "PNG")} (*.png)|*.png", defualtExt: "png");
             if (!string.IsNullOrEmpty(saveFilename))
             {
                 var videoFrame = await GetVideoFrameAsync(frameIndex);

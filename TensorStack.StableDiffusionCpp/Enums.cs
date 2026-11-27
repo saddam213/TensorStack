@@ -188,6 +188,12 @@ namespace TensorStack.StableDiffusionCpp
         Default,
     }
 
+    public enum UpscalerType
+    {
+        SeedVR2,
+        RelayVSR
+    }
+
     public enum CancelType
     {
         [Display(Name = "Cancel All", Description = "Stop the current generation as soon as possible.")]

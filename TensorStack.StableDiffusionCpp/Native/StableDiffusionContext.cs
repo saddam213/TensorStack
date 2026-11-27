@@ -2,6 +2,7 @@
 using System.IO;
 using System.Runtime.InteropServices.Marshalling;
 using System.Threading;
+using TensorStack.Common.Pipeline;
 using TensorStack.Common.Tensor;
 using TensorStack.Media.Image;
 using TensorStack.StableDiffusionCpp.Common;
@@ -10,32 +11,37 @@ namespace TensorStack.StableDiffusionCpp.Native
 {
     internal sealed unsafe class StableDiffusionContext : IDisposable
     {
+        private const string StageLoading = "loading";
+        private const string StageSampling = "sampling";
+        private const string StageUpscaling = "upscaling";
+        private const string DetailImage = "image";
+        private const string DetailVideo = "video";
+        private const string DetailFrames = "frames";
         private readonly NativeApi.sd_log_cb_t _unmanagedLogCallback;
         private readonly NativeApi.sd_preview_cb_t _unmanagedPreviewCallback;
         private readonly NativeApi.sd_progress_cb_t _unmanagedProgressCallback;
         private readonly NativeApi.sd_generation_progress_cb_t _unmanagedGenerationCallback;
         private readonly NativeApi.sd_prompt_image_cb_t _unmanagedPromptImageCallback;
         private readonly Action<LogLevelType, string> _logCallback;
-        private readonly Action<int, int, float> _progressCallback;
-        private readonly Action<int, int, float, ImageTensor[]> _previewCallback;
+        private readonly Action<PipelineProgress> _progressCallback;
         private readonly StableDiffusionSafeHandle _stableDiffusionHandle;
         private readonly UpscaleContext _upscaleContext;
         private readonly StableDiffusionOptions _stableDiffusionOptions;
         private readonly UpscaleOptions _upscaleOptions;
         private ImageTensor[] _previewTensors;
         private NativeApi.sd_tensor_t* _promptImageTensor;
-        private bool _isGenerating;
+        private string _stage;
+        private string _detail;
+        private float _elapsed;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="StableDiffusionContext"/> class.
         /// </summary>
         /// <param name="progressCallback">The progress callback.</param>
-        /// <param name="previewCallback">The preview callback.</param>
         /// <param name="logCallback">The log callback.</param>
-        private StableDiffusionContext(Action<int, int, float> progressCallback = null, Action<int, int, float, ImageTensor[]> previewCallback = null, Action<LogLevelType, string> logCallback = null)
+        private StableDiffusionContext(Action<PipelineProgress> progressCallback = null, Action<LogLevelType, string> logCallback = null)
         {
             _logCallback = logCallback;
-            _previewCallback = previewCallback;
             _progressCallback = progressCallback;
             _unmanagedLogCallback = OnLogCallback;
             _unmanagedPreviewCallback = OnPreviewCallback;
@@ -47,21 +53,33 @@ namespace TensorStack.StableDiffusionCpp.Native
         /// </summary>
         /// <param name="options">The StableDiffusion options.</param>
         /// <param name="progressCallback">The progress callback.</param>
-        /// <param name="previewCallback">The preview callback.</param>
         /// <param name="logCallback">The log callback.</param>
-        public StableDiffusionContext(StableDiffusionOptions options, Action<int, int, float> progressCallback = null, Action<int, int, float, ImageTensor[]> previewCallback = null, Action<LogLevelType, string> logCallback = null)
-            : this(progressCallback, previewCallback, logCallback)
+        public StableDiffusionContext(StableDiffusionOptions options, Action<PipelineProgress> progressCallback = null, Action<LogLevelType, string> logCallback = null)
+            : this(progressCallback, logCallback)
         {
-            _stableDiffusionOptions = options;
-            InitializeCallbacks();
-            _unmanagedGenerationCallback = OnGenerationCallback;
-            _unmanagedPromptImageCallback = OnPromptImageCallback;
-            _stableDiffusionHandle = new StableDiffusionSafeHandle(_stableDiffusionOptions);
-            NativeApi.sd_set_generation_progress_callback(_stableDiffusionHandle.GetContext(), _unmanagedGenerationCallback, null);
-            if (_stableDiffusionOptions.PreviewType != PreviewType.Disabled && _stableDiffusionOptions.PreviewType != PreviewType.Default)
+            try
             {
-                var status = NativeApi.sd_set_preview_callback(_unmanagedPreviewCallback, _stableDiffusionOptions.PreviewType.ToUnmanaged(), _stableDiffusionOptions.PreviewInterval, !_stableDiffusionOptions.IsPreviewNoisy, _stableDiffusionOptions.IsPreviewNoisy, null);
-                NativeApi.ThrowIfFailed(status, "Failed to set preview callback");
+                _stableDiffusionOptions = options;
+                InitializeCallbacks();
+                _unmanagedGenerationCallback = OnGenerationCallback;
+                _unmanagedPromptImageCallback = OnPromptImageCallback;
+                BeginStage(StageLoading);
+                _stableDiffusionHandle = new StableDiffusionSafeHandle(_stableDiffusionOptions);
+                NativeApi.sd_set_generation_progress_callback(_stableDiffusionHandle.GetContext(), _unmanagedGenerationCallback, null);
+                if (_stableDiffusionOptions.PreviewType != PreviewType.Disabled && _stableDiffusionOptions.PreviewType != PreviewType.Default)
+                {
+                    var status = NativeApi.sd_set_preview_callback(_unmanagedPreviewCallback, _stableDiffusionOptions.PreviewType.ToUnmanaged(), _stableDiffusionOptions.PreviewInterval, !_stableDiffusionOptions.IsPreviewNoisy, _stableDiffusionOptions.IsPreviewNoisy, null);
+                    NativeApi.ThrowIfFailed(status, "Failed to set preview callback");
+                }
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+            finally
+            {
+                ResetState();
             }
         }
 
@@ -71,12 +89,25 @@ namespace TensorStack.StableDiffusionCpp.Native
         /// <param name="options">The upscale options.</param>
         /// <param name="progressCallback">The progress callback.</param>
         /// <param name="logCallback">The log callback.</param>
-        public StableDiffusionContext(UpscaleOptions options, Action<int, int, float> progressCallback = null, Action<LogLevelType, string> logCallback = null)
-            : this(progressCallback, null, logCallback)
+        public StableDiffusionContext(UpscaleOptions options, Action<PipelineProgress> progressCallback = null, Action<LogLevelType, string> logCallback = null)
+            : this(progressCallback, logCallback)
         {
-            _upscaleOptions = options;
-            InitializeCallbacks();
-            _upscaleContext = new UpscaleContext(_upscaleOptions);
+            try
+            {
+                _upscaleOptions = options;
+                InitializeCallbacks();
+                BeginStage(StageLoading);
+                _upscaleContext = new UpscaleContext(_upscaleOptions);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+            finally
+            {
+                ResetState();
+            }
         }
 
         /// <summary>
@@ -85,13 +116,25 @@ namespace TensorStack.StableDiffusionCpp.Native
         /// <param name="stableDiffusionOptions">The StableDiffusion options.</param>
         /// <param name="upscaleOptions">The upscale options.</param>
         /// <param name="progressCallback">The progress callback.</param>
-        /// <param name="previewCallback">The preview callback.</param>
         /// <param name="logCallback">The log callback.</param>
-        public StableDiffusionContext(StableDiffusionOptions stableDiffusionOptions, UpscaleOptions upscaleOptions, Action<int, int, float> progressCallback = null, Action<int, int, float, ImageTensor[]> previewCallback = null, Action<LogLevelType, string> logCallback = null)
-            : this(stableDiffusionOptions, progressCallback, previewCallback, logCallback)
+        public StableDiffusionContext(StableDiffusionOptions stableDiffusionOptions, UpscaleOptions upscaleOptions, Action<PipelineProgress> progressCallback = null, Action<LogLevelType, string> logCallback = null)
+            : this(stableDiffusionOptions, progressCallback, logCallback)
         {
-            _upscaleOptions = upscaleOptions;
-            _upscaleContext = new UpscaleContext(_upscaleOptions);
+            try
+            {
+                _upscaleOptions = upscaleOptions;
+                BeginStage(StageLoading);
+                _upscaleContext = new UpscaleContext(_upscaleOptions);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+            finally
+            {
+                ResetState();
+            }
         }
 
         /// <summary>
@@ -138,6 +181,18 @@ namespace TensorStack.StableDiffusionCpp.Native
 
 
         /// <summary>
+        /// Replaces the model configuration, components that are unchanged stay loaded.
+        /// The backend, memory and preview settings of the context are kept.
+        /// </summary>
+        /// <param name="options">The StableDiffusion options.</param>
+        public void Reload(StableDiffusionOptions options)
+        {
+            ArgumentNullException.ThrowIfNull(_stableDiffusionHandle);
+            _stableDiffusionHandle.SetModelOptions(options);
+        }
+
+
+        /// <summary>
         /// Generates an image with the specified options.
         /// </summary>
         /// <param name="options">The options.</param>
@@ -148,6 +203,7 @@ namespace TensorStack.StableDiffusionCpp.Native
             ArgumentNullException.ThrowIfNull(_stableDiffusionHandle);
 
             var context = _stableDiffusionHandle.GetContext();
+            NativeApi.sd_cancel_generation(context, CancelType.Reset.ToUnmanaged());
             using (var parameters = options.ToUnmanaged())
             using (cancellationToken.Register(() => GenerateCancel(CancelType.Immediate)))
             {
@@ -167,6 +223,7 @@ namespace TensorStack.StableDiffusionCpp.Native
                         var unmanagedImage = NativeApi.sd_result_get_image(unmanagedResult, 0);
                         if (IsImageUpscaleSupported())
                         {
+                            BeginStage(StageUpscaling, DetailImage);
                             return _upscaleContext.UpscaleImage(unmanagedImage, options.UpscaleOptions);
                         }
 
@@ -198,6 +255,7 @@ namespace TensorStack.StableDiffusionCpp.Native
             ArgumentNullException.ThrowIfNull(_stableDiffusionHandle);
 
             var context = _stableDiffusionHandle.GetContext();
+            NativeApi.sd_cancel_generation(context, CancelType.Reset.ToUnmanaged());
             using (var parameters = options.ToUnmanaged())
             using (cancellationToken.Register(() => GenerateCancel(CancelType.Immediate)))
             {
@@ -219,12 +277,9 @@ namespace TensorStack.StableDiffusionCpp.Native
                         var unmanagedAudio = NativeApi.sd_result_get_audio(unmanagedResult);
                         var managedVideo = default(ImageTensor[]);
                         var managedAudio = unmanagedAudio == null ? default : unmanagedAudio[0].ToManaged();
-                        if (IsVideoUpscaleSupported())
+                        if (IsImageUpscaleSupported())
                         {
-                            managedVideo = _upscaleContext.UpscaleVideo(unmanagedResult, options.UpscaleOptions, cancellationToken);
-                        }
-                        else if (IsImageUpscaleSupported())
-                        {
+                            BeginStage(StageUpscaling, DetailFrames);
                             managedVideo = _upscaleContext.UpscaleFrames(unmanagedResult, _upscaleContext.DefaultImageOptions, cancellationToken);
                         }
                         else
@@ -235,6 +290,11 @@ namespace TensorStack.StableDiffusionCpp.Native
                             {
                                 managedVideo[i] = NativeApiExtensions.ToImageTensor(NativeApi.sd_result_get_image(unmanagedResult, (nuint)i));
                             }
+                        }
+                        if (IsVideoUpscaleSupported())
+                        {
+                            BeginStage(StageUpscaling, DetailVideo);
+                            managedVideo = _upscaleContext.UpscaleVideo(managedVideo, options.UpscaleOptions, OnUpscaleProgress, cancellationToken);
                         }
                         return new VideoSequence(managedVideo, unmanagedFps, managedAudio);
                     }
@@ -260,7 +320,15 @@ namespace TensorStack.StableDiffusionCpp.Native
         public ImageTensor Upscale(ImageTensor image, UpscaleImageOptions options = default, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(_upscaleContext);
-            return _upscaleContext.UpscaleImage(image, options);
+            try
+            {
+                BeginStage(StageUpscaling, DetailImage);
+                return _upscaleContext.UpscaleImage(image, options);
+            }
+            finally
+            {
+                ResetState();
+            }
         }
 
 
@@ -274,7 +342,15 @@ namespace TensorStack.StableDiffusionCpp.Native
         public ImageTensor[] Upscale(ImageTensor[] videoFrames, UpscaleImageOptions options = default, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(_upscaleContext);
-            return _upscaleContext.UpscaleFrames(videoFrames, options, cancellationToken);
+            try
+            {
+                BeginStage(StageUpscaling, DetailFrames);
+                return _upscaleContext.UpscaleFrames(videoFrames, options, cancellationToken);
+            }
+            finally
+            {
+                ResetState();
+            }
         }
 
 
@@ -286,7 +362,15 @@ namespace TensorStack.StableDiffusionCpp.Native
         public VideoSequence Upscale(VideoSequence videoSequence, UpscaleVideoOptions options = default, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(_upscaleContext);
-            return _upscaleContext.UpscaleVideo(videoSequence, options, cancellationToken);
+            try
+            {
+                BeginStage(StageUpscaling, DetailVideo);
+                return _upscaleContext.UpscaleVideo(videoSequence, options, OnUpscaleProgress, cancellationToken);
+            }
+            finally
+            {
+                ResetState();
+            }
         }
 
 
@@ -333,12 +417,19 @@ namespace TensorStack.StableDiffusionCpp.Native
         /// <param name="data">The data.</param>
         private void OnLogCallback(NativeApi.sd_log_level_t level, byte* text, void* data)
         {
-            _logCallback?.Invoke(level.ToManaged(), Utf8StringMarshaller.ConvertToManaged(text)?.Trim('\r', '\n'));
+            try
+            {
+                _logCallback?.Invoke(level.ToManaged(), Utf8StringMarshaller.ConvertToManaged(text)?.Trim('\r', '\n'));
+            }
+            catch (Exception)
+            {
+                // Exceptions must never cross the native boundary
+            }
         }
 
 
         /// <summary>
-        /// Called when unmanaged preview is emitted.
+        /// Called when unmanaged preview is emitted, the frames are held until the sampling step is reported.
         /// </summary>
         /// <param name="step">The step.</param>
         /// <param name="frame_count">The frame count.</param>
@@ -347,21 +438,28 @@ namespace TensorStack.StableDiffusionCpp.Native
         /// <param name="data">The data.</param>
         private void OnPreviewCallback(int step, int frame_count, NativeApi.sd_tensor_t** frames, bool is_noisy, void* data)
         {
-            _isGenerating = true;
-            if (frames == null || frame_count == 0 || _previewCallback == null)
-                return;
-
-            var managedFrames = new ImageTensor[frame_count];
-            for (int i = 0; i < frame_count; i++)
+            try
             {
-                managedFrames[i] = NativeApiExtensions.ToImageTensor(frames[i]);
+                if (frames == null || frame_count == 0 || _progressCallback == null)
+                    return;
+
+                var managedFrames = new ImageTensor[frame_count];
+                for (int i = 0; i < frame_count; i++)
+                {
+                    managedFrames[i] = NativeApiExtensions.ToImageTensor(frames[i]);
+                }
+                _previewTensors = managedFrames;
             }
-            _previewTensors = managedFrames;
+            catch (Exception)
+            {
+                // Exceptions must never cross the native boundary
+            }
         }
 
 
         /// <summary>
-        /// Called when unmanaged progress is emitted.
+        /// Called when unmanaged progress is emitted, reported against the current stage.
+        /// While sampling only the elapsed time is kept, the step is reported by the generation callback that follows.
         /// </summary>
         /// <param name="step">The step.</param>
         /// <param name="steps">The steps.</param>
@@ -369,30 +467,66 @@ namespace TensorStack.StableDiffusionCpp.Native
         /// <param name="data">The data.</param>
         private void OnProgressCallback(int step, int steps, float time, void* data)
         {
-            if (_isGenerating && _previewTensors is not null)
+            try
             {
-                _previewCallback?.Invoke(step, steps, time, _previewTensors);
-                _previewTensors = null;
-                return;
+                _elapsed = GetElapsed(time);
+                if (_stage == null || _stage == StageSampling || _detail == DetailVideo)
+                    return;
+
+                ReportProgress(step, steps, _elapsed);
             }
-            _progressCallback?.Invoke(step, steps, time);
+            catch (Exception)
+            {
+                // Exceptions must never cross the native boundary
+            }
         }
 
 
         /// <summary>
-        /// Called when generation progress is emitted.
+        /// Called when a video upscale window completes, the native progress of each window is not reported.
+        /// </summary>
+        /// <param name="completed">The completed windows.</param>
+        /// <param name="total">The total windows.</param>
+        private void OnUpscaleProgress(int completed, int total)
+        {
+            ReportProgress(completed, total, 0);
+        }
+
+
+        /// <summary>
+        /// Called when generation progress is emitted, sets the current stage and reports it.
         /// </summary>
         /// <param name="progress">The generation progress data.</param>
         /// <param name="data">The data.</param>
         private void OnGenerationCallback(NativeApi.sd_generation_progress_t* progress, void* data)
         {
-            if (progress == null)
-                return;
+            try
+            {
+                if (progress == null)
+                    return;
 
-            var progressData = progress[0];
-            var stage = Utf8StringMarshaller.ConvertToManaged(progressData.stage);
-            var detail = Utf8StringMarshaller.ConvertToManaged(progressData.detail);
-            var unit = Utf8StringMarshaller.ConvertToManaged(progressData.unit);
+                _stage = Utf8StringMarshaller.ConvertToManaged(progress->stage);
+                _detail = Utf8StringMarshaller.ConvertToManaged(progress->detail);
+                if (_stage != StageSampling)
+                {
+                    _elapsed = 0;
+                    ReportProgress((int)progress->completed, (int)progress->total, 0);
+                    return;
+                }
+
+                if (progress->completed == 0)
+                {
+                    _elapsed = 0;
+                    _previewTensors = null;
+                }
+
+                ReportProgress((int)progress->completed, (int)progress->total, _elapsed, _previewTensors);
+                _previewTensors = null;
+            }
+            catch (Exception)
+            {
+                // Exceptions must never cross the native boundary
+            }
         }
 
 
@@ -445,11 +579,87 @@ namespace TensorStack.StableDiffusionCpp.Native
 
 
         /// <summary>
+        /// Begins a stage that the native generation callback does not report.
+        /// </summary>
+        /// <param name="stage">The stage.</param>
+        /// <param name="detail">The detail.</param>
+        private void BeginStage(string stage, string detail = null)
+        {
+            _stage = stage;
+            _detail = detail;
+            _elapsed = 0;
+            ReportProgress(0, 0, 0);
+        }
+
+
+        /// <summary>
+        /// Reports progress for the current stage.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <param name="maximum">The maximum, zero when unknown.</param>
+        /// <param name="elapsed">The elapsed milliseconds.</param>
+        /// <param name="tensors">The preview tensors.</param>
+        private void ReportProgress(int value, int maximum, float elapsed, ImageTensor[] tensors = null)
+        {
+            if (_progressCallback == null)
+                return;
+
+            _progressCallback.Invoke(new PipelineProgress
+            {
+                Key = _stage == StageLoading ? "Load" : "Generate",
+                Subkey = GetStageKey(_stage, value),
+                Message = string.IsNullOrEmpty(_detail) ? null : _detail,
+                Value = value,
+                Maximum = maximum,
+                Elapsed = elapsed,
+                Tensors = tensors
+            });
+        }
+
+
+        /// <summary>
+        /// Gets the progress key for the stage.
+        /// </summary>
+        /// <param name="stage">The stage.</param>
+        /// <param name="value">The value.</param>
+        private static string GetStageKey(string stage, int value)
+        {
+            return stage switch
+            {
+                StageLoading => "Initialize",
+                "preparing" => "Initialize",
+                "conditioning" => "TextEncoder",
+                "vae_encode" => "Encoder",
+                StageSampling => value == 0 ? "Transformer" : "Step",
+                "vae_decode" => "AutoEncoder",
+                "audio_decode" => "AutoEncoder",
+                StageUpscaling => "Upscaling",
+                _ => stage
+            };
+        }
+
+
+        /// <summary>
+        /// Gets the elapsed milliseconds from the native progress time.
+        /// </summary>
+        /// <param name="time">The time in seconds.</param>
+        private static float GetElapsed(float time)
+        {
+            if ((int)time == 2000)
+                return 0;
+
+            return time * 1000f;
+        }
+
+
+        /// <summary>
         /// Resets the state.
         /// </summary>
         private void ResetState()
         {
-            _isGenerating = false;
+            _stage = null;
+            _detail = null;
+            _elapsed = 0;
             _previewTensors = null;
         }
 

@@ -134,8 +134,8 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines
         protected virtual async Task<Sequence> GreedySearchAsync(O options, IProgress<GenerateProgress> progressCallback = null, CancellationToken cancellationToken = default)
         {
             var sampler = GetSampler(options, false);
-            var logitsProcessors = GetLogitsProcessor(options);
             var tokenProcessors = GetTokenProcessors(options);
+            ILogitsProcessor[] logitsProcessors = [.. GetLogitsProcessor(options), .. tokenProcessors.OfType<ILogitsProcessor>()];
             var streamDecoder = new TokenStreamDecoder(_tokenizer);
 
             var sequence = await InitializeAsync(options);
@@ -183,8 +183,8 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines
         protected virtual async Task<Sequence[]> BeamSearchAsync(O options, IProgress<GenerateProgress> progressCallback = null, CancellationToken cancellationToken = default)
         {
             var sampler = GetSampler(options, true);
-            var logitsProcessors = GetLogitsProcessor(options);
             var tokenProcessors = GetTokenProcessors(options);
+            ILogitsProcessor[] logitsProcessors = [.. GetLogitsProcessor(options), .. tokenProcessors.OfType<ILogitsProcessor>()];
             var streamDecoder = new TokenStreamDecoder(_tokenizer);
             var sequence = await InitializeAsync(options);
             var activeBeams = new SequenceCollection(sequence, options.Beams);
@@ -292,7 +292,7 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines
                 NotifyProgress(progressCallback, bestBeam, streamDecoder);
 
                 // Check Completion
-                if (activeBeams.All(x => x.IsComplete))
+                if (activeBeams.All(x => x.IsComplete) || IsSearchComplete(activeBeams, options))
                     break;
 
                 // Check Early Stopping
@@ -345,6 +345,26 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines
 
 
         /// <summary>
+        /// Determines whether the search is complete, enough beams have finished and no unfinished beam scores higher than the worst of them.
+        /// </summary>
+        /// <param name="sequences">The sequences.</param>
+        /// <param name="options">The options.</param>
+        protected virtual bool IsSearchComplete(SequenceCollection sequences, O options)
+        {
+            var finished = sequences
+                .Where(x => x.IsValid && x.IsComplete)
+                .OrderByDescending(x => x.PenaltyScore)
+                .Take(options.Beams)
+                .ToArray();
+            if (finished.Length < options.Beams)
+                return false;
+
+            var unfinished = sequences.Where(x => x.IsValid && !x.IsComplete).ToArray();
+            return unfinished.Length == 0 || finished[^1].PenaltyScore >= unfinished.Max(x => x.PenaltyScore);
+        }
+
+
+        /// <summary>
         /// Determines whether early stop is required.
         /// </summary>
         /// <param name="sequences">The sequences.</param>
@@ -353,7 +373,7 @@ namespace TensorStack.OnnxRuntime.LLM.Pipelines
         {
             if (options.EarlyStopping != EarlyStopping.None)
             {
-                var finished = sequences.Where(x => x.IsComplete);
+                var finished = sequences.Where(x => x.IsValid && x.IsComplete);
                 if (options.EarlyStopping == EarlyStopping.BestBeam)
                 {
                     var unfinished = sequences.Where(x => !x.IsComplete);

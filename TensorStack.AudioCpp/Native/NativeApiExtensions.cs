@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using TensorStack.AudioCpp.Common;
-using TensorStack.Common;
 using TensorStack.Common.Tensor;
 
 namespace TensorStack.AudioCpp.Native
@@ -71,6 +70,11 @@ namespace TensorStack.AudioCpp.Native
                     {
                         NativeApi.ThrowIfFailed(NativeApi.audiocpp_request_set_audio(nativeRequest, samplesPtr, (nuint)request.Audio.Samples, request.Audio.SampleRate, request.Audio.Channels), "request set audio");
                     }
+                }
+
+                else if (request.StreamSampleRate > 0)
+                {
+                    NativeApi.ThrowIfFailed(NativeApi.audiocpp_request_set_audio(nativeRequest, null, 0, request.StreamSampleRate, request.StreamChannels), "request set audio format");
                 }
 
                 // Voice

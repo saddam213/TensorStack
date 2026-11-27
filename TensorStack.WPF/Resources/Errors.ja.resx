@@ -120,9 +120,6 @@
   <data name="DirectoryNotExists" xml:space="preserve">
     <value>ディレクトリが存在しません</value>
   </data>
-  <data name="DownloadQueriedZero" xml:space="preserve">
-    <value>取得したファイルヘッダーは 0 バイトでした</value>
-  </data>
   <data name="FileNotExists" xml:space="preserve">
     <value>ファイルが存在しません</value>
   </data>
@@ -134,5 +131,41 @@
   </data>
   <data name="WindowMainBaseNotFound" xml:space="preserve">
     <value>WindowMainBaseが見つかりません</value>
+  </data>
+  <data name="FileNotExistsFormat" xml:space="preserve">
+    <value>ファイル「{0}」が存在しません。</value>
+  </data>
+  <data name="GenerateErrorTitle" xml:space="preserve">
+    <value>生成エラー</value>
+  </data>
+  <data name="CaptureErrorTitle" xml:space="preserve">
+    <value>キャプチャエラー</value>
+  </data>
+  <data name="CameraNotFound" xml:space="preserve">
+    <value>カメラが見つかりません。カメラを接続して、もう一度お試しください。</value>
+  </data>
+  <data name="CameraStartFailed" xml:space="preserve">
+    <value>カメラを起動できませんでした。他のアプリで使用されていないこと、Windows のプライバシー設定でカメラへのアクセスが許可されていることを確認してください。</value>
+  </data>
+  <data name="MicrophoneNotFound" xml:space="preserve">
+    <value>マイクが見つかりません。録音デバイスを接続して、もう一度お試しください。</value>
+  </data>
+  <data name="MicrophoneStartFailed" xml:space="preserve">
+    <value>マイクを起動できませんでした。Windows のプライバシー設定でマイクへのアクセスが許可されていることを確認してください。</value>
+  </data>
+  <data name="CaptureEmpty" xml:space="preserve">
+    <value>何も記録されませんでした。</value>
+  </data>
+  <data name="CropErrorTitle" xml:space="preserve">
+    <value>切り抜きエラー</value>
+  </data>
+  <data name="VideoLoadFailed" xml:space="preserve">
+    <value>動画を開けませんでした。</value>
+  </data>
+  <data name="ImageLoadFailed" xml:space="preserve">
+    <value>画像を開けませんでした。</value>
+  </data>
+  <data name="AudioLoadFailed" xml:space="preserve">
+    <value>音声を開けませんでした。</value>
   </data>
 </root>

@@ -19,7 +19,14 @@ namespace TensorStack.WPF.Controls
             Items =
             [
                 new LocalizationItem("en", "English"),
-                new LocalizationItem("ja", "日本語")
+                new LocalizationItem("de", "Deutsch"),
+                new LocalizationItem("es", "Español"),
+                new LocalizationItem("fr", "Français"),
+                new LocalizationItem("pt-BR", "Português (Brasil)"),
+                new LocalizationItem("ru", "Русский"),
+                new LocalizationItem("ja", "日本語"),
+                new LocalizationItem("ko", "한국어"),
+                new LocalizationItem("zh-Hans", "简体中文")
             ];
             InitializeComponent();
         }
@@ -53,9 +60,26 @@ namespace TensorStack.WPF.Controls
         {
             if (string.IsNullOrEmpty(UILanguage))
             {
-                SelectedItem = Items.FirstOrDefault(x => x.Key.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, StringComparison.OrdinalIgnoreCase)) ?? Items[0];
+                SelectedItem = GetCultureItem(CultureInfo.CurrentUICulture);
             }
             return Task.CompletedTask;
+        }
+
+
+        /// <summary>
+        /// Gets the item that best matches the culture, trying the culture and its parents before any item of the same language.
+        /// </summary>
+        /// <param name="culture">The culture.</param>
+        private LocalizationItem GetCultureItem(CultureInfo culture)
+        {
+            for (var current = culture; !string.IsNullOrEmpty(current.Name); current = current.Parent)
+            {
+                var item = Items.FirstOrDefault(x => x.Key.Equals(current.Name, StringComparison.OrdinalIgnoreCase));
+                if (item != null)
+                    return item;
+            }
+
+            return Items.FirstOrDefault(x => CultureInfo.GetCultureInfo(x.Key).TwoLetterISOLanguageName.Equals(culture.TwoLetterISOLanguageName, StringComparison.OrdinalIgnoreCase)) ?? Items[0];
         }
 
     }

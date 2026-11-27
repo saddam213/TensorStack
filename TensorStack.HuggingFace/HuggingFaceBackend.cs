@@ -8,7 +8,6 @@ using System.Threading.Tasks;
 using TensorStack.Common;
 using TensorStack.Common.Common;
 using TensorStack.Common.Pipeline;
-using TensorStack.HuggingFace.Common;
 
 namespace TensorStack.HuggingFace
 {
@@ -87,7 +86,7 @@ namespace TensorStack.HuggingFace
                 return false;
 
             await Task.Run(() => Directory.Delete(path, true));
-            return Exists();
+            return !Exists();
         }
 
 
@@ -142,10 +141,9 @@ namespace TensorStack.HuggingFace
             if (status == BackendStatus.Load)
                 return Exists();
 
-            var isRebuild = status == BackendStatus.Rebuild;
             var isReinstall = status == BackendStatus.Reinstall;
             await DownloadAsync(isReinstall);
-            if (isReinstall || isRebuild)
+            if (isReinstall)
                 await DeleteAsync();
 
             return await CreateInternalAsync(status);
@@ -415,7 +413,7 @@ namespace TensorStack.HuggingFace
                     Directory = "HuggingFace",
                     Requirements = [
                         "torch==2.9.1",
-                        "torchvaudio==2.9.1",
+                        "torchaudio==2.9.1",
                         "torchvision==0.24.1",
                         "torchao==0.18.0",
                         ..DefaultRequirements,

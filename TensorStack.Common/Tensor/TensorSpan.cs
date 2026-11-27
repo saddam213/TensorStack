@@ -57,30 +57,7 @@ namespace TensorStack.Common.Tensor
         /// </summary>
         /// <param name="indices">The indices.</param>
         /// <returns>T.</returns>
-        /// <exception cref="ArgumentNullException"></exception>
-        public T this[params int[] indices]
-        {
-            get
-            {
-                ArgumentNullException.ThrowIfNull(indices);
-                var span = new ReadOnlySpan<int>(indices);
-                return this[span];
-            }
-            set
-            {
-                ArgumentNullException.ThrowIfNull(indices);
-                var span = new ReadOnlySpan<int>(indices);
-                this[span] = value;
-            }
-        }
-
-
-        /// <summary>
-        /// Gets or sets the <see cref="T"/> with the specified indices.
-        /// </summary>
-        /// <param name="indices">The indices.</param>
-        /// <returns>T.</returns>
-        public T this[ReadOnlySpan<int> indices]
+        public T this[params ReadOnlySpan<int> indices]
         {
             get { return GetValue(indices.GetIndex(Strides)); }
             set { SetValue(indices.GetIndex(Strides), value); }

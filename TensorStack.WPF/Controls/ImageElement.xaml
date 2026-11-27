@@ -12,6 +12,7 @@
         <KeyBinding Modifiers="Ctrl" Key="S" Command="{Binding SaveSourceCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageElement}}, Mode=OneTime}" />
         <KeyBinding Modifiers="Ctrl" Key="V"  Command="{Binding PasteSourceCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageElement}}, Mode=OneTime}" />
         <KeyBinding Modifiers="Ctrl" Key="Z"  Command="{Binding ClearCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageElement}}, Mode=OneTime}" />
+        <KeyBinding Modifiers="Ctrl" Key="R" Command="{Binding CaptureSourceCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageElement}}, Mode=OneTime}" />
         <KeyBinding Modifiers="Ctrl" Key="F" Command="{Binding LoadOverlayCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageElement}}, Mode=OneTime}" />
         <KeyBinding Modifiers="Ctrl" Key="G"  Command="{Binding CopyOverlayCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageElement}}, Mode=OneTime}" />
         <KeyBinding Modifiers="Ctrl" Key="H" Command="{Binding SaveOverlayCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageElement}}, Mode=OneTime}" />
@@ -37,8 +38,19 @@
                         Visibility="{Binding IsLoadEnabled, Converter={StaticResource BooleanToVisibilityConverter}}" >
                         <CommonControls:FontAwesome Icon="f03e" />
                     </Button>
-                    <Button 
-                        Command="{Binding SaveSourceCommand}" 
+                    <Grid Visibility="{Binding IsLoadEnabled, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <Button
+                            ToolTip="{CommonControls:Localize Tooltip_CaptureImage}"
+                            ToolTipService.Placement="Top"
+                            ToolTipService.InitialShowDelay="600"
+                            Command="{Binding CaptureSourceCommand}"
+                            Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}"
+                            Visibility="{Binding IsCaptureEnabled, Converter={StaticResource BooleanToVisibilityConverter}}" >
+                            <CommonControls:FontAwesome Icon="f030" />
+                        </Button>
+                    </Grid>
+                    <Button
+                        Command="{Binding SaveSourceCommand}"
                         Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}" 
                         Visibility="{Binding IsSaveEnabled, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <CommonControls:FontAwesome Icon="f0c7" />
@@ -88,7 +100,7 @@
 
             <!--Main Content-->
             <Border x:Name="DragDropContainer">
-                <Grid x:Name="MainContent" Background="Transparent">
+                <Grid x:Name="MainContent" Background="Transparent" MouseLeftButtonUp="MainContent_MouseLeftButtonUp">
 
                     <!--Image Viewer-->
                     <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -149,6 +161,14 @@
                         </Grid>
                     </Grid>
 
+                    <!--Crop Required-->
+                    <Border VerticalAlignment="Top" HorizontalAlignment="Center" Margin="6" Padding="8,3" Background="#C0000000" BorderBrush="{StaticResource DangerColour}" BorderThickness="1" IsHitTestVisible="False" Visibility="{Binding IsCropRequired, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <StackPanel Orientation="Horizontal">
+                            <CommonControls:FontAwesome Icon="f071" Size="12" Color="{StaticResource DangerColour}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding CropRequiredMessage}" Foreground="{StaticResource DangerColour}" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Border>
+
                     <!--DragDrop Notification-->
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding AllowDrop, ElementName=DragDropContainer, Converter={StaticResource BooleanToVisibilityConverter}}" IsHitTestVisible="False">
                         <CommonControls:FontAwesome Icon="e74c" Size="30" IconStyle="SharpLight" Color="{StaticResource AccentColour2}"/>
@@ -162,6 +182,11 @@
                             <MenuItem Header="{CommonControls:Localize Load}" InputGestureText="Ctrl+O" Command="{Binding LoadSourceCommand}">
                                 <MenuItem.Icon>
                                     <CommonControls:FontAwesome Icon="f07c" IconStyle="Light" Size="15" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="{CommonControls:Localize Capture}" InputGestureText="Ctrl+R" Command="{Binding CaptureSourceCommand}">
+                                <MenuItem.Icon>
+                                    <CommonControls:FontAwesome Icon="f030" IconStyle="Light" Size="15" />
                                 </MenuItem.Icon>
                             </MenuItem>
                             <MenuItem Header="{CommonControls:Localize Copy}" InputGestureText="Ctrl+C" Command="{Binding CopySourceCommand}">
@@ -242,6 +267,9 @@
                         <Setter Property="BorderBrush" Value="Transparent"/>
                         <Setter Property="BorderThickness" Value="1"/>
                         <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsCropRequired}" Value="True">
+                                <Setter Property="BorderBrush" Value="{StaticResource DangerColour}"/>
+                            </DataTrigger>
                             <MultiDataTrigger>
                                 <MultiDataTrigger.Conditions>
                                     <Condition Binding="{Binding IsLoadEnabled}" Value="True" />

@@ -2,6 +2,7 @@
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Media.Imaging;
+using TensorStack.WPF.Resources;
 
 namespace TensorStack.WPF.Image
 {
@@ -42,7 +43,7 @@ namespace TensorStack.WPF.Image
             if (string.IsNullOrEmpty(filePath))
                 throw new ArgumentNullException(nameof(filePath));
             if (!File.Exists(filePath))
-                throw new FileNotFoundException($"The file '{filePath}' does not exist.", filePath);
+                throw new FileNotFoundException(string.Format(Errors.FileNotExistsFormat, filePath), filePath);
 
             var imageUri = new Uri(filePath, UriKind.RelativeOrAbsolute);
             var rotation = GetRotation(imageUri);

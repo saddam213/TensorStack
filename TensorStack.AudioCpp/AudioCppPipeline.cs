@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Logging;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using TensorStack.AudioCpp.Common;
@@ -11,6 +13,7 @@ namespace TensorStack.AudioCpp
 {
     public sealed class AudioCppPipeline : IDisposable
     {
+        private const string TaskRecognition = "asr";
         private readonly ILogger _logger;
         private AudioCppContext _audioCppContext;
 
@@ -151,6 +154,60 @@ namespace TensorStack.AudioCpp
         public Task<string> GenerateTextAsync(GenerateTextOptions options, CancellationToken cancellationToken = default)
         {
             return Task.Run(() => GenerateText(options, cancellationToken), cancellationToken);
+        }
+
+
+        /// <summary>
+        /// Determines whether the loaded model supports the task as a stream.
+        /// </summary>
+        /// <param name="task">The task (asr etc).</param>
+        public bool IsStreamSupported(string task)
+        {
+            return _audioCppContext?.IsStreamSupported(task) ?? false;
+        }
+
+
+        /// <summary>
+        /// Generates text (live speech recognition) from a stream of audio chunks, returning the text as it is recognised.
+        /// </summary>
+        /// <param name="options">The options, the input audios are ignored.</param>
+        /// <param name="inputAudio">The audio chunks, every chunk must have the same sample rate and channels.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The text recognised since the last result, the results concatenate into the transcript.</returns>
+        public async IAsyncEnumerable<string> GenerateTextStreamAsync(GenerateTextOptions options, IAsyncEnumerable<AudioTensor> inputAudio, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            if (_audioCppContext == null)
+                throw new InvalidOperationException("audio.cpp model is not loaded.");
+
+            var context = _audioCppContext;
+            if (!context.IsStreamSupported(TaskRecognition))
+                throw new NotSupportedException($"audio.cpp pipeline '{Pipeline}' does not support live speech recognition.");
+
+            var timestamp = Stopwatch.GetTimestamp();
+            var stream = default(AudioCppStream);
+            try
+            {
+                await foreach (var audio in inputAudio.WithCancellation(cancellationToken))
+                {
+                    stream ??= await Task.Run(() => context.CreateTextStream(options, audio.SampleRate, audio.Channels), CancellationToken.None);
+                    var text = await Task.Run(() => stream.Push(audio), CancellationToken.None);
+                    if (!string.IsNullOrEmpty(text))
+                        yield return text;
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if (stream != null)
+                {
+                    var remaining = await Task.Run(stream.Finish, CancellationToken.None);
+                    if (!string.IsNullOrEmpty(remaining))
+                        yield return remaining;
+                }
+            }
+            finally
+            {
+                stream?.Dispose();
+            }
+            _logger?.LogInformation("[audio.cpp] Generate text stream complete, Task: {Task}, Elapsed: {Elapsed:c}", context.Task, Stopwatch.GetElapsedTime(timestamp));
         }
 
 

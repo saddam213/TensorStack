@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -14,6 +15,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using TensorStack.Common;
+using TensorStack.WPF.Resources;
 using TensorStack.WPF.Services;
 
 namespace TensorStack.WPF.Controls
@@ -25,21 +27,24 @@ namespace TensorStack.WPF.Controls
         private readonly SemaphoreSlim _createLock = new(1, 1);
         private readonly SemaphoreSlim _updateLock = new(1, 1);
         private readonly SemaphoreSlim _switchLock = new(1, 1);
+        private readonly SemaphoreSlim _contentLock = new(1, 1);
         private WebView2 WebViewer;
+        private TaskCompletionSource<bool> _pageReady;
         private bool _isInitialized;
+        private bool _isWebViewFailed;
+        private bool _isNavigationAllowed;
         private bool _isUpdatePending;
         private bool _isContentReady;
-        private double _webViewerDpiX = 1;
-        private double _webViewerDpiY = 1;
         private int _cacheLength;
-        private static readonly int[] _invalidContextMenuItems =
+        private int _textVersion;
+
+        // The browser context menu items that are kept, everything else is removed
+        private static readonly string[] _allowedContextMenuItems =
         [
-            33000, // Back
-            33001, // Forward
-            33002, // Reload
-            35003, // Print
-            35004, // SaveAs
-            35016  // SendTo
+            "copy",
+            "selectAll",
+            "copyLinkLocation",
+            "copyImage"
         ];
 
         /// <summary>
@@ -155,13 +160,26 @@ namespace TensorStack.WPF.Controls
         /// <param name="content">The content.</param>
         public async Task SetTextAsync(string content)
         {
-            await ClearAsync();
-            TextViewer.AppendText(content);
-            await UpdateWebView(true);
-            await CommitHtmlBody();
-            _cacheLength = Length;
-            if (IsScrollToBottomEnabled)
-                ScrollViewerHost.ScrollToBottom();
+            var textVersion = ++_textVersion;
+            await _contentLock.WaitAsync();
+            try
+            {
+                // Replaced by a newer call while waiting
+                if (textVersion != _textVersion)
+                    return;
+
+                await ClearContentAsync();
+                TextViewer.AppendText(content);
+                await UpdateWebView(true);
+                await CommitHtmlBody();
+                _cacheLength = Length;
+                if (IsScrollToBottomEnabled)
+                    ScrollViewerHost.ScrollToBottom();
+            }
+            finally
+            {
+                _contentLock.Release();
+            }
         }
 
 
@@ -183,10 +201,18 @@ namespace TensorStack.WPF.Controls
         /// <param name="content">The content.</param>
         public async Task AppendTextAsync(string content)
         {
-            TextViewer.AppendText(content);
-            await UpdateWebView(true);
-            await CommitHtmlBody();
-            _cacheLength = Length;
+            await _contentLock.WaitAsync();
+            try
+            {
+                TextViewer.AppendText(content);
+                await UpdateWebView(true);
+                await CommitHtmlBody();
+                _cacheLength = Length;
+            }
+            finally
+            {
+                _contentLock.Release();
+            }
         }
 
 
@@ -195,9 +221,24 @@ namespace TensorStack.WPF.Controls
         /// </summary>
         public async Task ReloadAsync()
         {
-            _cacheLength = 0;
-            await ClearHtmlBody();
-            await UpdateWebView(true);
+            await _contentLock.WaitAsync();
+            try
+            {
+                // Committed content
+                var committedLength = Math.Min(_cacheLength, Length);
+                _cacheLength = 0;
+                await ClearHtmlBody();
+                await UpdateWebView(true, committedLength);
+                await CommitHtmlBody();
+                _cacheLength = committedLength;
+
+                // Stream content
+                await UpdateWebView(true);
+            }
+            finally
+            {
+                _contentLock.Release();
+            }
         }
 
 
@@ -207,22 +248,46 @@ namespace TensorStack.WPF.Controls
         /// <returns>Task.</returns>
         public async Task ClearAsync()
         {
-            _cacheLength = 0;
-            TextViewer.Clear();
-            await ClearHtmlBody();
+            await _contentLock.WaitAsync();
+            try
+            {
+                await ClearContentAsync();
+            }
+            finally
+            {
+                _contentLock.Release();
+            }
         }
 
 
         /// <summary>
-        /// Clears body content.
+        /// Clears body content and closes the WebView.
         /// </summary>
         /// <returns>Task.</returns>
-        public Task CloseAsync()
+        public async Task CloseAsync()
         {
-            _cacheLength = 0;
-            TextViewer.Clear();
-            DestroyWebView();
-            return Task.CompletedTask;
+            await _contentLock.WaitAsync();
+            try
+            {
+                _cacheLength = 0;
+                TextViewer.Clear();
+
+                // Wait for any update in progress before the WebView is destroyed
+                await _updateLock.WaitAsync();
+                try
+                {
+                    DestroyWebView();
+                    UpdateViewVisibility();
+                }
+                finally
+                {
+                    _updateLock.Release();
+                }
+            }
+            finally
+            {
+                _contentLock.Release();
+            }
         }
 
 
@@ -271,24 +336,32 @@ namespace TensorStack.WPF.Controls
             if (!IsInputEnabled)
                 return;
 
-            if (isFormatted)
+            try
             {
-                var saveFilename = await DialogService.SaveFileAsync("Save Html", "ModelOutput", filter: "Html files (*.html)|*.html", defualtExt: "html");
-                if (!string.IsNullOrEmpty(saveFilename))
+                if (isFormatted)
                 {
-                    await File.WriteAllTextAsync(saveFilename, MarkdownConverter.BuildCleanHtml(TextViewer.Text));
+                    var saveFilename = await DialogService.SaveFileAsync(Default.SaveHtml, "ModelOutput", filter: $"{string.Format(Default.FilesFormat, "HTML")} (*.html)|*.html", defualtExt: "html");
+                    if (!string.IsNullOrEmpty(saveFilename))
+                    {
+                        await File.WriteAllTextAsync(saveFilename, MarkdownConverter.BuildCleanHtml(TextViewer.Text));
+                    }
+                }
+                else
+                {
+                    var saveFilename = await DialogService.SaveFileAsync(Default.SaveText, "ModelOutput", filter: $"{Default.TextFiles} (*.md;*.txt;*.json;)|*.md;*.txt;*.json;|{string.Format(Default.FilesFormat, "HTML")} (*.html)|*.html|{Default.AllFiles}|*.*", defualtExt: "md");
+                    if (!string.IsNullOrEmpty(saveFilename))
+                    {
+                        var content = !Path.GetExtension(saveFilename).Equals(".html", StringComparison.OrdinalIgnoreCase)
+                            ? TextViewer.Text
+                            : MarkdownConverter.BuildCleanHtml(TextViewer.Text);
+                        await File.WriteAllTextAsync(saveFilename, content);
+                    }
                 }
             }
-            else
+            catch (Exception ex)
             {
-                var saveFilename = await DialogService.SaveFileAsync("Save Text", "ModelOutput", filter: "Text Files (*.md;*.txt;*.json;)|*.md;*.txt;*.json;|Html files (*.html)|*.html|All Files|*.*", defualtExt: "md");
-                if (!string.IsNullOrEmpty(saveFilename))
-                {
-                    var content = !Path.GetExtension(saveFilename).Equals(".html")
-                        ? TextViewer.Text
-                        : MarkdownConverter.BuildCleanHtml(TextViewer.Text);
-                    await File.WriteAllTextAsync(saveFilename, content);
-                }
+                Debug.WriteLine($"[WebView] [Exception] SaveAsync: {ex.Message}");
+                await DialogService.ShowErrorAsync(Default.SaveAs, ex.Message);
             }
         }
 
@@ -360,22 +433,15 @@ namespace TensorStack.WPF.Controls
         /// </summary>
         private async Task SwitchViewAsync()
         {
+            await _switchLock.WaitAsync();
             try
             {
-                await _switchLock.WaitAsync();
                 if (IsMarkdownEnabled)
                 {
+                    _isWebViewFailed = false;
                     await ReloadAsync();
-                    WebViewerContainer.Visibility = Visibility.Visible;
-                    TextViewer.Visibility = Visibility.Collapsed;
                 }
-                else
-                {
-                    TextViewer.Height = double.NaN;
-                    TextViewer.Visibility = Visibility.Visible;
-                    WebViewerContainer.Visibility = Visibility.Collapsed;
-                }
-
+                UpdateViewVisibility();
             }
             finally
             {
@@ -385,11 +451,38 @@ namespace TensorStack.WPF.Controls
 
 
         /// <summary>
+        /// Shows the WebView, or the plain text view if markdown is disabled or the WebView failed.
+        /// </summary>
+        private void UpdateViewVisibility()
+        {
+            var isWebView = IsMarkdownEnabled && !_isWebViewFailed;
+            if (!isWebView)
+                TextViewer.Height = double.NaN;
+
+            WebViewerContainer.Visibility = isWebView ? Visibility.Visible : Visibility.Collapsed;
+            TextViewer.Visibility = isWebView ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+
+        /// <summary>
+        /// Clears the text and the HTML body.
+        /// </summary>
+        private async Task ClearContentAsync()
+        {
+            _cacheLength = 0;
+            TextViewer.Clear();
+            await ClearHtmlBody();
+        }
+
+
+        /// <summary>
         /// Updates the WebView.
         /// </summary>
-        private async Task UpdateWebView(bool wait = false)
+        /// <param name="wait">if set to <c>true</c> wait for an update in progress, otherwise leave it to that update.</param>
+        /// <param name="length">The length of the text to render, the full text if negative.</param>
+        private async Task UpdateWebView(bool wait = false, int length = -1)
         {
-            if (!IsMarkdownEnabled)
+            if (!IsMarkdownEnabled || _isWebViewFailed)
                 return;
 
             _isUpdatePending = true;
@@ -409,7 +502,7 @@ namespace TensorStack.WPF.Controls
                 while (_isUpdatePending)
                 {
                     _isUpdatePending = false;
-                    await UpdateHtmlBody();
+                    await UpdateHtmlBody(length);
                 }
             }
             catch (Exception ex)
@@ -426,18 +519,20 @@ namespace TensorStack.WPF.Controls
         /// <summary>
         /// Updates the HTML body.
         /// </summary>
-        private async Task UpdateHtmlBody()
+        /// <param name="length">The length of the text to render, the full text if negative.</param>
+        private async Task UpdateHtmlBody(int length = -1)
         {
             if (!_isInitialized)
                 return;
 
             try
             {
-                var markdown = TextViewer.Text[_cacheLength..];
-                if (markdown.Length == 0)
+                var text = TextViewer.Text;
+                var end = length < 0 ? text.Length : Math.Min(length, text.Length);
+                if (end <= _cacheLength)
                     return;
 
-                var bodyHtml = MarkdownConverter.BuildBody(markdown, IsThinkingVisible);
+                var bodyHtml = MarkdownConverter.BuildBody(text[_cacheLength..end], IsThinkingVisible);
                 await WebViewer.CoreWebView2.ExecuteScriptAsync($"updateStreamContent({JsonSerializer.Serialize(bodyHtml)});");
             }
             catch (Exception ex)
@@ -505,28 +600,29 @@ namespace TensorStack.WPF.Controls
 
 
         /// <summary>
-        /// Render the HTML in the WebView
+        /// Loads the HTML page in the WebView and waits for its script to report ready.
         /// </summary>
-        /// <param name="html">The HTML.</param>
-        private async Task CreateHtmlPageAsync()
+        /// <returns><c>true</c> if the page is ready; otherwise, <c>false</c>.</returns>
+        private async Task<bool> CreateHtmlPageAsync()
         {
-            var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Handler(object sender, CoreWebView2NavigationCompletedEventArgs e) => tcs.TrySetResult();
-            WebViewer.NavigationCompleted += Handler;
-
+            _pageReady = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             try
             {
+                // The only navigation the WebView is ever allowed to make
                 var htmlContent = MarkdownConverter.BuildEmptyHtml(FontSize, FontFamily);
+                _isNavigationAllowed = true;
                 WebViewer.NavigateToString(htmlContent);
-                await tcs.Task.WaitAsync(TimeSpan.FromSeconds(2));
+                return await _pageReady.Task.WaitAsync(TimeSpan.FromSeconds(10));
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"[WebView] [Exception] RenderHtml: {ex.Message}");
+                Debug.WriteLine($"[WebView] [Exception] CreateHtmlPageAsync: {ex.Message}");
+                return false;
             }
             finally
             {
-                WebViewer.NavigationCompleted -= Handler;
+                _isNavigationAllowed = false;
+                _pageReady = null;
             }
         }
 
@@ -536,21 +632,22 @@ namespace TensorStack.WPF.Controls
         /// </summary>
         private async Task CreateWebViewAsync()
         {
+            await _createLock.WaitAsync();
             try
             {
-                await _createLock.WaitAsync();
-                if (_isInitialized)
+                if (_isInitialized || _isWebViewFailed || Settings == null)
                     return;
 
                 CreateWebView();
                 var environment = await GetEnvironmentAsync(Settings);
                 var options = environment.CreateCoreWebView2ControllerOptions();
                 options.AllowHostInputProcessing = true;
+                options.IsInPrivateModeEnabled = true;
                 await WebViewer.EnsureCoreWebView2Async(environment, options);
                 WebViewer.AllowDrop = false;
                 WebViewer.AllowExternalDrop = false;
                 WebViewer.Height = (int)ScrollViewerHost.ActualHeight;
-                WebViewer.CoreWebView2.AddWebResourceRequestedFilter("https://resource.amuse/*", CoreWebView2WebResourceContext.All);
+                WebViewer.CoreWebView2.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
                 WebViewer.CoreWebView2.Settings.IsScriptEnabled = true;
                 WebViewer.CoreWebView2.Settings.IsWebMessageEnabled = true;
                 WebViewer.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
@@ -568,24 +665,31 @@ namespace TensorStack.WPF.Controls
                 WebViewer.CoreWebView2.Settings.IsPinchZoomEnabled = false;
                 WebViewer.CoreWebView2.Settings.IsReputationCheckingRequired = false;
                 WebViewer.CoreWebView2.Settings.HiddenPdfToolbarItems = CoreWebView2PdfToolbarItems.Save | CoreWebView2PdfToolbarItems.SaveAs;
-                WebViewer.CoreWebView2.Settings.UserAgent = Settings.UserAgent;
-                var source = PresentationSource.FromVisual(WebViewer);
-                if (source?.CompositionTarget != null)
-                {
-                    _webViewerDpiX = source.CompositionTarget.TransformToDevice.M11;
-                    _webViewerDpiY = source.CompositionTarget.TransformToDevice.M22;
-                }
-                await CreateHtmlPageAsync();
+                if (!string.IsNullOrEmpty(Settings.UserAgent))
+                    WebViewer.CoreWebView2.Settings.UserAgent = Settings.UserAgent;
+
+                // Handlers are attached before the page loads so nothing is ever unguarded
                 WebViewer.NavigationStarting += WebView_NavigationStarting;
+                WebViewer.CoreWebView2.FrameNavigationStarting += WebView_FrameNavigationStarting;
+                WebViewer.CoreWebView2.NewWindowRequested += WebView_NewWindowRequested;
+                WebViewer.CoreWebView2.PermissionRequested += WebView_PermissionRequested;
+                WebViewer.CoreWebView2.LaunchingExternalUriScheme += WebView_LaunchingExternalUriScheme;
                 WebViewer.CoreWebView2.ContextMenuRequested += WebView_ContextMenuRequested;
                 WebViewer.CoreWebView2.WebMessageReceived += WebView_WebMessageReceived;
                 WebViewer.CoreWebView2.WebResourceRequested += WebView_WebResourceRequested;
                 WebViewer.CoreWebView2.DownloadStarting += WebView_DownloadStarting;
+                if (!await CreateHtmlPageAsync())
+                    throw new InvalidOperationException("The markdown page failed to load.");
+
                 _isInitialized = true;
             }
             catch (Exception ex)
             {
+                // Fall back to the plain text view, a failed WebView is not retried on every update
                 Debug.WriteLine($"[WebView] [Exception] CreateWebViewAsync: {ex.Message}");
+                _isWebViewFailed = true;
+                DestroyWebView();
+                UpdateViewVisibility();
             }
             finally
             {
@@ -628,19 +732,31 @@ namespace TensorStack.WPF.Controls
         /// </summary>
         private void DestroyWebView()
         {
+            _isInitialized = false;
             if (WebViewer == null)
                 return;
 
-            if (WebViewer.CoreWebView2 != null)
+            try
             {
                 WebViewer.NavigationStarting -= WebView_NavigationStarting;
-                WebViewer.CoreWebView2.ContextMenuRequested -= WebView_ContextMenuRequested;
-                WebViewer.CoreWebView2.WebMessageReceived -= WebView_WebMessageReceived;
-                WebViewer.CoreWebView2.WebResourceRequested -= WebView_WebResourceRequested;
-                WebViewer.CoreWebView2.DownloadStarting -= WebView_DownloadStarting;
-                WebViewer.CoreWebView2.Stop();
-                _isInitialized = false;
+                if (WebViewer.CoreWebView2 != null)
+                {
+                    WebViewer.CoreWebView2.FrameNavigationStarting -= WebView_FrameNavigationStarting;
+                    WebViewer.CoreWebView2.NewWindowRequested -= WebView_NewWindowRequested;
+                    WebViewer.CoreWebView2.PermissionRequested -= WebView_PermissionRequested;
+                    WebViewer.CoreWebView2.LaunchingExternalUriScheme -= WebView_LaunchingExternalUriScheme;
+                    WebViewer.CoreWebView2.ContextMenuRequested -= WebView_ContextMenuRequested;
+                    WebViewer.CoreWebView2.WebMessageReceived -= WebView_WebMessageReceived;
+                    WebViewer.CoreWebView2.WebResourceRequested -= WebView_WebResourceRequested;
+                    WebViewer.CoreWebView2.DownloadStarting -= WebView_DownloadStarting;
+                    WebViewer.CoreWebView2.Stop();
+                }
             }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[WebView] [Exception] DestroyWebView: {ex.Message}");
+            }
+
             WebViewerContainer.Children.Remove(WebViewer);
             WebViewer.Dispose();
             WebViewer = null;
@@ -661,6 +777,9 @@ namespace TensorStack.WPF.Controls
                 if (_environment != null)
                     return _environment;
 
+                // The page only ever loads local media, which is answered in WebResourceRequested before the network
+                // Everything else is sent to a proxy that does not exist, so nothing leaves the machine
+                // This also covers the connection Chromium opens to a link's host before a cancelled navigation is stopped
                 var options = new CoreWebView2EnvironmentOptions
                 {
                     EnableTrackingPrevention = true,
@@ -668,7 +787,7 @@ namespace TensorStack.WPF.Controls
                     IsCustomCrashReportingEnabled = true,
                     ExclusiveUserDataFolderAccess = true,
                     AllowSingleSignOnUsingOSPrimaryAccount = false,
-                    AdditionalBrowserArguments = "--disable-gpu"
+                    AdditionalBrowserArguments = "--disable-gpu --proxy-server=127.0.0.1:1 --proxy-bypass-list=<-loopback>"
                 };
                 _environment = await CoreWebView2Environment.CreateAsync(userDataFolder: configuration.DirectoryTemp, options: options);
                 return _environment;
@@ -688,6 +807,7 @@ namespace TensorStack.WPF.Controls
         private void WebView_DownloadStarting(object sender, CoreWebView2DownloadStartingEventArgs e)
         {
             e.Cancel = true;
+            e.Handled = true;
         }
 
 
@@ -695,36 +815,101 @@ namespace TensorStack.WPF.Controls
         /// Handles the NavigationStarting event of the WebView control.
         /// </summary>
         /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The <see cref="CoreWebView2NavigationStartingEventArgs"/> instance containing the event data.</param>
         private async void WebView_NavigationStarting(object sender, CoreWebView2NavigationStartingEventArgs e)
         {
-            if (!e.IsUserInitiated)
+            // The page itself is the only navigation allowed
+            if (_isNavigationAllowed && !e.IsUserInitiated)
                 return;
 
-            if (string.Equals(e.Uri, "about:blank", StringComparison.OrdinalIgnoreCase))
-                return;
+            // Must be set before the first await, WebView2 reads it when the handler returns
+            e.Cancel = true;
+            Debug.WriteLine($"[WebView] [NavigationStarting] Cancelled, Uri: {e.Uri}");
+            if (e.IsUserInitiated)
+                await OpenExternalLinkAsync(e.Uri);
+        }
 
-            Debug.WriteLine($"[WebView] [NavigationStarting] Uri: {e.Uri}");
-            if (e.NavigationKind == CoreWebView2NavigationKind.NewDocument)
+
+        /// <summary>
+        /// Handles the FrameNavigationStarting event of the WebView control.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The <see cref="CoreWebView2NavigationStartingEventArgs"/> instance containing the event data.</param>
+        private void WebView_FrameNavigationStarting(object sender, CoreWebView2NavigationStartingEventArgs e)
+        {
+            e.Cancel = true;
+        }
+
+
+        /// <summary>
+        /// Handles the NewWindowRequested event of the WebView control.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The <see cref="CoreWebView2NewWindowRequestedEventArgs"/> instance containing the event data.</param>
+        private async void WebView_NewWindowRequested(object sender, CoreWebView2NewWindowRequestedEventArgs e)
+        {
+            // Must be set before the first await, otherwise WebView2 opens its own popup window
+            e.Handled = true;
+            Debug.WriteLine($"[WebView] [NewWindowRequested] Cancelled, Uri: {e.Uri}");
+            if (e.IsUserInitiated)
+                await OpenExternalLinkAsync(e.Uri);
+        }
+
+
+        /// <summary>
+        /// Handles the PermissionRequested event of the WebView control.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The <see cref="CoreWebView2PermissionRequestedEventArgs"/> instance containing the event data.</param>
+        private void WebView_PermissionRequested(object sender, CoreWebView2PermissionRequestedEventArgs e)
+        {
+            e.State = CoreWebView2PermissionState.Deny;
+            e.SavesInProfile = false;
+            e.Handled = true;
+        }
+
+
+        /// <summary>
+        /// Handles the LaunchingExternalUriScheme event of the WebView control.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The <see cref="CoreWebView2LaunchingExternalUriSchemeEventArgs"/> instance containing the event data.</param>
+        private void WebView_LaunchingExternalUriScheme(object sender, CoreWebView2LaunchingExternalUriSchemeEventArgs e)
+        {
+            e.Cancel = true;
+        }
+
+
+        /// <summary>
+        /// Opens a web link in the default browser, after the user has confirmed it.
+        /// </summary>
+        /// <param name="url">The URL.</param>
+        private async Task OpenExternalLinkAsync(string url)
+        {
+            try
             {
-                e.Cancel = true;
-                if (Uri.TryCreate(e.Uri, UriKind.Absolute, out Uri uriResult))
+                if (Settings == null || !MarkdownConverter.IsExternalUrl(url))
+                    return;
+
+                var link = new Uri(url).AbsoluteUri;
+                if (!Settings.IsExternalLinksAcknowledged)
                 {
-                    if (uriResult.Scheme == Uri.UriSchemeHttp || uriResult.Scheme == Uri.UriSchemeHttps)
-                    {
-                        if (!Settings.IsExternalLinksAcknowledged)
-                        {
-                            var dialogResult = await DialogService.ShowMessageAsync("External Link", "This link was provided in a generated response and will open in your default web browser.\nGenerated content may contain incorrect/untrusted links.\n\nDo you want to continue?", TensorStack.WPF.Dialogs.MessageDialogType.YesNo, TensorStack.WPF.Dialogs.MessageBoxIconType.Warning, TensorStack.WPF.Dialogs.MessageBoxStyleType.Warning, true);
-                            Settings.IsExternalLinksAcknowledged = dialogResult.DontAskAgain;
-                            if (!dialogResult)
-                                return;
+                    // The status bar is disabled, so the dialog is the only place the destination is shown
+                    var linkText = link.Length > 300 ? string.Concat(link.AsSpan(0, 300), "...") : link;
+                    var dialogResult = await DialogService.ShowMessageAsync(Default.ExternalLink, $"{Default.ExternalLinkWarning}\n\n{linkText}", TensorStack.WPF.Dialogs.MessageDialogType.YesNo, TensorStack.WPF.Dialogs.MessageBoxIconType.Warning, TensorStack.WPF.Dialogs.MessageBoxStyleType.Warning, true);
+                    Settings.IsExternalLinksAcknowledged = dialogResult.DontAskAgain;
+                    if (!dialogResult)
+                        return;
 
-                            Settings.IsExternalLinksEnabled = true;
-                        }
-
-                        if (Settings.IsExternalLinksEnabled)
-                            URL.NavigateToUrl(e.Uri);
-                    }
+                    Settings.IsExternalLinksEnabled = true;
                 }
+
+                if (Settings.IsExternalLinksEnabled)
+                    URL.NavigateToUrl(link);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[WebView] [Exception] OpenExternalLinkAsync: {ex.Message}");
             }
         }
 
@@ -734,33 +919,37 @@ namespace TensorStack.WPF.Controls
         /// </summary>
         /// <param name="sender">The source of the event.</param>
         /// <param name="e">The <see cref="CoreWebView2WebResourceRequestedEventArgs"/> instance containing the event data.</param>
-        /// <exception cref="System.IO.FileNotFoundException"></exception>
         private void WebView_WebResourceRequested(object sender, CoreWebView2WebResourceRequestedEventArgs e)
         {
-            if (e.ResourceContext != CoreWebView2WebResourceContext.Image && e.ResourceContext != CoreWebView2WebResourceContext.Media)
-                return;
-
-            var deferral = e.GetDeferral();
+            // Every request is answered here, nothing is passed on to the network
+            var environment = WebViewer.CoreWebView2.Environment;
             try
             {
-                var uri = new Uri(e.Request.Uri);
-                var filename = Uri.UnescapeDataString(uri.LocalPath?.Trim('/') ?? "");
-                if (!File.Exists(filename))
-                    throw new FileNotFoundException(filename);
+                // Local media
+                var isMedia = e.ResourceContext == CoreWebView2WebResourceContext.Image || e.ResourceContext == CoreWebView2WebResourceContext.Media;
+                if (!isMedia || !MarkdownConverter.TryGetResourcePath(e.Request.Uri, out var filename))
+                {
+                    Debug.WriteLine($"[WebView] [WebResourceRequested] Blocked, Uri: {e.Request.Uri}");
+                    e.Response = environment.CreateWebResourceResponse(null, 403, "Forbidden", "Content-Type: text/plain");
+                    return;
+                }
 
+                if (!File.Exists(filename))
+                {
+                    e.Response = environment.CreateWebResourceResponse(null, 404, "Not Found", "Content-Type: text/plain");
+                    return;
+                }
+
+                // Response
                 var fileStream = new FileStream(filename, FileMode.Open, FileAccess.Read, FileShare.Read);
                 var disposableStream = new AutoDisposeStream(fileStream);
-
-                e.Response = WebViewer.CoreWebView2.Environment.CreateWebResourceResponse(disposableStream, 200, "OK", $"Content-Type: {GetContentType(filename)}");
+                e.Response = environment.CreateWebResourceResponse(disposableStream, 200, "OK", $"Content-Type: {MarkdownConverter.GetResourceContentType(filename)}");
+                e.Response.Headers.AppendHeader("X-Content-Type-Options", "nosniff");
             }
             catch (Exception ex)
             {
                 Debug.WriteLine($"[WebView] [Exception] WebResourceRequested: {ex.Message}");
-                e.Response = WebViewer.CoreWebView2.Environment.CreateWebResourceResponse(null, 404, "Not Found", "Content-Type: text/plain");
-            }
-            finally
-            {
-                deferral.Complete();
+                e.Response = environment.CreateWebResourceResponse(null, 404, "Not Found", "Content-Type: text/plain");
             }
         }
 
@@ -772,28 +961,41 @@ namespace TensorStack.WPF.Controls
         /// <param name="e">The <see cref="CoreWebView2WebMessageReceivedEventArgs"/> instance containing the event data.</param>
         private async void WebView_WebMessageReceived(object sender, CoreWebView2WebMessageReceivedEventArgs e)
         {
-            var webMessage = Serializer.Deserialize<WebMessage>(e.WebMessageAsJson);
-            if (webMessage.Type == WebMessageType.Click)
+            try
             {
-            }
-            else if (webMessage.Type == WebMessageType.Thinking)
-            {
-                IsThinkingVisible = !IsThinkingVisible;
-            }
-            else if (webMessage.Type == WebMessageType.Resize)
-            {
-                WebViewer.Height = (int)Math.Max(ScrollViewerHost.ActualHeight - 0.5, webMessage.Y);
-            }
-            else if (webMessage.Type == WebMessageType.Clipboard)
-            {
-                if (!string.IsNullOrEmpty(webMessage.Clipboard))
+                var webMessage = Serializer.Deserialize<WebMessage>(e.WebMessageAsJson);
+                if (webMessage == null)
+                    return;
+
+                if (webMessage.Type == WebMessageType.Ready)
                 {
-                    await ClipboardManager.SetTextAsync(webMessage.Clipboard.Trim());
+                    _pageReady?.TrySetResult(true);
+                }
+                else if (webMessage.Type == WebMessageType.Thinking)
+                {
+                    IsThinkingVisible = !IsThinkingVisible;
+                }
+                else if (webMessage.Type == WebMessageType.Resize)
+                {
+                    if (double.IsFinite(webMessage.Y))
+                        WebViewer.Height = (int)Math.Max(ScrollViewerHost.ActualHeight - 0.5, webMessage.Y);
+                }
+                else if (webMessage.Type == WebMessageType.Clipboard)
+                {
+                    if (!string.IsNullOrEmpty(webMessage.Clipboard))
+                    {
+                        await ClipboardManager.SetTextAsync(webMessage.Clipboard.Trim());
+                    }
+                }
+                else if (webMessage.Type == WebMessageType.Wheel)
+                {
+                    if (double.IsFinite(webMessage.Y))
+                        ScrollViewerHost.ScrollToVerticalOffset(Math.Clamp(ScrollViewerHost.VerticalOffset + webMessage.Y, 0, ScrollViewerHost.ScrollableHeight));
                 }
             }
-            else if (webMessage.Type == WebMessageType.Wheel)
+            catch (Exception ex)
             {
-                ScrollViewerHost.ScrollToVerticalOffset(Math.Clamp(ScrollViewerHost.VerticalOffset + webMessage.Y, 0, ScrollViewerHost.ScrollableHeight));
+                Debug.WriteLine($"[WebView] [Exception] WebMessageReceived: {ex.Message}");
             }
         }
 
@@ -811,23 +1013,26 @@ namespace TensorStack.WPF.Controls
                 return;
             }
 
+            // Browser items, only the allowed commands are kept
             var menuItems = new List<CoreWebView2ContextMenuItem>();
             for (int i = 0; i < e.MenuItems.Count; i++)
             {
-                if (!_invalidContextMenuItems.Contains(e.MenuItems[i].CommandId))
-                    menuItems.Add(e.MenuItems[i]);
+                var browserItem = e.MenuItems[i];
+                if (browserItem.Kind == CoreWebView2ContextMenuItemKind.Command && _allowedContextMenuItems.Contains(browserItem.Name))
+                    menuItems.Add(browserItem);
             }
 
             if (e.ContextMenuTarget.Kind == CoreWebView2ContextMenuTargetKind.Page)
             {
-                var menuItemCopy = CreateMenuItem("Copy                                  Ctrl+C", false, default);
-                var menuItemSave = CreateMenuItem("Save As                              Ctrl+S", IsInputEnabled, SaveAsync);
-                var menuItemCopyAll = CreateMenuItem("Copy Text                           Ctrl+A", IsInputEnabled, CopyAsync);
-                var menuItemResponse = CreateMenuItem("Copy Response                  Ctrl+R", IsInputEnabled, CopyResponseAsync);
-                var menuItemThinking = CreateMenuItem("Copy Thinking                    Ctrl+T", IsInputEnabled, CopyThinkingAsync);
-                var menuItemCopyAllHtml = CreateMenuItem("Copy Html                          Ctrl+Shift+A", IsInputEnabled, CopyAsync, true);
-                var menuItemResponseHtml = CreateMenuItem("Copy Response Html          Ctrl+Shift+R", IsInputEnabled, CopyResponseAsync, true);
-                var menuItemThinkingHtml = CreateMenuItem("Copy Thinking Html            Ctrl+Shift+T", IsInputEnabled, CopyThinkingAsync, true);
+                var labelWidth = GetMenuLabelWidth(Default.Copy, Default.SaveAs, Default.CopyText, Default.CopyResponse, Default.CopyThinking, Default.CopyHtml, Default.CopyResponseHtml, Default.CopyThinkingHtml);
+                var menuItemCopy = CreateMenuItem(Default.Copy, "Ctrl+C", labelWidth, false, default);
+                var menuItemSave = CreateMenuItem(Default.SaveAs, "Ctrl+S", labelWidth, IsInputEnabled, SaveAsync);
+                var menuItemCopyAll = CreateMenuItem(Default.CopyText, "Ctrl+A", labelWidth, IsInputEnabled, CopyAsync);
+                var menuItemResponse = CreateMenuItem(Default.CopyResponse, "Ctrl+R", labelWidth, IsInputEnabled, CopyResponseAsync);
+                var menuItemThinking = CreateMenuItem(Default.CopyThinking, "Ctrl+T", labelWidth, IsInputEnabled, CopyThinkingAsync);
+                var menuItemCopyAllHtml = CreateMenuItem(Default.CopyHtml, "Ctrl+Shift+A", labelWidth, IsInputEnabled, CopyAsync, true);
+                var menuItemResponseHtml = CreateMenuItem(Default.CopyResponseHtml, "Ctrl+Shift+R", labelWidth, IsInputEnabled, CopyResponseAsync, true);
+                var menuItemThinkingHtml = CreateMenuItem(Default.CopyThinkingHtml, "Ctrl+Shift+T", labelWidth, IsInputEnabled, CopyThinkingAsync, true);
                 menuItems.Insert(0, menuItemCopy);
                 menuItems.Insert(1, menuItemSave);
                 menuItems.Add(menuItemCopyAll);
@@ -837,6 +1042,13 @@ namespace TensorStack.WPF.Controls
                 menuItems.Add(menuItemCopyAllHtml);
                 menuItems.Add(menuItemResponseHtml);
                 menuItems.Add(menuItemThinkingHtml);
+            }
+
+            // Nothing left to show
+            if (menuItems.Count == 0)
+            {
+                e.Handled = true;
+                return;
             }
 
             e.MenuItems.Clear();
@@ -849,17 +1061,44 @@ namespace TensorStack.WPF.Controls
         /// Creates the menu item.
         /// </summary>
         /// <param name="label">The label.</param>
-        /// <param name="clickFunction">The click function.</param>
+        /// <param name="shortcut">The shortcut text shown after the label.</param>
+        /// <param name="labelWidth">The width the label is padded to before the shortcut.</param>
         /// <param name="isEnabled">if set to <c>true</c> [is enabled].</param>
-        private CoreWebView2ContextMenuItem CreateMenuItem(string label, bool isEnabled = true, Func<bool, Task> clickFunction = default, bool clickArg = false)
+        /// <param name="clickFunction">The click function.</param>
+        /// <param name="clickArg">The argument passed to the click function.</param>
+        private CoreWebView2ContextMenuItem CreateMenuItem(string label, string shortcut, double labelWidth, bool isEnabled = true, Func<bool, Task> clickFunction = default, bool clickArg = false)
         {
-            var menuItem = WebViewer.CoreWebView2.Environment.CreateContextMenuItem(label, null, CoreWebView2ContextMenuItemKind.Command);
+            var paddingCount = (int)Math.Max(1, Math.Round((labelWidth - MeasureMenuText(label)) / MeasureMenuText(" ")));
+            var menuLabel = string.Concat(label, new string(' ', paddingCount), shortcut);
+            var menuItem = WebViewer.CoreWebView2.Environment.CreateContextMenuItem(menuLabel, null, CoreWebView2ContextMenuItemKind.Command);
             menuItem.IsEnabled = isEnabled;
             if (clickFunction != null)
             {
                 menuItem.CustomItemSelected += async (s, args) => await clickFunction(clickArg);
             }
             return menuItem;
+        }
+
+
+        /// <summary>
+        /// Gets the width menu labels are padded to so their shortcuts line up.
+        /// </summary>
+        /// <param name="labels">The menu labels.</param>
+        private double GetMenuLabelWidth(params string[] labels)
+        {
+            return labels.Max(label => MeasureMenuText(label)) + MeasureMenuText("        ");
+        }
+
+
+        /// <summary>
+        /// Measures the width of the text in the system menu font.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        private double MeasureMenuText(string text)
+        {
+            var typeface = new System.Windows.Media.Typeface(System.Windows.SystemFonts.MenuFontFamily, System.Windows.SystemFonts.MenuFontStyle, System.Windows.SystemFonts.MenuFontWeight, FontStretches.Normal);
+            var formattedText = new System.Windows.Media.FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, System.Windows.SystemFonts.MenuFontSize, System.Windows.Media.Brushes.Black, System.Windows.Media.VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            return formattedText.WidthIncludingTrailingWhitespace;
         }
 
 
@@ -889,70 +1128,26 @@ namespace TensorStack.WPF.Controls
             }
             else
             {
+                // The DPI is read each time, it changes when the window moves to another monitor
+                var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(WebViewer);
                 var scale = Settings.UIScale;
-                var left = (int)(visibleRect.Left * _webViewerDpiX * scale);
-                var top = (int)(visibleRect.Top * _webViewerDpiY * scale);
-                var right = (int)(visibleRect.Right * _webViewerDpiX * scale);
-                var bottom = (int)(visibleRect.Bottom * _webViewerDpiY * scale);
+                var left = (int)(visibleRect.Left * dpi.DpiScaleX * scale);
+                var top = (int)(visibleRect.Top * dpi.DpiScaleY * scale);
+                var right = (int)(visibleRect.Right * dpi.DpiScaleX * scale);
+                var bottom = (int)(visibleRect.Bottom * dpi.DpiScaleY * scale);
                 _ = Native.SetWindowRgn(WebViewer.Handle, Native.CreateRectRgn(left, top, right, bottom), true);
             }
         }
 
-
-        /// <summary>
-        /// Gets the type of the content.
-        /// </summary>
-        /// <param name="path">The path.</param>
-        private static string GetContentType(string path)
-        {
-            return Path.GetExtension(path).ToLowerInvariant() switch
-            {
-                // Images
-                ".png" => "image/png",
-                ".jpg" or ".jpeg" => "image/jpeg",
-                ".gif" => "image/gif",
-                ".webp" => "image/webp",
-                ".svg" => "image/svg+xml",
-                ".ico" => "image/x-icon",
-
-                // Audio
-                ".mp3" => "audio/mpeg",
-                ".wav" => "audio/wav",
-                ".ogg" => "audio/ogg",
-                ".aac" => "audio/aac",
-                ".m4a" => "audio/mp4",
-
-                // Video
-                ".mp4" => "video/mp4",
-                ".webm" => "video/webm",
-                ".ogg" or ".ogv" => "video/ogg",
-                ".mov" => "video/quicktime",
-
-                // Web Core Essentials
-                ".html" or ".htm" => "text/html",
-                ".css" => "text/css",
-                ".js" or ".mjs" => "text/javascript",
-                ".json" => "application/json",
-                ".txt" => "text/plain",
-
-                // Fonts
-                ".woff" => "font/woff",
-                ".woff2" => "font/woff2",
-                ".ttf" => "font/ttf",
-
-                // Fallback
-                _ => "application/octet-stream"
-            };
-        }
-
-        private record WebMessage(WebMessageType Type, int X, int Y, string Clipboard);
+        private record WebMessage(WebMessageType Type, double X, double Y, string Clipboard);
         public enum WebMessageType
         {
             Click = 0,
             Resize = 1,
             Clipboard = 2,
             Thinking = 3,
-            Wheel = 4
+            Wheel = 4,
+            Ready = 5
         }
     }
 }

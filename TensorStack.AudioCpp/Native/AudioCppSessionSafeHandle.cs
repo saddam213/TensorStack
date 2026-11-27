@@ -19,6 +19,7 @@ namespace TensorStack.AudioCpp.Native
         public AudioCppSessionSafeHandle(AudioCppModelSafeHandle model, string task, string mode, AudioCppOptions options, IReadOnlyDictionary<string, string> sessionOptions) : base(true)
         {
             Task = task;
+            Mode = mode;
             var nativeOptions = nint.Zero;
             var backend = Marshal.StringToCoTaskMemUTF8(options.Backend);
             try
@@ -44,6 +45,11 @@ namespace TensorStack.AudioCpp.Native
         /// Gets the task the session is bound to.
         /// </summary>
         public string Task { get; }
+
+        /// <summary>
+        /// Gets the mode the session was created with (offline, streaming).
+        /// </summary>
+        public string Mode { get; }
 
 
         /// <summary>

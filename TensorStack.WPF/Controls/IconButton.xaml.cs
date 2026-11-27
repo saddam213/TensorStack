@@ -31,6 +31,7 @@ namespace TensorStack.WPF.Controls
         public static readonly DependencyProperty AlignmentProperty = DependencyProperty.Register(nameof(Alignment), typeof(HorizontalAlignment), typeof(IconButton), new PropertyMetadata(HorizontalAlignment.Center));
         public static readonly DependencyProperty IconOpacityProperty = DependencyProperty.Register(nameof(IconOpacity), typeof(double), typeof(IconButton), new PropertyMetadata(1d));
         public static readonly DependencyProperty TextOpacityProperty = DependencyProperty.Register(nameof(TextOpacity), typeof(double), typeof(IconButton), new PropertyMetadata(1d));
+        public static readonly DependencyProperty ButtonBorderProperty = DependencyProperty.Register(nameof(ButtonBorder), typeof(Thickness), typeof(IconButton), new PropertyMetadata(new Thickness(1)));
 
         public string Text
         {
@@ -127,5 +128,10 @@ namespace TensorStack.WPF.Controls
             set { SetValue(IconOpacityProperty, value); }
         }
 
+        public Thickness ButtonBorder
+        {
+            get { return (Thickness)GetValue(ButtonBorderProperty); }
+            set { SetValue(ButtonBorderProperty, value); }
+        }
     }
 }

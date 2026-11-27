@@ -8,6 +8,9 @@ namespace TensorStack.AudioCpp.Native
     internal sealed class AudioCppContext : IDisposable
     {
         private const string ModeOffline = "offline";
+        private const string ModeStreaming = "streaming";
+        private const string PipelineVoxtralRealtime = "voxtral_realtime";
+        private const double VoxtralRealtimeStepSeconds = 0.08;
         private const string TaskSpeech = "tts";
         private const string TaskClone = "clon";
         private readonly Action<LogLevelType, string> _logCallback;
@@ -51,6 +54,16 @@ namespace TensorStack.AudioCpp.Native
 
 
         /// <summary>
+        /// Determines whether the model supports the task as a stream.
+        /// </summary>
+        /// <param name="task">The task (asr etc).</param>
+        public bool IsStreamSupported(string task)
+        {
+            return _modelHandle.IsTaskSupported(task, ModeStreaming);
+        }
+
+
+        /// <summary>
         /// Generates audio (music, sound effects, speech).
         /// </summary>
         /// <param name="options">The options.</param>
@@ -75,6 +88,31 @@ namespace TensorStack.AudioCpp.Native
 
 
         /// <summary>
+        /// Starts a text stream (live speech recognition), the stream uses the context session so only one can run at a time.
+        /// </summary>
+        /// <param name="options">The options.</param>
+        /// <param name="sampleRate">The sample rate of the audio that will be streamed.</param>
+        /// <param name="channels">The channels of the audio that will be streamed.</param>
+        public AudioCppStream CreateTextStream(GenerateTextOptions options, int sampleRate, int channels)
+        {
+            var request = options.ToRequest(sampleRate, channels);
+            var session = GetSession(GetSupportedTask(request.Tasks, ModeStreaming), ModeStreaming, request.SessionOptions);
+            var requestOptions = FilterOptions(request.Options, _modelHandle.RequestOptions, "request");
+            return new AudioCppStream(session, request.ToUnmanaged(requestOptions), sampleRate, channels, GetMaxStreamChunkSeconds());
+        }
+
+
+        /// <summary>
+        /// Gets the longest chunk to push to a stream, zero to use the chunk size the model prefers.
+        /// Voxtral Realtime decodes one step per 80ms but prefers 105ms chunks, and a push that spans two steps only returns the text of one.
+        /// </summary>
+        private double GetMaxStreamChunkSeconds()
+        {
+            return Pipeline == PipelineVoxtralRealtime ? VoxtralRealtimeStepSeconds : 0;
+        }
+
+
+        /// <summary>
         /// Runs the request.
         /// </summary>
         /// <param name="request">The request.</param>
@@ -82,14 +120,16 @@ namespace TensorStack.AudioCpp.Native
         private AudioCppResult Run(AudioCppRequest request, CancellationToken cancellationToken = default)
         {
             // Session
-            var session = GetSession(GetSupportedTask(request.Tasks), request.SessionOptions);
+            var session = GetSession(GetSupportedTask(request.Tasks, ModeOffline), ModeOffline, request.SessionOptions);
 
             // Request
-            var requestOptions = FilterOptions(request.Options, _modelHandle.RequestOptions, "request");
+            var referenceFile = default(string);
             var nativeRequest = nint.Zero;
             var nativeResult = nint.Zero;
             try
             {
+                referenceFile = WaveFile.WriteTempFile(request.ReferenceAudio);
+                var requestOptions = FilterOptions(GetRequestOptions(request, referenceFile), _modelHandle.RequestOptions, "request");
                 nativeRequest = request.ToUnmanaged(requestOptions);
                 cancellationToken.ThrowIfCancellationRequested();
 
@@ -104,7 +144,25 @@ namespace TensorStack.AudioCpp.Native
             {
                 NativeApi.audiocpp_result_free(nativeResult);
                 NativeApi.audiocpp_request_free(nativeRequest);
+                WaveFile.DeleteTempFile(referenceFile);
             }
+        }
+
+
+        /// <summary>
+        /// Gets the request options, with the reference_audio option set to the WAV file of the reference audio.
+        /// </summary>
+        /// <param name="request">The request.</param>
+        /// <param name="referenceFile">The WAV file of the reference audio, null if the request has none.</param>
+        private static Dictionary<string, string> GetRequestOptions(AudioCppRequest request, string referenceFile)
+        {
+            if (string.IsNullOrEmpty(referenceFile))
+                return request.Options;
+
+            return new Dictionary<string, string>(request.Options ?? [])
+            {
+                ["reference_audio"] = referenceFile
+            };
         }
 
 
@@ -123,37 +181,39 @@ namespace TensorStack.AudioCpp.Native
         /// Gets the first task the loaded model supports.
         /// </summary>
         /// <param name="tasks">The candidate tasks.</param>
-        private string GetSupportedTask(string[] tasks)
+        /// <param name="mode">The mode (offline, streaming).</param>
+        private string GetSupportedTask(string[] tasks, string mode)
         {
             foreach (var task in tasks)
             {
-                if (IsTaskSupported(task))
+                if (_modelHandle.IsTaskSupported(task, mode))
                     return task;
             }
-            throw new NotSupportedException($"audio.cpp pipeline '{Pipeline}' does not support task '{string.Join("' or '", tasks)}'.");
+            throw new NotSupportedException($"audio.cpp pipeline '{Pipeline}' does not support {mode} task '{string.Join("' or '", tasks)}'.");
         }
 
 
         /// <summary>
-        /// Gets the session for the task, a session is bound to a single task and loads its weights with the session options (e.g. lora, lora_scale),
-        /// so it is recreated when the task or the session options change.
+        /// Gets the session for the task, a session is bound to a single task and mode and loads its weights with the session options (e.g. lora, lora_scale),
+        /// so it is recreated when the task, the mode or the session options change.
         /// </summary>
         /// <param name="task">The task.</param>
+        /// <param name="mode">The mode (offline, streaming).</param>
         /// <param name="requestOptions">The request session options.</param>
-        private AudioCppSessionSafeHandle GetSession(string task, Dictionary<string, string> requestOptions)
+        private AudioCppSessionSafeHandle GetSession(string task, string mode, Dictionary<string, string> requestOptions)
         {
             var sessionOptions = FilterOptions(_options.ToSessionOptions(requestOptions), _modelHandle.SessionOptions, "session");
-            if (_sessionHandle != null && _sessionHandle.Task == task && IsEqual(_sessionOptions, sessionOptions))
+            if (_sessionHandle != null && _sessionHandle.Task == task && _sessionHandle.Mode == mode && IsEqual(_sessionOptions, sessionOptions))
                 return _sessionHandle;
 
             if (_sessionHandle != null)
-                _logCallback?.Invoke(LogLevelType.Info, $"Recreating '{task}' session, task or session options changed.");
+                _logCallback?.Invoke(LogLevelType.Info, $"Recreating '{task}' session, task, mode or session options changed.");
 
             _sessionHandle?.Dispose();
             _sessionHandle = null;
             _sessionOptions = null;
 
-            _sessionHandle = new AudioCppSessionSafeHandle(_modelHandle, task, ModeOffline, _options, sessionOptions);
+            _sessionHandle = new AudioCppSessionSafeHandle(_modelHandle, task, mode, _options, sessionOptions);
             _sessionOptions = sessionOptions;
             return _sessionHandle;
         }

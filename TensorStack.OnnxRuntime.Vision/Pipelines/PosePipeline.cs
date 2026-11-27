@@ -89,7 +89,7 @@ namespace TensorStack.OnnxRuntime.Extract
                 var frameTime = Stopwatch.GetTimestamp();
                 var resultTensor = await ExtractPoseInternalAsync(frame, options, cancellationToken);
                 results[i] = resultTensor;
-                progressCallback?.Report(new RunProgress(results.Length, videoLength, frameTime));
+                progressCallback?.Report(new RunProgress(i + 1, videoLength, frameTime));
             }
 
             var resultVideoSequence = new VideoSequence(results, options.Video.FrameRate);

@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using TensorStack.Common;
 using TensorStack.Common.Common;
 using TensorStack.WPF.Controls;
+using TensorStack.WPF.Resources;
 using TensorStack.WPF.Services;
 
 namespace TensorStack.WPF.Dialogs
@@ -25,7 +26,7 @@ namespace TensorStack.WPF.Dialogs
         private double _speed;
         private double _totalSize;
         private double _totalDownloaded;
-        private string _cancelText = "No";
+        private string _cancelText = Default.No;
         private CancellationTokenSource _cancellationTokenSource;
         private DateTime _lastSpeedUpdate;
         private DateTime _lastProgessUpdate;
@@ -82,7 +83,7 @@ namespace TensorStack.WPF.Dialogs
         public Task<bool> ShowDialogAsync(string message, string downloadSource, string downloadDestination)
         {
             Progress = 0;
-            Title = "Download";
+            Title = Default.Download;
             Message = message;
             _downloadSource = downloadSource;
             _downloadDestination = downloadDestination;
@@ -93,7 +94,7 @@ namespace TensorStack.WPF.Dialogs
         public Task<bool> ShowDialogAsync(string message, string[] downloadSources, string downloadDestination)
         {
             Progress = 0;
-            Title = "Download";
+            Title = Default.Download;
             Message = message;
             _downloadSources = downloadSources;
             _downloadDestination = downloadDestination;
@@ -105,7 +106,7 @@ namespace TensorStack.WPF.Dialogs
         {
             try
             {
-                CancelText = "Cancel";
+                CancelText = Default.Cancel;
                 using (_cancellationTokenSource = new CancellationTokenSource())
                 {
                     if (!_downloadSources.IsNullOrEmpty())

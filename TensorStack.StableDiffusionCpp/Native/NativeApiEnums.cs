@@ -85,7 +85,7 @@ namespace TensorStack.StableDiffusionCpp.Native
                 PredictionType.EPS => "eps",
                 PredictionType.Variable => "v",
                 PredictionType.EDMVariable => "edm_v",
-                PredictionType.Flow => "sd3_flow",
+                PredictionType.Flow => "flow",
                 PredictionType.FluxFlow => "flux_flow",
                 PredictionType.SefiFlow => "sefi_flow",
                 PredictionType.MiniT2IFlow => "minit2i_flow",

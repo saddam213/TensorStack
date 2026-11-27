@@ -213,9 +213,6 @@
   <data name="DragDropMask" xml:space="preserve">
     <value>Drag &amp; Drop Mask Here</value>
   </data>
-  <data name="DragDropText" xml:space="preserve">
-    <value>Drag &amp; Drop Text Here</value>
-  </data>
   <data name="DragDropVideo" xml:space="preserve">
     <value>Drag &amp; Drop Video Here</value>
   </data>
@@ -228,14 +225,8 @@
   <data name="Export" xml:space="preserve">
     <value>Export</value>
   </data>
-  <data name="Files" xml:space="preserve">
-    <value>Files</value>
-  </data>
   <data name="Frame" xml:space="preserve">
     <value>Frame</value>
-  </data>
-  <data name="FrameCount" xml:space="preserve">
-    <value>Frame Count</value>
   </data>
   <data name="FrameRate" xml:space="preserve">
     <value>Frame Rate</value>
@@ -273,9 +264,6 @@
   <data name="LoadAudio" xml:space="preserve">
     <value>Load Audio</value>
   </data>
-  <data name="LoadImage" xml:space="preserve">
-    <value>Load Image</value>
-  </data>
   <data name="Loading" xml:space="preserve">
     <value>Loading</value>
   </data>
@@ -287,9 +275,6 @@
   </data>
   <data name="LoadText" xml:space="preserve">
     <value>Load Text</value>
-  </data>
-  <data name="LoadVideo" xml:space="preserve">
-    <value>Load Video</value>
   </data>
   <data name="Mask" xml:space="preserve">
     <value>Mask</value>
@@ -324,9 +309,6 @@
   <data name="Random" xml:space="preserve">
     <value>Random</value>
   </data>
-  <data name="Rebuild" xml:space="preserve">
-    <value>Rebuild</value>
-  </data>
   <data name="Redo" xml:space="preserve">
     <value>Redo</value>
   </data>
@@ -338,9 +320,6 @@
   </data>
   <data name="Reset" xml:space="preserve">
     <value>Reset</value>
-  </data>
-  <data name="ResizeMode" xml:space="preserve">
-    <value>Resize Mode</value>
   </data>
   <data name="Resolution" xml:space="preserve">
     <value>Resolution</value>
@@ -402,13 +381,154 @@
   <data name="VideoFiles" xml:space="preserve">
     <value>Video Files</value>
   </data>
-  <data name="VideoInformation" xml:space="preserve">
-    <value>Video Information</value>
-  </data>
   <data name="Width" xml:space="preserve">
     <value>Width</value>
   </data>
   <data name="Yes" xml:space="preserve">
     <value>Yes</value>
+  </data>
+  <data name="Channels" xml:space="preserve">
+    <value>Channels</value>
+  </data>
+  <data name="Download" xml:space="preserve">
+    <value>Download</value>
+  </data>
+  <data name="ExternalLink" xml:space="preserve">
+    <value>External Link</value>
+  </data>
+  <data name="ExternalLinkWarning" xml:space="preserve">
+    <value>This link was provided in a generated response and will open in your default web browser.
+Generated content may contain incorrect/untrusted links.
+
+Do you want to continue?</value>
+  </data>
+  <data name="OpenVideo" xml:space="preserve">
+    <value>Open Video</value>
+  </data>
+  <data name="SaveHtml" xml:space="preserve">
+    <value>Save Html</value>
+  </data>
+  <data name="SaveVideo" xml:space="preserve">
+    <value>Save Video</value>
+  </data>
+  <data name="Thinking" xml:space="preserve">
+    <value>Thinking</value>
+  </data>
+  <data name="ToolCall" xml:space="preserve">
+    <value>Tool Call</value>
+  </data>
+  <data name="LabelSuffix" xml:space="preserve">
+    <value>:</value>
+  </data>
+  <data name="FilesFormat" xml:space="preserve">
+    <value>{0} files</value>
+  </data>
+  <data name="TimeRemainingFormat" xml:space="preserve">
+    <value>{0} remaining</value>
+  </data>
+  <data name="CaptureImage" xml:space="preserve">
+    <value>Capture Image</value>
+  </data>
+  <data name="CaptureVideo" xml:space="preserve">
+    <value>Capture Video</value>
+  </data>
+  <data name="CaptureAudio" xml:space="preserve">
+    <value>Record Audio</value>
+  </data>
+  <data name="Camera" xml:space="preserve">
+    <value>Camera</value>
+  </data>
+  <data name="Microphone" xml:space="preserve">
+    <value>Microphone</value>
+  </data>
+  <data name="NoMicrophoneFound" xml:space="preserve">
+    <value>No microphone found</value>
+  </data>
+  <data name="Mirror" xml:space="preserve">
+    <value>Mirror</value>
+  </data>
+  <data name="RecordAudio" xml:space="preserve">
+    <value>Record audio</value>
+  </data>
+  <data name="Timer" xml:space="preserve">
+    <value>Timer</value>
+  </data>
+  <data name="TimerOff" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="SecondsFormat" xml:space="preserve">
+    <value>{0} seconds</value>
+  </data>
+  <data name="Capture" xml:space="preserve">
+    <value>Capture</value>
+  </data>
+  <data name="Record" xml:space="preserve">
+    <value>Record</value>
+  </data>
+  <data name="Stop" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="Retake" xml:space="preserve">
+    <value>Retake</value>
+  </data>
+  <data name="Retry" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="Play" xml:space="preserve">
+    <value>Play</value>
+  </data>
+  <data name="Pause" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="StartingCamera" xml:space="preserve">
+    <value>Starting camera...</value>
+  </data>
+  <data name="StartingMicrophone" xml:space="preserve">
+    <value>Starting microphone...</value>
+  </data>
+  <data name="ProcessingRecording" xml:space="preserve">
+    <value>Processing recording...</value>
+  </data>
+  <data name="CropVideo" xml:space="preserve">
+    <value>Crop Video</value>
+  </data>
+  <data name="Clip" xml:space="preserve">
+    <value>Clip</value>
+  </data>
+  <data name="Selection" xml:space="preserve">
+    <value>Selection</value>
+  </data>
+  <data name="IncludeAudio" xml:space="preserve">
+    <value>Include audio</value>
+  </data>
+  <data name="LoadingVideo" xml:space="preserve">
+    <value>Loading video...</value>
+  </data>
+  <data name="CreatingClip" xml:space="preserve">
+    <value>Creating clip...</value>
+  </data>
+  <data name="VideoShorterThanClip" xml:space="preserve">
+    <value>The video is shorter than the clip, its last frame is repeated.</value>
+  </data>
+  <data name="CropAreaScaledUp" xml:space="preserve">
+    <value>The crop area is smaller than the output size, it is scaled up.</value>
+  </data>
+  <data name="CropRequired" xml:space="preserve">
+    <value>Input does not match {0}, click to re-crop</value>
+  </data>
+  <data name="Result" xml:space="preserve">
+    <value>Result</value>
+  </data>
+  <data name="CropAudio" xml:space="preserve">
+    <value>Crop Audio</value>
+  </data>
+  <data name="SelectAudioRange" xml:space="preserve">
+    <value>Select Audio Range</value>
+  </data>
+  <data name="LoadingAudio" xml:space="preserve">
+    <value>Loading audio...</value>
+  </data>
+  <data name="AudioShorterThanClip" xml:space="preserve">
+    <value>The audio is shorter than the clip, the rest is filled with silence.</value>
   </data>
 </root>

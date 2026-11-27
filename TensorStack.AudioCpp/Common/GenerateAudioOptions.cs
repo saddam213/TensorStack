@@ -95,6 +95,31 @@ namespace TensorStack.AudioCpp.Common
         public float Speed { get; set; }
 
         /// <summary>
+        /// Gets or sets the start of the section of the input audio to regenerate in seconds (ACE-Step repaint, Stable Audio inpaint), used when <see cref="RangeEnd"/> is after it.
+        /// </summary>
+        public float RangeStart { get; set; }
+
+        /// <summary>
+        /// Gets or sets the end of the section of the input audio to regenerate in seconds, used when it is after <see cref="RangeStart"/>.
+        /// </summary>
+        public float RangeEnd { get; set; }
+
+        /// <summary>
+        /// Gets or sets the transcript of the speaker reference for speech voice cloning.
+        /// </summary>
+        public string ReferenceText { get; set; }
+
+        /// <summary>
+        /// Gets or sets the speech emotion (angry, disgusted, sad, happy, fearful, neutral, surprised).
+        /// </summary>
+        public string Emotion { get; set; }
+
+        /// <summary>
+        /// Gets or sets the reference audio that conditions the timbre and style of music (ACE-Step), separate from the source audio in <see cref="InputAudios"/>.
+        /// </summary>
+        public AudioTensor ReferenceAudio { get; set; }
+
+        /// <summary>
         /// Gets or sets the additional request options by audio.cpp name (--request-option), these override the options above.
         /// </summary>
         public Dictionary<string, string> Options { get; set; } = [];

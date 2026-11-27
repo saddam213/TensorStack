@@ -8,7 +8,7 @@
              d:DesignWidth="200" 
              x:Name="IconButtonControl" HorizontalContentAlignment="Stretch" >
     <Grid DataContext="{Binding ElementName=IconButtonControl}" >
-        <Button Command="{Binding Command}" CommandParameter="{Binding CommandParameter}" HorizontalContentAlignment="Stretch" >
+        <Button Command="{Binding Command}" CommandParameter="{Binding CommandParameter}" HorizontalContentAlignment="Stretch" BorderThickness="{Binding ButtonBorder}">
             <Grid>
                 <StackPanel Orientation="Horizontal" Visibility="{Binding Orientation, Converter={StaticResource EnumToVisibilityConverter}, ConverterParameter=Horizontal}" HorizontalAlignment="{Binding Alignment}">
                     <controls:FontAwesome Icon="{Binding Icon}" IconStyle="{Binding IconStyle}" Color="{Binding IconColor}" Size="{Binding IconSize}" Margin="{Binding IconMargin}" Opacity="{Binding IconOpacity}"/>

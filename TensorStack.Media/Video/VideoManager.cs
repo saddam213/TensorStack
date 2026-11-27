@@ -157,6 +157,116 @@ namespace TensorStack.Media.Video
 
 
         /// <summary>
+        /// Writes a clip of a video to a new video file, the audio of the same time is added in the same pass.
+        /// The frames are read as pixels and piped to ffmpeg, none are converted to tensors.
+        /// </summary>
+        /// <param name="video">The video.</param>
+        /// <param name="videoFile">The video file the clip is written to.</param>
+        /// <param name="clip">The clip.</param>
+        /// <param name="progress">Reports the number of frames written.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <exception cref="System.Exception">Failed to read video frames.</exception>
+        internal static async Task WriteClipAsync(VideoInputStream video, string videoFile, VideoClip clip, IProgress<int> progress = default, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(clip);
+            var size = clip.GetSize(video.Width, video.Height);
+            var frameRate = clip.GetFrameRate(video.FrameRate);
+
+            // Audio, read from the video at the time of the first frame
+            var audioSourceFile = clip.IsAudioEnabled && video.HasAudio ? video.SourceFile : null;
+            var audioStart = TimeSpan.FromSeconds(Math.Max(0, clip.StartFrame) / (double)video.FrameRate);
+
+            // Frames
+            await VideoFileWriter.WriteAsync(videoFile, "bgr24", size.Width, size.Height, frameRate, inputStream => WriteClipFramesAsync(inputStream, video, clip, progress, cancellationToken), audioSourceFile: audioSourceFile, audioStart: audioStart, cancellationToken: cancellationToken);
+        }
+
+
+        /// <summary>
+        /// Creates a clip of a VideoSequence (in-memory), the audio is cut to the time of the clip.
+        /// </summary>
+        /// <param name="video">The video.</param>
+        /// <param name="clip">The clip.</param>
+        /// <param name="progress">Reports the number of frames created.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <exception cref="System.Exception">Failed to read video frames.</exception>
+        internal static VideoSequence ReadClip(VideoSequence video, VideoClip clip, IProgress<int> progress = default, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(video);
+            ArgumentNullException.ThrowIfNull(clip);
+            var area = clip.GetCropArea(video.Width, video.Height);
+            var size = clip.GetSize(video.Width, video.Height);
+            var frameRate = clip.GetFrameRate(video.FrameRate);
+            var frames = new ImageTensor[clip.GetFrameCount(video.FrameRate, video.FrameCount)];
+
+            // Frames, each is its own tensor so a repeated frame can be changed without changing the others
+            using (var frameReader = new VideoFrameReader(video))
+            {
+                for (int i = 0; i < frames.Length; i++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var sourceFrame = clip.GetSourceFrame(i, video.FrameRate, video.FrameCount);
+                    frames[i] = frameReader.ReadTensor(sourceFrame, area.X, area.Y, area.Width, area.Height, size.Width, size.Height)
+                        ?? throw new Exception("Failed to read video frames.");
+                    progress?.Report(i + 1);
+                }
+            }
+
+            // Audio, none when the clip starts after the audio ends
+            var audio = default(AudioTensor);
+            var startSeconds = Math.Max(0, clip.StartFrame) / (double)video.FrameRate;
+            if (clip.IsAudioEnabled && video.Audio != null && startSeconds < video.Audio.Duration.TotalSeconds)
+                audio = video.Audio.GetSequence((float)startSeconds, frames.Length / frameRate);
+
+            // Result
+            return new VideoSequence(frames, frameRate, audio);
+        }
+
+
+        /// <summary>
+        /// Writes the frames of a clip to the stream as BGR24.
+        /// </summary>
+        /// <param name="stream">The stream.</param>
+        /// <param name="video">The video.</param>
+        /// <param name="clip">The clip.</param>
+        /// <param name="progress">Reports the number of frames written.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The number of frames written.</returns>
+        /// <exception cref="System.Exception">Failed to read video frames.</exception>
+        private static async Task<int> WriteClipFramesAsync(Stream stream, VideoInputStream video, VideoClip clip, IProgress<int> progress, CancellationToken cancellationToken)
+        {
+            // Decode on the thread pool
+            await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+
+            var area = clip.GetCropArea(video.Width, video.Height);
+            var size = clip.GetSize(video.Width, video.Height);
+            var frameCount = clip.GetFrameCount(video.FrameRate, video.FrameCount);
+            var buffer = new byte[checked(size.Width * size.Height * VideoFrameReader.BytesPerPixel)];
+            using (var frameReader = new VideoFrameReader(video))
+            {
+                var frameIndex = -1;
+                for (int i = 0; i < frameCount; i++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    // A frame is repeated when the clip has a higher frame rate than the video, runs past its end or the frame can't be read
+                    var sourceFrame = clip.GetSourceFrame(i, video.FrameRate, video.FrameCount);
+                    if (sourceFrame != frameIndex)
+                    {
+                        if (frameReader.ReadFrame(sourceFrame, area.X, area.Y, area.Width, area.Height, size.Width, size.Height, buffer))
+                            frameIndex = sourceFrame;
+                        else if (frameIndex < 0)
+                            throw new Exception("Failed to read video frames.");
+                    }
+
+                    await stream.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+                    progress?.Report(i + 1);
+                }
+            }
+            return frameCount;
+        }
+
+
+        /// <summary>
         /// Get video stream as an asynchronous operation.
         /// </summary>
         /// <param name="videoFile">The video file.</param>
@@ -506,8 +616,9 @@ namespace TensorStack.Media.Video
         /// Opens the video from a stream, the string constructor passes the path as ANSI so non-ANSI paths fail.
         /// </summary>
         /// <param name="videoStream">The video file stream, kept open while the capture is used.</param>
-        private static VideoCapture OpenVideo(Stream videoStream)
+        internal static VideoCapture OpenVideo(Stream videoStream)
         {
+            MediaManager.ConfigureOpenCv();
             return new VideoCapture(videoStream, VideoCaptureAPIs.FFMPEG, Array.Empty<int>());
         }
 

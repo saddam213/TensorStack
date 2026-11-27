@@ -41,6 +41,35 @@ namespace TensorStack.Media.Audio
 
 
         /// <summary>
+        /// Creates a clip of the audio as a new audio file: a section of it, converted to a sample rate and a number of channels.
+        /// A clip of an exact length that runs past the end of the audio is filled with silence.
+        /// </summary>
+        /// <param name="outputFile">The output file.</param>
+        /// <param name="clip">The clip.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The clip.</returns>
+        /// <exception cref="System.ArgumentOutOfRangeException">The clip starts after the audio ends.</exception>
+        public async Task<AudioInputStream> CreateClipAsync(string outputFile, AudioClip clip, CancellationToken cancellationToken = default)
+        {
+            await AudioManager.WriteClipAsync(this, outputFile, clip, cancellationToken);
+            return await CreateAsync(outputFile);
+        }
+
+
+        /// <summary>
+        /// Loads the levels of the audio: the peak of each part of the audio, a number of parts for each second.
+        /// The audio is read as it is decoded and is never all in memory, so the levels of long audio can be loaded to draw it.
+        /// </summary>
+        /// <param name="levelsPerSecond">The levels for each second of audio.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The levels, each from 0 to 1.</returns>
+        public Task<float[]> GetLevelsAsync(int levelsPerSecond = 100, CancellationToken cancellationToken = default)
+        {
+            return AudioManager.LoadLevelsAsync(SourceFile, levelsPerSecond, cancellationToken);
+        }
+
+
+        /// <summary>
         /// Move a AudioInputStream asynchronously
         /// </summary>
         /// <param name="newFilename">The new filename.</param>

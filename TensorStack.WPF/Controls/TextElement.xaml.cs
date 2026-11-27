@@ -83,7 +83,7 @@ namespace TensorStack.WPF.Controls
 
         private async Task LoadAsync()
         {
-            var sourceFilename = await DialogService.OpenFileAsync(Default.LoadText, filter: $"{Default.TextFiles} |*.txt;|All Files|*.*;", defualtExt: "txt");
+            var sourceFilename = await DialogService.OpenFileAsync(Default.LoadText, filter: $"{Default.TextFiles} |*.txt;|{Default.AllFiles}|*.*;", defualtExt: "txt");
             if (!string.IsNullOrEmpty(sourceFilename))
             {
                 var textInput = await TensorStack.Common.TextInput.CreateAsync(sourceFilename, Encoding.UTF8);
@@ -105,7 +105,7 @@ namespace TensorStack.WPF.Controls
 
         private async Task SaveAsync()
         {
-            var saveFilename = await DialogService.SaveFileAsync(Default.SaveText, Default.Text, filter: $"{Default.TextFiles} |*.txt;|*.md;", defualtExt: "txt");
+            var saveFilename = await DialogService.SaveFileAsync(Default.SaveText, Default.Text, filter: $"{Default.TextFiles} (*.txt)|*.txt|{string.Format(Default.FilesFormat, "Markdown")} (*.md)|*.md", defualtExt: "txt");
             if (!string.IsNullOrEmpty(saveFilename))
             {
                 await File.WriteAllTextAsync(saveFilename, TextSource.Text);

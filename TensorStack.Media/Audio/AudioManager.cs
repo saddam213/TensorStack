@@ -10,7 +10,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
-using TensorStack.Common;
 using TensorStack.Common.Audio;
 using TensorStack.Common.Common;
 using TensorStack.Common.Tensor;
@@ -20,6 +19,9 @@ namespace TensorStack.Media.Audio
 {
     public static class AudioManager
     {
+        private const int LevelSampleRate = 8000;
+        private const int LevelChannels = 2;
+
         /// <summary>
         /// Loads the audio information.
         /// </summary>
@@ -92,6 +94,36 @@ namespace TensorStack.Media.Audio
             {
                 return CreateAudioTensor(filename, await ReadOutputAsync(ffmpeg, cancellationToken), channels, sampleRate);
             }
+        }
+
+
+        /// <summary>
+        /// Loads the levels of the audio track of an audio or video file asynchronously: the peak of each part of the audio, a number of parts for each second.
+        /// The audio is read as it is decoded and is never all in memory, so the levels of long audio can be loaded to draw it.
+        /// </summary>
+        /// <param name="filename">The filename.</param>
+        /// <param name="levelsPerSecond">The levels for each second of audio.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The levels, each from 0 to 1.</returns>
+        /// <exception cref="System.Exception">The file has no audio, or ffmpeg failed</exception>
+        public static async Task<float[]> LoadLevelsAsync(string filename, int levelsPerSecond = 100, CancellationToken cancellationToken = default)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(levelsPerSecond);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(levelsPerSecond, LevelSampleRate);
+
+            // A low sample rate, each level is the peak of a whole number of samples of the left and right channels
+            var samplesPerLevel = LevelSampleRate / levelsPerSecond;
+            var levelReader = new AudioLevelReader(samplesPerLevel * LevelChannels);
+            using (var ffmpeg = CreateReader(filename, samplesPerLevel * levelsPerSecond, LevelChannels, default))
+            {
+                await ReadOutputAsync(ffmpeg, levelReader.Read, cancellationToken);
+            }
+
+            var levels = levelReader.GetLevels();
+            if (levels.Length == 0)
+                throw new Exception($"No audio found in '{Path.GetFileName(filename)}'.");
+
+            return levels;
         }
 
 
@@ -401,7 +433,7 @@ namespace TensorStack.Media.Audio
             var preRoll = GetPreRoll(audioTimeline, audioSegment);
             var filterList = new List<string> { "aresample=async=1" };
 
-            // 1. Handle the Start (The "Head"), the pre-roll is limited to the audio before the start
+            // Handle the Start (The "Head"), the pre-roll is limited to the audio before the start
             if (preRoll > TimeSpan.Zero)
             {
                 start = start.Subtract(preRoll);
@@ -409,15 +441,18 @@ namespace TensorStack.Media.Audio
                 filterList.Add(string.Create(CultureInfo.InvariantCulture, $"afade=t=in:st=0:d={preRoll.TotalSeconds:F3}:curve=tri"));
             }
 
-            // 2. Handle the End (The "Tail")
+            // Handle the End (The "Tail")
             if (!audioSegment.IsLast)
             {
                 duration = duration.Add(overlap);
                 filterList.Add(string.Create(CultureInfo.InvariantCulture, $"afade=t=out:st={duration.TotalSeconds - overlapSeconds:F3}:d={overlapSeconds:F3}:curve=tri"));
             }
 
-            // 3. Pad with silence to the full duration, a range with no audio would write an empty file
+            // Pad with silence to the full duration, a range with no audio would write an empty file
             filterList.Insert(1, string.Create(CultureInfo.InvariantCulture, $"apad=whole_dur={duration.TotalSeconds:F3}"));
+
+            if (audioSegment.Volume != 1f)
+                filterList.Add(string.Create(CultureInfo.InvariantCulture, $"volume={Math.Max(0f, audioSegment.Volume):F3}"));
 
             var filterString = string.Join(",", filterList);
             audioSegment.FileName = GetTempFileName("m4a");
@@ -466,7 +501,7 @@ namespace TensorStack.Media.Audio
                 var segment = audioTimeline.Segments[i];
                 var startPointMs = Math.Max(0, segment.Position.TotalMilliseconds - GetPreRoll(audioTimeline, segment).TotalMilliseconds);
 
-                // 3. Delay the clip to its spot on the timeline
+                // Delay the clip to its spot on the timeline
                 filter += string.Create(CultureInfo.InvariantCulture, $"[{i}:a]adelay={startPointMs:F0}|{startPointMs:F0}[a{i + 1}];");
                 mixLabels += $"[a{i + 1}]";
             }
@@ -487,16 +522,175 @@ namespace TensorStack.Media.Audio
         /// <param name="cancellationToken">The cancellation token.</param>
         internal static async Task SaveAudioStreamAsync(string audioFile, AudioInputStream audioStream, float? sampleRateOverride, int? channelsOverride, CancellationToken cancellationToken)
         {
-            // Headerless PCM files must have the format, rate and channels defined before -i, a WAV file has a header
-            var inputArgs = string.Empty;
-            var extension = Path.GetExtension(audioStream.SourceFile);
-            if (extension.Equals(".pcm", StringComparison.OrdinalIgnoreCase) || extension.Equals(".raw", StringComparison.OrdinalIgnoreCase))
-                inputArgs = $"-f s16le -ar {audioStream.SampleRate} -ac {audioStream.Channels} ";
-
             var channels = channelsOverride ?? audioStream.Channels;
             var sampleRate = sampleRateOverride ?? audioStream.SampleRate;
-            var arguments = string.Create(CultureInfo.InvariantCulture, $"{inputArgs}-i \"{audioStream.SourceFile}\" -ar {sampleRate:F0} -ac {channels} -y \"{audioFile}\"");
+            var arguments = string.Create(CultureInfo.InvariantCulture, $"{GetInputArguments(audioStream)}-i \"{audioStream.SourceFile}\" -ar {sampleRate:F0} -ac {channels} -y \"{audioFile}\"");
             await ExecuteFFMPEGAsync(arguments, cancellationToken);
+        }
+
+
+        /// <summary>
+        /// Writes a clip of an audio or video file to a new audio file: a section of the audio, converted to the sample rate and channels.
+        /// A clip of an exact length that runs past the end of the audio is filled with silence.
+        /// </summary>
+        /// <param name="audioStream">The audio stream.</param>
+        /// <param name="audioFile">The audio file the clip is written to.</param>
+        /// <param name="clip">The clip.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <exception cref="System.ArgumentOutOfRangeException">The clip starts after the audio ends.</exception>
+        internal static async Task WriteClipAsync(AudioInputStream audioStream, string audioFile, AudioClip clip, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(clip);
+            var start = clip.Start > TimeSpan.Zero ? clip.Start : TimeSpan.Zero;
+            if (start >= audioStream.Duration)
+                throw new ArgumentOutOfRangeException(nameof(clip), "The clip starts after the audio ends.");
+
+            // Section, an input seek is exact to the sample as the audio is decoded
+            var seek = start > TimeSpan.Zero ? string.Create(CultureInfo.InvariantCulture, $"-ss {start.TotalSeconds:F6} ") : string.Empty;
+
+            // Length, the audio is filled with silence to the length and cut there
+            var filter = "aresample=async=1:first_pts=0";
+            var length = string.Empty;
+            if (clip.Duration > TimeSpan.Zero)
+            {
+                filter += string.Create(CultureInfo.InvariantCulture, $",apad=whole_dur={clip.Duration.TotalSeconds:F6}");
+                length = string.Create(CultureInfo.InvariantCulture, $"-t {clip.Duration.TotalSeconds:F6} ");
+            }
+
+            // A failed or cancelled write removes the partial file
+            var sampleRate = clip.GetSampleRate(audioStream.SampleRate);
+            var channels = clip.GetChannels(audioStream.Channels);
+            try
+            {
+                await ExecuteFFMPEGAsync($"{GetInputArguments(audioStream)}{seek}-i \"{audioStream.SourceFile}\" -vn -af \"{filter}\" {length}-ar {sampleRate} -ac {channels} -y \"{audioFile}\"", cancellationToken);
+            }
+            catch (Exception)
+            {
+                FileHelper.DeleteFile(audioFile);
+                throw;
+            }
+        }
+
+
+        /// <summary>
+        /// Creates a clip of audio (in-memory): a section of it, converted to the sample rate and channels.
+        /// A clip of an exact length that runs past the end of the audio is filled with silence.
+        /// </summary>
+        /// <param name="audioTensor">The audio tensor.</param>
+        /// <param name="clip">The clip.</param>
+        /// <exception cref="System.ArgumentOutOfRangeException">The clip starts after the audio ends.</exception>
+        internal static AudioTensor ReadClip(AudioTensor audioTensor, AudioClip clip)
+        {
+            ArgumentNullException.ThrowIfNull(audioTensor);
+            ArgumentNullException.ThrowIfNull(clip);
+            var sourceRate = audioTensor.SampleRate;
+            var sourceChannels = audioTensor.Channels;
+            var startSample = (long)Math.Round(Math.Max(0, clip.Start.TotalSeconds) * sourceRate, MidpointRounding.AwayFromZero);
+            if (startSample >= audioTensor.Samples)
+                throw new ArgumentOutOfRangeException(nameof(clip), "The clip starts after the audio ends.");
+
+            // Section, at the sample rate of the audio
+            var sectionSamples = audioTensor.Samples - startSample;
+            if (clip.Duration > TimeSpan.Zero)
+                sectionSamples = Math.Min(sectionSamples, (long)Math.Ceiling(clip.Duration.TotalSeconds * sourceRate));
+
+            var section = audioTensor.Span.Slice(checked((int)(startSample * sourceChannels)), checked((int)(sectionSamples * sourceChannels))).ToArray();
+            var result = new AudioTensor(section, sourceChannels, sourceRate);
+
+            // Sample rate and channels, the fewest channels are resampled
+            var sampleRate = clip.GetSampleRate(sourceRate);
+            var channels = clip.GetChannels(sourceChannels);
+            result = channels < sourceChannels
+                ? ToChannels(result, channels).Resample(sampleRate)
+                : ToChannels(result.Resample(sampleRate), channels);
+
+            // Length, cut or filled with silence to the exact number of samples
+            if (clip.Duration <= TimeSpan.Zero)
+                return result;
+
+            var sampleCount = checked((int)clip.GetSampleCount(sourceRate, audioTensor.Duration));
+            if (result.Samples == sampleCount)
+                return result;
+
+            var samples = new float[checked(sampleCount * channels)];
+            var source = result.Span;
+            source.Slice(0, Math.Min(source.Length, samples.Length)).CopyTo(samples);
+            return new AudioTensor(samples, channels, sampleRate);
+        }
+
+
+        /// <summary>
+        /// Gets the levels of audio (in-memory): the peak of each part of the audio, a number of parts for each second.
+        /// </summary>
+        /// <param name="audioTensor">The audio tensor.</param>
+        /// <param name="levelsPerSecond">The levels for each second of audio.</param>
+        /// <returns>The levels, each from 0 to 1.</returns>
+        internal static float[] ReadLevels(AudioTensor audioTensor, int levelsPerSecond)
+        {
+            ArgumentNullException.ThrowIfNull(audioTensor);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(levelsPerSecond);
+
+            var source = audioTensor.Span;
+            var channels = audioTensor.Channels;
+            var sampleCount = audioTensor.Samples;
+            var samplesPerLevel = (double)audioTensor.SampleRate / levelsPerSecond;
+            var levels = new float[(int)Math.Ceiling(sampleCount / samplesPerLevel)];
+            for (int i = 0; i < levels.Length; i++)
+            {
+                // The peak of every channel
+                var start = Math.Min(sampleCount, (int)Math.Round(i * samplesPerLevel));
+                var end = Math.Clamp((int)Math.Round((i + 1) * samplesPerLevel), start, sampleCount);
+                var peak = 0f;
+                foreach (var sample in source.Slice(start * channels, (end - start) * channels))
+                {
+                    var level = Math.Abs(sample);
+                    if (level > peak)
+                        peak = level;
+                }
+                levels[i] = Math.Min(peak, 1f);
+            }
+            return levels;
+        }
+
+
+        /// <summary>
+        /// Converts audio to a number of channels: more than one channel is mixed down to mono, and mono is copied to every channel.
+        /// </summary>
+        /// <param name="audioTensor">The audio tensor.</param>
+        /// <param name="channels">The channels.</param>
+        /// <returns>The converted audio, the same instance when it already has the channels.</returns>
+        private static AudioTensor ToChannels(AudioTensor audioTensor, int channels)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(channels);
+            if (audioTensor.Channels == channels)
+                return audioTensor;
+
+            var mono = audioTensor.ToMono();
+            if (channels == 1)
+                return mono;
+
+            // Every channel is the mix
+            var source = mono.Span;
+            var samples = new float[checked(source.Length * channels)];
+            for (int i = 0; i < source.Length; i++)
+            {
+                samples.AsSpan(i * channels, channels).Fill(source[i]);
+            }
+            return new AudioTensor(samples, channels, audioTensor.SampleRate);
+        }
+
+
+        /// <summary>
+        /// Gets the ffmpeg arguments that describe the input, a headerless PCM file must have its format, rate and channels defined before -i.
+        /// </summary>
+        /// <param name="audioStream">The audio stream.</param>
+        private static string GetInputArguments(AudioInputStream audioStream)
+        {
+            var extension = Path.GetExtension(audioStream.SourceFile);
+            if (extension.Equals(".pcm", StringComparison.OrdinalIgnoreCase) || extension.Equals(".raw", StringComparison.OrdinalIgnoreCase))
+                return $"-f s16le -ar {audioStream.SampleRate} -ac {audioStream.Channels} ";
+
+            return string.Empty;
         }
 
 

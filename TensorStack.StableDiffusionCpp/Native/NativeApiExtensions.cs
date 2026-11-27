@@ -37,10 +37,6 @@ namespace TensorStack.StableDiffusionCpp.Native
                 options.SetString("audio_encoder_path", managed.AudioEncoderPath);
                 options.SetString("taesd_path", managed.TaesdPath);
                 options.SetString("control_net_path", managed.ControlNetPath);
-                options.SetString("ip_adapter_path", managed.IpAdapterPath);
-                options.SetString("motion_module_path", managed.MotionModulePath);
-                options.SetString("photo_maker_path", managed.PhotoMakerPath);
-                options.SetString("pulid_weights_path", managed.PulidWeightsPath);
                 options.SetString("tokenizer", managed.TokenizerPath);
                 options.SetEmbeddings("embeddings", managed.Embeddings);
 
@@ -50,6 +46,7 @@ namespace TensorStack.StableDiffusionCpp.Native
                 options.SetString("split_mode", managed.SplitMode);
                 options.SetString("rpc_servers", managed.RpcServers);
                 options.SetString("max_vram", managed.MaxVram);
+                options.SetString("max_ram", managed.MaxRam);
                 options.SetInt("n_threads", managed.Threads, 1);
                 options.SetBool("auto_fit", managed.AutoFit);
                 options.SetBool("eager_load", managed.EagerLoad);
@@ -124,8 +121,6 @@ namespace TensorStack.StableDiffusionCpp.Native
                 options.SetImage("init_image", managed.InitImage);
                 options.SetImage("mask_image", managed.MaskImage, 1);
                 options.SetImages("ref_images", managed.RefImages);
-                options.SetString("ref_image_args", managed.RefImageArgs);
-                options.SetString("image_preprocess.rules", managed.ImagePreprocess);
 
                 // ControlNet
                 options.SetImage("control_image", managed.ControlImage);
@@ -133,13 +128,7 @@ namespace TensorStack.StableDiffusionCpp.Native
                 if (managed.ControlNetType != defaults.ControlNetType)
                     options.SetString("control_type", managed.ControlNetType.ToUnmanaged());
 
-                // IpAdapter
-                options.SetImage("ip_adapter_image", managed.IpAdapterImage);
-                options.SetFloat("ip_adapter_strength", managed.IpAdapterStrength, defaults.IpAdapterStrength);
-
-                options.SetSampler("sample", managed.SampleParameters, defaults.SampleParameters, false);
-                options.SetPhotoMaker(managed.PmParameters, defaults.PmParameters);
-                options.SetPulid(managed.PulidParameters, defaults.PulidParameters);
+                options.SetSampler(managed.SampleParameters, defaults.SampleParameters);
                 options.SetTiling(managed.VaeTilingParameters, defaults.VaeTilingParameters);
                 options.SetCache(managed.Cache, defaults.Cache);
                 options.SetHires(managed.Hires, defaults.Hires);
@@ -189,16 +178,14 @@ namespace TensorStack.StableDiffusionCpp.Native
                 options.SetImage("init_image", managed.InitImage);
                 options.SetImage("end_image", managed.EndImage);
                 options.SetImages("ref_images", managed.RefImages);
-                options.SetString("ref_image_args", managed.RefImageArgs);
-                options.SetString("image_preprocess.rules", managed.ImagePreprocess);
 
                 // Video/Audio
                 options.SetFrames("control_frames", managed.ControlFrames);
                 options.SetVideos("ref_videos", managed.RefVideos);
                 options.SetAudios("ref_audios", managed.RefAudios);
 
-                options.SetSampler("sample", managed.SampleParameters, defaults.SampleParameters, false);
-                options.SetSampler("high_noise_sample", managed.HighNoiseSampleParameters, defaults.HighNoiseSampleParameters, true);
+                options.SetSampler(managed.SampleParameters, defaults.SampleParameters);
+                options.SetInt("high_noise_sample.steps", managed.HighNoiseSteps, defaults.HighNoiseSteps, -1);
                 options.SetTiling(managed.VaeTilingParameters, defaults.VaeTilingParameters);
                 options.SetCache(managed.Cache, defaults.Cache);
                 options.SetHires(managed.Hires, defaults.Hires);
@@ -241,33 +228,6 @@ namespace TensorStack.StableDiffusionCpp.Native
 
 
         /// <summary>
-        /// Creates the native video upscaler load options, the caller owns the result.
-        /// </summary>
-        /// <param name="managed">The managed options.</param>
-        internal static NativeOptions ToUnmanagedVideoUpscaler(this UpscaleOptions managed)
-        {
-            var options = NativeOptions.CreateVideoUpscaler();
-            try
-            {
-                options.SetString("diffusion_model_path", managed.DiffusionModelPath);
-                options.SetString("vae_path", managed.VaePath);
-                options.SetString("backend", managed.Backend);
-                options.SetString("params_backend", managed.ParamsBackend);
-                options.SetString("flash_attn_mode", managed.FlashAttnMode);
-                options.SetString("conv_direct_mode", managed.ConvDirectMode);
-                options.SetInt("n_threads", managed.Threads, 1);
-                options.SetInt("upscale_factor", managed.ScaleFactor, 1);
-                return options;
-            }
-            catch
-            {
-                options.Dispose();
-                throw;
-            }
-        }
-
-
-        /// <summary>
         /// Creates the native image upscale options, the caller owns the result.
         /// </summary>
         /// <param name="image">The RGB image, retained by the options.</param>
@@ -286,76 +246,35 @@ namespace TensorStack.StableDiffusionCpp.Native
             }
         }
 
-
-        /// <summary>
-        /// Creates the native video upscale options, the caller owns the result.
-        /// </summary>
-        /// <param name="managed">The managed options.</param>
-        /// <param name="frames">The RGB frames [C,W,H,T], retained by the options.</param>
-        /// <param name="frameRate">The frame rate.</param>
-        internal static NativeOptions ToUnmanaged(this UpscaleVideoOptions managed, NativeApi.sd_tensor_t* frames, int frameRate)
-        {
-            var options = NativeOptions.CreateVideoUpscale();
-            try
-            {
-                options.SetTensor("frames", frames);
-                options.SetInt("fps", frameRate, 1);
-                options.SetInt("seed", managed.Seed);
-                options.SetInt("window_size", managed.WindowSize, 1);
-                options.SetInt("temporal_chunk_size", managed.TemporalChunkSize, 1);
-                return options;
-            }
-            catch
-            {
-                options.Dispose();
-                throw;
-            }
-        }
-
         #endregion
 
         #region SamplerOptions
 
         /// <summary>
         /// Sets the sampler options.
-        /// The high-noise pass shares the base scheduler, sigmas, flow shift and timestep shift, the library has no separate keys for them.
+        /// The high-noise pass of dual expert models shares them, only its step count is separate.
         /// </summary>
         /// <param name="options">The options.</param>
-        /// <param name="prefix">The key prefix, "sample" or "high_noise_sample".</param>
         /// <param name="managed">The managed options.</param>
         /// <param name="defaults">The default options.</param>
-        /// <param name="isHighNoise">if set to <c>true</c> these are the high-noise options.</param>
-        private static void SetSampler(this NativeOptions options, string prefix, SamplerOptions managed, SamplerOptions defaults, bool isHighNoise)
+        private static void SetSampler(this NativeOptions options, SamplerOptions managed, SamplerOptions defaults)
         {
             if (managed == null)
                 return;
 
             if (managed.SampleMethod != defaults.SampleMethod)
-                options.SetString($"{prefix}.method", managed.SampleMethod.ToUnmanaged());
+                options.SetString("sample.method", managed.SampleMethod.ToUnmanaged());
+            if (managed.Scheduler != defaults.Scheduler)
+                options.SetString("sample.scheduler", managed.Scheduler.ToUnmanaged());
 
-            options.SetInt($"{prefix}.steps", managed.SampleSteps, defaults.SampleSteps, isHighNoise ? -1 : 1);
-            options.SetFloat($"{prefix}.eta", managed.Eta, defaults.Eta);
-            options.SetString($"{prefix}.args", managed.ExtraSampleArgs);
-            if (!isHighNoise)
-            {
-                if (managed.Scheduler != defaults.Scheduler)
-                    options.SetString($"{prefix}.scheduler", managed.Scheduler.ToUnmanaged());
-
-                options.SetInt($"{prefix}.shifted_timestep", managed.ShiftedTimestep, defaults.ShiftedTimestep, 0);
-                options.SetFloat($"{prefix}.flow_shift", managed.FlowShift, defaults.FlowShift);
-                options.SetFloats($"{prefix}.sigmas", managed.CustomSigmas);
-            }
-
-            // Guidance
-            options.SetFloat($"{prefix}.guidance.txt_cfg", managed.TxtCfg, defaults.TxtCfg);
-            options.SetFloat($"{prefix}.guidance.img_cfg", managed.ImgCfg, defaults.ImgCfg);
-            options.SetFloat($"{prefix}.guidance.distilled_guidance", managed.DistilledGuidance, defaults.DistilledGuidance);
-
-            // Skip Layer Guidance
-            options.SetInts($"{prefix}.guidance.slg.layers", managed.SlgLayers);
-            options.SetFloat($"{prefix}.guidance.slg.layer_start", managed.SlgLayerStart, defaults.SlgLayerStart);
-            options.SetFloat($"{prefix}.guidance.slg.layer_end", managed.SlgLayerEnd, defaults.SlgLayerEnd);
-            options.SetFloat($"{prefix}.guidance.slg.scale", managed.SlgScale, defaults.SlgScale);
+            options.SetInt("sample.steps", managed.SampleSteps, defaults.SampleSteps, 1);
+            options.SetFloat("sample.eta", managed.Eta, defaults.Eta);
+            options.SetString("sample.args", managed.ExtraSampleArgs);
+            options.SetFloat("sample.flow_shift", managed.FlowShift, defaults.FlowShift);
+            options.SetFloats("sample.sigmas", managed.CustomSigmas);
+            options.SetFloat("sample.guidance.txt_cfg", managed.TxtCfg, defaults.TxtCfg);
+            options.SetFloat("sample.guidance.img_cfg", managed.ImgCfg, defaults.ImgCfg);
+            options.SetFloat("sample.guidance.distilled_guidance", managed.DistilledGuidance, defaults.DistilledGuidance);
         }
 
         #endregion
@@ -453,45 +372,6 @@ namespace TensorStack.StableDiffusionCpp.Native
             options.SetFloat("cache.spectrum_flex_window", managed.SpectrumFlexWindow, defaults.SpectrumFlexWindow);
             options.SetInt("cache.spectrum_warmup_steps", managed.SpectrumWarmupSteps, defaults.SpectrumWarmupSteps, 0);
             options.SetFloat("cache.spectrum_stop_percent", managed.SpectrumStopPercent, defaults.SpectrumStopPercent);
-        }
-
-        #endregion
-
-        #region PhotoMakerOptions
-
-        /// <summary>
-        /// Sets the PhotoMaker options.
-        /// </summary>
-        /// <param name="options">The options.</param>
-        /// <param name="managed">The managed options.</param>
-        /// <param name="defaults">The default options.</param>
-        private static void SetPhotoMaker(this NativeOptions options, PhotoMakerOptions managed, PhotoMakerOptions defaults)
-        {
-            if (managed == null)
-                return;
-
-            options.SetImages("photomaker.id_images", managed.IdImages);
-            options.SetString("photomaker.id_embed_path", managed.IdEmbedPath);
-            options.SetFloat("photomaker.style_strength", managed.StyleStrength, defaults.StyleStrength);
-        }
-
-        #endregion
-
-        #region PulidOptions
-
-        /// <summary>
-        /// Sets the PuLID options.
-        /// </summary>
-        /// <param name="options">The options.</param>
-        /// <param name="managed">The managed options.</param>
-        /// <param name="defaults">The default options.</param>
-        private static void SetPulid(this NativeOptions options, PulidOptions managed, PulidOptions defaults)
-        {
-            if (managed == null)
-                return;
-
-            options.SetString("pulid.id_embedding_path", managed.IdEmbeddingPath);
-            options.SetFloat("pulid.id_weight", managed.IdWeight, defaults.IdWeight);
         }
 
         #endregion

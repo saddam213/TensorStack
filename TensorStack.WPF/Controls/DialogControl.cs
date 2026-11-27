@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -14,6 +15,8 @@ namespace TensorStack.WPF.Controls
     public class DialogControl : Window, INotifyPropertyChanged, System.Windows.Forms.IWin32Window
     {
         private readonly WindowInteropHelper _interopHelper;
+        private Task _closeTask;
+        private bool _isClosed;
 
         public DialogControl()
         {
@@ -31,8 +34,10 @@ namespace TensorStack.WPF.Controls
             TextOptions.SetTextHintingMode(this, TextHintingMode.Fixed);
 
             CloseCommand = new AsyncRelayCommand(CloseAsync);
-            Loaded += (s, e) => CreateOpenAnimation();
+            Loaded += (s, e) => OnLoaded();
         }
+
+
 
         public nint Handle => _interopHelper.Handle;
         public AsyncRelayCommand CloseCommand { get; }
@@ -53,8 +58,18 @@ namespace TensorStack.WPF.Controls
         }
 
 
+        protected virtual void OnLoaded()
+        {
+            CreateOpenAnimation();
+        }
+
+
         protected virtual Task CloseAsync()
         {
+            // A dialog that is fading out closes with the result it was given
+            if (_closeTask != null)
+                return _closeTask;
+
             Close();
             return Task.CompletedTask;
         }
@@ -108,8 +123,16 @@ namespace TensorStack.WPF.Controls
         }
 
 
+        /// <summary>
+        /// Fades the dialog out and closes it with the result. A dialog that is fading out is already closing: it takes no more input,
+        /// and another close is not started, it waits for the one that is running so the dialog closes with the first result.
+        /// </summary>
+        /// <param name="dialogResult">The dialog result.</param>
         private Task CreateCloseAnimation(bool dialogResult)
         {
+            if (_closeTask != null)
+                return _closeTask;
+
             OwnerWindow.IsDialogVisible = false;  // Dialog Closed
             var tcs = new TaskCompletionSource();
             var fadeOutAnimation = new DoubleAnimation
@@ -125,20 +148,51 @@ namespace TensorStack.WPF.Controls
             {
                 try
                 {
-                    DialogResult = dialogResult;
+                    // The result can no longer be set when the dialog was closed while it faded out
+                    if (!_isClosed)
+                        DialogResult = dialogResult;
                 }
                 finally
                 {
+                    _closeTask = null;
                     tcs.SetResult();
                 }
             };
+            _closeTask = tcs.Task;
             BeginAnimation(OpacityProperty, fadeOutAnimation);
             return tcs.Task;
         }
 
 
+        /// <summary>
+        /// Ignores the keyboard while the dialog fades out, so its default and cancel buttons cannot close it a second time.
+        /// </summary>
+        /// <param name="e">The <see cref="KeyEventArgs"/> instance containing the event data.</param>
+        protected override void OnPreviewKeyDown(KeyEventArgs e)
+        {
+            if (_closeTask != null)
+                e.Handled = true;
+
+            base.OnPreviewKeyDown(e);
+        }
+
+
+        /// <summary>
+        /// Ignores the mouse while the dialog fades out, so another of its buttons cannot be clicked once it is closing.
+        /// </summary>
+        /// <param name="e">The <see cref="MouseButtonEventArgs"/> instance containing the event data.</param>
+        protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
+        {
+            if (_closeTask != null)
+                e.Handled = true;
+
+            base.OnPreviewMouseDown(e);
+        }
+
+
         protected override void OnClosed(EventArgs e)
         {
+            _isClosed = true;
             base.OnClosed(e);
             OwnerWindow.IsDialogVisible = false;
         }

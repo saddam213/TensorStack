@@ -117,8 +117,14 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="Add" xml:space="preserve">
+    <value>追加</value>
+  </data>
   <data name="AllFiles" xml:space="preserve">
     <value>すべてのファイル</value>
+  </data>
+  <data name="Alpha" xml:space="preserve">
+    <value>アルファ</value>
   </data>
   <data name="Audio" xml:space="preserve">
     <value>音声</value>
@@ -175,10 +181,13 @@
     <value>テキストをコピー</value>
   </data>
   <data name="CopyThinking" xml:space="preserve">
-    <value>Thinkingをコピー</value>
+    <value>思考をコピー</value>
   </data>
   <data name="CopyThinkingHtml" xml:space="preserve">
-    <value>ThinkingをHTMLとしてコピー</value>
+    <value>思考をHTMLとしてコピー</value>
+  </data>
+  <data name="Create" xml:space="preserve">
+    <value>作成</value>
   </data>
   <data name="Crop" xml:space="preserve">
     <value>切り抜き</value>
@@ -186,11 +195,17 @@
   <data name="CropImage" xml:space="preserve">
     <value>画像を切り抜き</value>
   </data>
+  <data name="Delete" xml:space="preserve">
+    <value>削除</value>
+  </data>
   <data name="DontAskAgain" xml:space="preserve">
     <value>今後表示しない</value>
   </data>
   <data name="DragDropAudio" xml:space="preserve">
     <value>ここに音声をドラッグ＆ドロップ</value>
+  </data>
+  <data name="DragDropConversation" xml:space="preserve">
+    <value>ここに会話をドラッグ＆ドロップ</value>
   </data>
   <data name="DragDropImage" xml:space="preserve">
     <value>ここに画像をドラッグ＆ドロップ</value>
@@ -198,17 +213,20 @@
   <data name="DragDropMask" xml:space="preserve">
     <value>ここにマスクをドラッグ＆ドロップ</value>
   </data>
-  <data name="DragDropText" xml:space="preserve">
-    <value>ここにテキストをドラッグ＆ドロップ</value>
-  </data>
   <data name="DragDropVideo" xml:space="preserve">
     <value>ここに動画をドラッグ＆ドロップ</value>
   </data>
-  <data name="Files" xml:space="preserve">
-    <value>ファイル</value>
+  <data name="Edit" xml:space="preserve">
+    <value>編集</value>
   </data>
-  <data name="FrameCount" xml:space="preserve">
-    <value>フレーム数</value>
+  <data name="Elapsed" xml:space="preserve">
+    <value>経過時間</value>
+  </data>
+  <data name="Export" xml:space="preserve">
+    <value>エクスポート</value>
+  </data>
+  <data name="Frame" xml:space="preserve">
+    <value>フレーム</value>
   </data>
   <data name="FrameRate" xml:space="preserve">
     <value>フレームレート</value>
@@ -231,6 +249,12 @@
   <data name="ImageFiles" xml:space="preserve">
     <value>画像ファイル</value>
   </data>
+  <data name="Import" xml:space="preserve">
+    <value>インポート</value>
+  </data>
+  <data name="Inputs" xml:space="preserve">
+    <value>入力</value>
+  </data>
   <data name="Language" xml:space="preserve">
     <value>言語</value>
   </data>
@@ -240,8 +264,8 @@
   <data name="LoadAudio" xml:space="preserve">
     <value>音声を読み込む</value>
   </data>
-  <data name="LoadImage" xml:space="preserve">
-    <value>画像を読み込む</value>
+  <data name="Loading" xml:space="preserve">
+    <value>読み込み中</value>
   </data>
   <data name="LoadMask" xml:space="preserve">
     <value>マスクを読み込む</value>
@@ -252,11 +276,11 @@
   <data name="LoadText" xml:space="preserve">
     <value>テキストを読み込む</value>
   </data>
-  <data name="LoadVideo" xml:space="preserve">
-    <value>動画を読み込む</value>
-  </data>
   <data name="Mask" xml:space="preserve">
     <value>マスク</value>
+  </data>
+  <data name="Mode" xml:space="preserve">
+    <value>モード</value>
   </data>
   <data name="No" xml:space="preserve">
     <value>いいえ</value>
@@ -264,8 +288,14 @@
   <data name="Ok" xml:space="preserve">
     <value>OK</value>
   </data>
+  <data name="Open" xml:space="preserve">
+    <value>開く</value>
+  </data>
   <data name="OpenImage" xml:space="preserve">
     <value>画像を開く</value>
+  </data>
+  <data name="Overlap" xml:space="preserve">
+    <value>オーバーラップ</value>
   </data>
   <data name="Overlay" xml:space="preserve">
     <value>オーバーレイ</value>
@@ -273,17 +303,32 @@
   <data name="Paste" xml:space="preserve">
     <value>貼り付け</value>
   </data>
+  <data name="Quality" xml:space="preserve">
+    <value>品質</value>
+  </data>
+  <data name="Random" xml:space="preserve">
+    <value>ランダム</value>
+  </data>
+  <data name="Redo" xml:space="preserve">
+    <value>やり直す</value>
+  </data>
   <data name="Remaining" xml:space="preserve">
-    <value>空き</value>
+    <value>残り</value>
+  </data>
+  <data name="Remove" xml:space="preserve">
+    <value>削除</value>
   </data>
   <data name="Reset" xml:space="preserve">
     <value>リセット</value>
   </data>
-  <data name="ResizeMode" xml:space="preserve">
-    <value>リサイズモード</value>
+  <data name="Resolution" xml:space="preserve">
+    <value>解像度</value>
   </data>
   <data name="Save" xml:space="preserve">
     <value>保存</value>
+  </data>
+  <data name="SaveAs" xml:space="preserve">
+    <value>名前を付けて保存</value>
   </data>
   <data name="SaveAudio" xml:space="preserve">
     <value>音声を保存</value>
@@ -303,101 +348,23 @@
   <data name="SaveText" xml:space="preserve">
     <value>テキストを保存</value>
   </data>
+  <data name="System" xml:space="preserve">
+    <value>システム</value>
+  </data>
   <data name="Text" xml:space="preserve">
     <value>テキスト</value>
   </data>
   <data name="TextFiles" xml:space="preserve">
     <value>テキストファイル</value>
   </data>
-  <data name="ToolSize" xml:space="preserve">
-    <value>ツールサイズ</value>
-  </data>
-  <data name="VideoFiles" xml:space="preserve">
-    <value>動画ファイル</value>
-  </data>
-  <data name="VideoInformation" xml:space="preserve">
-    <value>動画情報</value>
-  </data>
-  <data name="Width" xml:space="preserve">
-    <value>幅</value>
-  </data>
-  <data name="Yes" xml:space="preserve">
-    <value>はい</value>
-  </data>
-  <data name="Add" xml:space="preserve">
-    <value>追加</value>
-  </data>
-  <data name="Alpha" xml:space="preserve">
-    <value>アルファ</value>
-  </data>
-  <data name="Create" xml:space="preserve">
-    <value>作成</value>
-  </data>
-  <data name="Delete" xml:space="preserve">
-    <value>削除</value>
-  </data>
-  <data name="DragDropConversation" xml:space="preserve">
-    <value>ここに会話をドラッグ＆ドロップ</value>
-  </data>
-  <data name="Edit" xml:space="preserve">
-    <value>編集</value>
-  </data>
-  <data name="Elapsed" xml:space="preserve">
-    <value>経過時間</value>
-  </data>
-  <data name="Export" xml:space="preserve">
-    <value>エクスポート</value>
-  </data>
-  <data name="Frame" xml:space="preserve">
-    <value>フレーム</value>
-  </data>
-  <data name="Import" xml:space="preserve">
-    <value>インポート</value>
-  </data>
-  <data name="Inputs" xml:space="preserve">
-    <value>入力</value>
-  </data>
-  <data name="Loading" xml:space="preserve">
-    <value>読み込み中</value>
-  </data>
-  <data name="Mode" xml:space="preserve">
-    <value>モード</value>
-  </data>
-  <data name="Open" xml:space="preserve">
-    <value>開く</value>
-  </data>
-  <data name="Overlap" xml:space="preserve">
-    <value>オーバーラップ</value>
-  </data>
-  <data name="Quality" xml:space="preserve">
-    <value>品質</value>
-  </data>
-  <data name="Random" xml:space="preserve">
-    <value>ランダム</value>
-  </data>
-  <data name="Rebuild" xml:space="preserve">
-    <value>再構築</value>
-  </data>
-  <data name="Redo" xml:space="preserve">
-    <value>やり直す</value>
-  </data>
-  <data name="Remove" xml:space="preserve">
-    <value>削除</value>
-  </data>
-  <data name="Resolution" xml:space="preserve">
-    <value>解像度</value>
-  </data>
-  <data name="SaveAs" xml:space="preserve">
-    <value>名前を付けて保存</value>
-  </data>
-  <data name="System" xml:space="preserve">
-    <value>システム</value>
-  </data>
   <data name="TileOverlap" xml:space="preserve">
     <value>タイルオーバーラップ</value>
   </data>
   <data name="TileSize" xml:space="preserve">
     <value>タイルサイズ</value>
+  </data>
+  <data name="ToolSize" xml:space="preserve">
+    <value>ツールサイズ</value>
   </data>
   <data name="Type" xml:space="preserve">
     <value>タイプ</value>
@@ -410,5 +377,158 @@
   </data>
   <data name="Video" xml:space="preserve">
     <value>動画</value>
+  </data>
+  <data name="VideoFiles" xml:space="preserve">
+    <value>動画ファイル</value>
+  </data>
+  <data name="Width" xml:space="preserve">
+    <value>幅</value>
+  </data>
+  <data name="Yes" xml:space="preserve">
+    <value>はい</value>
+  </data>
+  <data name="Channels" xml:space="preserve">
+    <value>チャンネル</value>
+  </data>
+  <data name="Download" xml:space="preserve">
+    <value>ダウンロード</value>
+  </data>
+  <data name="ExternalLink" xml:space="preserve">
+    <value>外部リンク</value>
+  </data>
+  <data name="ExternalLinkWarning" xml:space="preserve">
+    <value>このリンクは生成された応答に含まれていたもので、デフォルトのWebブラウザーで開きます。
+生成されたコンテンツには、不正確なリンクや信頼できないリンクが含まれている可能性があります。
+
+続行しますか？</value>
+  </data>
+  <data name="OpenVideo" xml:space="preserve">
+    <value>動画を開く</value>
+  </data>
+  <data name="SaveHtml" xml:space="preserve">
+    <value>HTMLを保存</value>
+  </data>
+  <data name="SaveVideo" xml:space="preserve">
+    <value>動画を保存</value>
+  </data>
+  <data name="Thinking" xml:space="preserve">
+    <value>思考</value>
+  </data>
+  <data name="ToolCall" xml:space="preserve">
+    <value>ツール呼び出し</value>
+  </data>
+  <data name="LabelSuffix" xml:space="preserve">
+    <value>:</value>
+  </data>
+  <data name="FilesFormat" xml:space="preserve">
+    <value>{0}ファイル</value>
+  </data>
+  <data name="TimeRemainingFormat" xml:space="preserve">
+    <value>残り {0}</value>
+  </data>
+  <data name="CaptureImage" xml:space="preserve">
+    <value>画像をキャプチャ</value>
+  </data>
+  <data name="CaptureVideo" xml:space="preserve">
+    <value>動画をキャプチャ</value>
+  </data>
+  <data name="CaptureAudio" xml:space="preserve">
+    <value>音声を録音</value>
+  </data>
+  <data name="Camera" xml:space="preserve">
+    <value>カメラ</value>
+  </data>
+  <data name="Microphone" xml:space="preserve">
+    <value>マイク</value>
+  </data>
+  <data name="NoMicrophoneFound" xml:space="preserve">
+    <value>マイクが見つかりません</value>
+  </data>
+  <data name="Mirror" xml:space="preserve">
+    <value>左右反転</value>
+  </data>
+  <data name="RecordAudio" xml:space="preserve">
+    <value>音声を録音</value>
+  </data>
+  <data name="Timer" xml:space="preserve">
+    <value>タイマー</value>
+  </data>
+  <data name="TimerOff" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="SecondsFormat" xml:space="preserve">
+    <value>{0}秒</value>
+  </data>
+  <data name="Capture" xml:space="preserve">
+    <value>撮影</value>
+  </data>
+  <data name="Record" xml:space="preserve">
+    <value>録画</value>
+  </data>
+  <data name="Stop" xml:space="preserve">
+    <value>停止</value>
+  </data>
+  <data name="Retake" xml:space="preserve">
+    <value>やり直す</value>
+  </data>
+  <data name="Retry" xml:space="preserve">
+    <value>再試行</value>
+  </data>
+  <data name="Play" xml:space="preserve">
+    <value>再生</value>
+  </data>
+  <data name="Pause" xml:space="preserve">
+    <value>一時停止</value>
+  </data>
+  <data name="StartingCamera" xml:space="preserve">
+    <value>カメラを起動中...</value>
+  </data>
+  <data name="StartingMicrophone" xml:space="preserve">
+    <value>マイクを起動中...</value>
+  </data>
+  <data name="ProcessingRecording" xml:space="preserve">
+    <value>処理中...</value>
+  </data>
+  <data name="CropVideo" xml:space="preserve">
+    <value>動画を切り抜き</value>
+  </data>
+  <data name="Clip" xml:space="preserve">
+    <value>クリップ</value>
+  </data>
+  <data name="Selection" xml:space="preserve">
+    <value>選択範囲</value>
+  </data>
+  <data name="IncludeAudio" xml:space="preserve">
+    <value>音声を含める</value>
+  </data>
+  <data name="LoadingVideo" xml:space="preserve">
+    <value>動画を読み込み中...</value>
+  </data>
+  <data name="CreatingClip" xml:space="preserve">
+    <value>クリップを作成中...</value>
+  </data>
+  <data name="VideoShorterThanClip" xml:space="preserve">
+    <value>動画がクリップより短いため、最後のフレームが繰り返されます。</value>
+  </data>
+  <data name="CropAreaScaledUp" xml:space="preserve">
+    <value>切り抜き範囲が出力サイズより小さいため、拡大されます。</value>
+  </data>
+  <data name="CropRequired" xml:space="preserve">
+    <value>入力が {0} と一致しません。クリックして切り抜き直します</value>
+  </data>
+  <data name="Result" xml:space="preserve">
+    <value>結果</value>
+  </data>
+  <data name="CropAudio" xml:space="preserve">
+    <value>音声を切り抜き</value>
+  </data>
+  <data name="SelectAudioRange" xml:space="preserve">
+    <value>音声の範囲を選択</value>
+  </data>
+  <data name="LoadingAudio" xml:space="preserve">
+    <value>音声を読み込み中...</value>
+  </data>
+  <data name="AudioShorterThanClip" xml:space="preserve">
+    <value>音声がクリップより短いため、残りは無音で埋められます。</value>
   </data>
 </root>

@@ -235,17 +235,16 @@ namespace TensorStack.WPF
             if (progress.BytesSec == 0)
                 return $"{Default.Calculating}...";
 
-            var remaining = Default.Remaining.ToLower();
             var secondsLeft = bytesLeft / progress.BytesSec;
             var timeSpan = TimeSpan.FromSeconds(secondsLeft);
             if (timeSpan.TotalDays >= 1)
-                return $"{timeSpan.Days}d {timeSpan.Hours}h {remaining}";
+                return string.Format(Default.TimeRemainingFormat, $"{timeSpan.Days}d {timeSpan.Hours}h");
             else if (timeSpan.TotalHours >= 1)
-                return $"{timeSpan.Hours}h {timeSpan.Minutes}m {remaining}";
+                return string.Format(Default.TimeRemainingFormat, $"{timeSpan.Hours}h {timeSpan.Minutes}m");
             else if (timeSpan.TotalMinutes >= 1)
-                return $"{timeSpan.Minutes}m {timeSpan.Seconds}s {remaining}";
+                return string.Format(Default.TimeRemainingFormat, $"{timeSpan.Minutes}m {timeSpan.Seconds}s");
 
-            return $"{timeSpan.Seconds}s {remaining}";
+            return string.Format(Default.TimeRemainingFormat, $"{timeSpan.Seconds}s");
         }
 
 

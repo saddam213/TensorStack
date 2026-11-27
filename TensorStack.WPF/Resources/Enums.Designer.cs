@@ -250,7 +250,7 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to LeftToRight.
+        ///   Looks up a localized string similar to Left to Right.
         /// </summary>
         public static string SplitterDirection0 {
             get {
@@ -259,7 +259,7 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to RightToLeft.
+        ///   Looks up a localized string similar to Right to Left.
         /// </summary>
         public static string SplitterDirection1 {
             get {

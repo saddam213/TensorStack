@@ -340,7 +340,7 @@ namespace TensorStack.WPF.Controls
         /// </summary>
         private async Task SaveMaskAsync()
         {
-            var saveFilename = await DialogService.SaveFileAsync(Default.SaveMask, Default.Mask, filter: $"PNG {Default.Files.ToLower()} (*.png)|*.png", defualtExt: "png");
+            var saveFilename = await DialogService.SaveFileAsync(Default.SaveMask, Default.Mask, filter: $"{string.Format(Default.FilesFormat, "PNG")} (*.png)|*.png", defualtExt: "png");
             if (!string.IsNullOrEmpty(saveFilename))
             {
                 var maskImage = GetImageMask();
@@ -364,7 +364,7 @@ namespace TensorStack.WPF.Controls
         /// </summary>
         private async Task SaveCanvasAsync()
         {
-            var saveFilename = await DialogService.SaveFileAsync(Default.SaveCanvas, Default.Canvas, filter: $"PNG {Default.Files.ToLower()} (*.png)|*.png", defualtExt: "png");
+            var saveFilename = await DialogService.SaveFileAsync(Default.SaveCanvas, Default.Canvas, filter: $"{string.Format(Default.FilesFormat, "PNG")} (*.png)|*.png", defualtExt: "png");
             if (!string.IsNullOrEmpty(saveFilename))
             {
                 var canvasImage = GetImageCanvas();

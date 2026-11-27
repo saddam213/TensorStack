@@ -1,25 +1,27 @@
 ﻿document.addEventListener('click', function(e) {
-    let content = '';
-    let type = 'Click'
+    if (!(e.target instanceof Element))
+        return;
+
     const codecopy = e.target.closest('.copy-code');
-    const thinking = e.target.classList.contains('thinking-summary');
-    if(thinking || codecopy){
-        type = "Thinking"
-        e.preventDefault();
-    }
+    const thinking = e.target.closest('.thinking-summary');
+    if (!codecopy && !thinking)
+        return;
+
+    e.preventDefault();
     if (codecopy) {
-        type = "Clipboard"
-        content = codecopy.closest('.copy-block')?.querySelector('.copy-content')?.textContent ?? '';
+        const content = codecopy.closest('.copy-block')?.querySelector('.copy-content')?.textContent ?? '';
         codecopy.textContent = '✓';
         setTimeout(() => {
             codecopy.textContent = '📋';
         }, 1200);
+        window.chrome.webview.postMessage({
+            Type: 'Clipboard',
+            Clipboard: content
+        });
+        return;
     }
     window.chrome.webview.postMessage({
-        Type: type,
-        X: e.clientX,
-        Y: e.clientY,
-        Clipboard: content
+        Type: 'Thinking'
     });
 }, true);
 
@@ -43,6 +45,9 @@ document.addEventListener('copy', function(e) {
 }, true);
 
 const sendSize = () => {
+    if (!document.body)
+        return;
+
     chrome.webview.postMessage({
         Type: 'Resize',
         X: document.body.scrollWidth,
@@ -52,16 +57,24 @@ const sendSize = () => {
 
 const observer = new ResizeObserver(sendSize);
 observer.observe(document.documentElement);
-sendSize();
+
+// Tells the host the page and its script are loaded
+document.addEventListener('DOMContentLoaded', function () {
+    sendSize();
+    chrome.webview.postMessage({
+        Type: 'Ready'
+    });
+});
+
+// The marker is kept by reference, an id could be matched by the rendered content
+let streamMarker = null;
 
 function getStreamMarker() {
-    let marker = document.getElementById("stream-marker");
-    if (!marker) {
-        marker = document.createElement("div");
-        marker.id = "stream-marker";
-        document.body.appendChild(marker);
+    if (!streamMarker || !streamMarker.isConnected) {
+        streamMarker = document.createElement("div");
+        document.body.appendChild(streamMarker);
     }
-    return marker;
+    return streamMarker;
 }
 
 function updateStreamContent(html) {
@@ -85,7 +98,9 @@ function clearStreamContent() {
 }
 
 function clearBody() {
-    document.body.innerHTML = '<div id="stream-marker"></div>';
+    document.body.replaceChildren();
+    streamMarker = null;
+    getStreamMarker();
 }
 
 function toggleThinking(visible) {

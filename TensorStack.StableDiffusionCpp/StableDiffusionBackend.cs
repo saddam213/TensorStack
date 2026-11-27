@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using TensorStack.Common;
 using TensorStack.Common.Common;
 using TensorStack.Common.Pipeline;
-using TensorStack.StableDiffusionCpp.Common;
 using TensorStack.StableDiffusionCpp.Native;
 
 namespace TensorStack.StableDiffusionCpp
@@ -141,7 +140,7 @@ namespace TensorStack.StableDiffusionCpp
             try
             {
                 var applicationPath = Path.Combine(directory, $"{NativeApi.LibraryName}.dll");
-                if (status == BackendStatus.Update || status == BackendStatus.Rebuild || status == BackendStatus.Reinstall)
+                if (status == BackendStatus.Update || status == BackendStatus.Reinstall)
                 {
                     LogProgress("Uninstall Environment...");
                     FileHelper.DeleteDirectory(directory);
@@ -366,33 +365,33 @@ namespace TensorStack.StableDiffusionCpp
                 VendorType.AMD => new BackendConfig
                 {
                     Name = "rocm",
-                    Version = "1106",
+                    Version = "1132",
                     Directory = "StableDiffusionCpp",
                     Requirements =
                     [
-                        "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1106-532d2c1/sd-master-532d2c1-bin-win-rocm-10.1.0-x64.zip",
+                        "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1132-5fa203c/sd-master-5fa203c-bin-win-rocm-10.1.0-x64.zip",
                         "https://stable.repo.amd.com/rocm/core/tarball/therock-dist-windows-multiarch-10.1.0.tar.gz"
                     ]
                 },
                 VendorType.Nvidia => new BackendConfig
                 {
                     Name = "cuda",
-                    Version = "1106",
+                    Version = "1132",
                     Directory = "StableDiffusionCpp",
                     Requirements =
                     [
-                        "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1106-532d2c1/cudart-sd-bin-win-cu12-x64.zip",
-                        "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1106-532d2c1/sd-master-532d2c1-bin-win-cuda12-x64.zip"
+                        "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1132-5fa203c/cudart-sd-bin-win-cu12-x64.zip",
+                        "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1132-5fa203c/sd-master-5fa203c-bin-win-cuda12-x64.zip"
                     ]
                 },
                 _ => new BackendConfig
                 {
                     Name = "vulkan",
-                    Version = "1106",
+                    Version = "1132",
                     Directory = "StableDiffusionCpp",
                     Requirements =
                     [
-                        "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1106-532d2c1/sd-master-532d2c1-bin-win-vulkan-x64.zip"
+                        "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1132-5fa203c/sd-master-5fa203c-bin-win-vulkan-x64.zip"
                     ]
                 },
             };

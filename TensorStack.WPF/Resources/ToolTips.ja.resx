@@ -175,10 +175,10 @@
     <value>動画ファイルを保存</value>
   </data>
   <data name="Tooltip_VideoModePlayer" xml:space="preserve">
-    <value>動画フレームビューア</value>
+    <value>動画プレーヤー</value>
   </data>
   <data name="Tooltip_VideoModeFrames" xml:space="preserve">
-    <value>動画プレーヤー</value>
+    <value>動画フレームビューアー</value>
   </data>
   <data name="Tooltip_ClearVideo" xml:space="preserve">
     <value>動画をクリア</value>
@@ -188,5 +188,44 @@
   </data>
   <data name="Tooltip_MouseZoom" xml:space="preserve">
     <value>マウスホイールでズーム</value>
+  </data>
+  <data name="Tooltip_CaptureImage" xml:space="preserve">
+    <value>カメラで画像をキャプチャ</value>
+  </data>
+  <data name="Tooltip_CaptureVideo" xml:space="preserve">
+    <value>カメラで動画を録画</value>
+  </data>
+  <data name="Tooltip_CaptureAudio" xml:space="preserve">
+    <value>マイクで音声を録音</value>
+  </data>
+  <data name="Tooltip_CaptureMirror" xml:space="preserve">
+    <value>カメラ映像を左右反転</value>
+  </data>
+  <data name="Tooltip_CaptureTimer" xml:space="preserve">
+    <value>キャプチャ開始前にカウントダウン</value>
+  </data>
+  <data name="Tooltip_MicrophoneStart" xml:space="preserve">
+    <value>マイクを開始</value>
+  </data>
+  <data name="Tooltip_MicrophoneStop" xml:space="preserve">
+    <value>マイクを停止</value>
+  </data>
+  <data name="Tooltip_CropVideo" xml:space="preserve">
+    <value>動画を切り抜き</value>
+  </data>
+  <data name="Tooltip_CropPlay" xml:space="preserve">
+    <value>クリップを再生または一時停止 (スペース)</value>
+  </data>
+  <data name="Tooltip_CropSection" xml:space="preserve">
+    <value>ドラッグして区間を選択、マウスホイールまたは矢印キーで 1 フレーム移動</value>
+  </data>
+  <data name="Tooltip_CropReset" xml:space="preserve">
+    <value>切り抜き枠をリセット</value>
+  </data>
+  <data name="Tooltip_CropAudio" xml:space="preserve">
+    <value>音声を切り抜き</value>
+  </data>
+  <data name="Tooltip_CropAudioSection" xml:space="preserve">
+    <value>ドラッグして区間を選択、マウスホイールまたは矢印キーで移動</value>
   </data>
 </root>

@@ -181,10 +181,10 @@
     <value>Danger</value>
   </data>
   <data name="SplitterDirection0" xml:space="preserve">
-    <value>LeftToRight</value>
+    <value>Left to Right</value>
   </data>
   <data name="SplitterDirection1" xml:space="preserve">
-    <value>RightToLeft</value>
+    <value>Right to Left</value>
   </data>
   <data name="SplitterPosition0" xml:space="preserve">
     <value>Source</value>

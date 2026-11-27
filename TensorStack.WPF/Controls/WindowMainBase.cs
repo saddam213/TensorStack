@@ -153,7 +153,7 @@ namespace TensorStack.WPF.Controls
             if (IsDragDrop)
                 return;
 
-            if (e.Source == this && _isExternalDragDrop == false)
+            if (_isExternalDragDrop == false)
             {
                 var fileNames = (string[])e.Data.GetData(DataFormats.FileDrop);
                 if (fileNames.IsNullOrEmpty())
@@ -175,6 +175,20 @@ namespace TensorStack.WPF.Controls
                 OnExternalDragEnd();
             }
             base.OnPreviewDragLeave(e);
+        }
+
+
+        protected override void OnPreviewDrop(DragEventArgs e)
+        {
+            if (_isExternalDragDrop)
+            {
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (_isExternalDragDrop)
+                        OnExternalDragEnd();
+                });
+            }
+            base.OnPreviewDrop(e);
         }
 
 

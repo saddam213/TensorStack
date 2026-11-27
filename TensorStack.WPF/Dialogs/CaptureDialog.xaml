@@ -1,0 +1,163 @@
+﻿<Controls:DialogControl x:Class="TensorStack.WPF.Dialogs.CaptureDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:TensorStack.WPF.Dialogs"
+        xmlns:Controls="clr-namespace:TensorStack.WPF.Controls"
+        x:Name="UI"
+        Icon="{DynamicResource ImageIcon}"
+        Style="{StaticResource {x:Type Controls:DialogControl}}">
+    <DockPanel DataContext="{Binding ElementName=UI}" Margin="15, 15, 15, 10">
+
+        <!--Ok/Cancel-->
+        <DockPanel DockPanel.Dock="Bottom" Height="30" Margin="0,15,0,0">
+            <UniformGrid DockPanel.Dock="Right" Columns="2">
+                <Button Content="{Controls:Localize Ok}" Command="{Binding SaveCommand}" IsDefault="{Binding IsReviewing}" MinWidth="100" />
+                <Button Content="{Controls:Localize Cancel}" Command="{Binding CancelCommand}" IsCancel="True" MinWidth="100" />
+            </UniformGrid>
+            <TextBlock Text="{Binding StatusMessage}" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="11" FontStyle="Italic" Opacity=".7" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+
+        <!--Settings-->
+        <StackPanel DockPanel.Dock="Right" Width="250" Margin="15,0,0,0" IsEnabled="{Binding IsCapturing, Converter={StaticResource InverseBoolConverter}}">
+            <StackPanel IsEnabled="{Binding IsReviewing, Converter={StaticResource InverseBoolConverter}}">
+
+                <!--Camera-->
+                <StackPanel Margin="0,0,0,10" Visibility="{Binding IsCameraMode, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <TextBlock Text="{Controls:Localize Camera}" Style="{StaticResource FieldTextBlockStyle}" />
+                    <ComboBox ItemsSource="{Binding Cameras}" SelectedItem="{Binding SelectedCamera}" DisplayMemberPath="Name" />
+                    <TextBlock Text="{Controls:Localize Resolution}" Style="{StaticResource FieldTextBlockStyle}" Margin="0,6,0,1" />
+                    <ComboBox ItemsSource="{Binding Resolutions}" SelectedItem="{Binding SelectedResolution}" DisplayMemberPath="Name" />
+                    <CheckBox Content="{Controls:Localize Mirror}" IsChecked="{Binding IsMirrored}" Margin="0,8,0,0" ToolTip="{Controls:Localize Tooltip_CaptureMirror}" ToolTipService.InitialShowDelay="200" />
+                </StackPanel>
+
+                <!--Microphone-->
+                <StackPanel Margin="0,0,0,10" Visibility="{Binding IsMicrophoneMode, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <CheckBox Content="{Controls:Localize RecordAudio}" IsChecked="{Binding IsAudioEnabled}" Margin="0,0,0,4" Visibility="{Binding IsVideoMode, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <StackPanel IsEnabled="{Binding IsAudioEnabled}">
+                        <TextBlock Text="{Controls:Localize Microphone}" Style="{StaticResource FieldTextBlockStyle}" />
+                        <ComboBox ItemsSource="{Binding Microphones}" SelectedItem="{Binding SelectedMicrophone}" DisplayMemberPath="Name" />
+                        <Controls:AudioLevelElement Levels="{Binding AudioLevels}" Fill="{StaticResource AccentColour2}" Height="24" Margin="0,6,0,0" Visibility="{Binding IsVideoMode, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!--Timer-->
+                <StackPanel>
+                    <TextBlock Text="{Controls:Localize Timer}" Style="{StaticResource FieldTextBlockStyle}" />
+                    <ComboBox ItemsSource="{Binding Countdowns}" SelectedItem="{Binding SelectedCountdown}" DisplayMemberPath="Name" ToolTip="{Controls:Localize Tooltip_CaptureTimer}" ToolTipService.InitialShowDelay="200" />
+                </StackPanel>
+
+            </StackPanel>
+        </StackPanel>
+
+        <DockPanel>
+
+            <!--Capture/Stop/Play/Retake-->
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Height="34" Margin="0,10,0,0">
+                <Button Command="{Binding CaptureCommand}" IsDefault="{Binding IsLive}" MinWidth="130" Margin="2,0" AutomationProperties.Name="{Binding CaptureText}" Visibility="{Binding IsCaptureVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <StackPanel Orientation="Horizontal">
+                        <Controls:FontAwesome Icon="{Binding CaptureIcon}" />
+                        <TextBlock Text="{Binding CaptureText}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding StopCommand}" MinWidth="130" Margin="2,0" AutomationProperties.Name="{Controls:Localize Stop}" Visibility="{Binding IsStopVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <StackPanel Orientation="Horizontal">
+                        <Controls:FontAwesome Icon="f04d" Color="{StaticResource DangerColour}" />
+                        <TextBlock Text="{Controls:Localize Stop}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding PlayCommand}" MinWidth="130" Margin="2,0" AutomationProperties.Name="{Controls:Localize Play}" Visibility="{Binding IsPlayVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Grid>
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding IsPlaying, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                            <Controls:FontAwesome Icon="f04b" Size="13" />
+                            <TextBlock Text="{Controls:Localize Play}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding IsPlaying, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <Controls:FontAwesome Icon="f04c" Size="13" />
+                            <TextBlock Text="{Controls:Localize Pause}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Grid>
+                </Button>
+                <Button Command="{Binding RetakeCommand}" MinWidth="130" Margin="2,0" AutomationProperties.Name="{Binding RetakeText}" Visibility="{Binding IsRetakeVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <StackPanel Orientation="Horizontal">
+                        <Controls:FontAwesome Icon="f2ea" />
+                        <TextBlock Text="{Binding RetakeText}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+
+            <!--Preview-->
+            <Border BorderThickness="2" BorderBrush="{StaticResource ContainerBorder}" Background="{StaticResource ContainerBackground}">
+                <Grid Width="{Binding PreviewWidth}" Height="{Binding PreviewHeight}" ClipToBounds="True">
+
+                    <!--Placeholder, hidden once there is a picture: a cropped picture does not fill the preview-->
+                    <Image Source="{StaticResource ImageTensorstackCubeG}" Opacity=".1" Margin="30" Visibility="{Binding IsPlaceholderVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
+
+                    <!--Camera-->
+                    <Image Source="{Binding PreviewSource}" Stretch="Uniform" RenderOptions.BitmapScalingMode="LowQuality" RenderTransformOrigin="0.5,0.5" Visibility="{Binding IsPreviewVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <Image.RenderTransform>
+                            <ScaleTransform ScaleX="{Binding PreviewScale}" />
+                        </Image.RenderTransform>
+                    </Image>
+
+                    <!--Recording-->
+                    <MediaElement x:Name="PlaybackControl"
+                        Volume="{Binding Settings.VolumeInput}"
+                        IsMuted="{Binding Settings.IsVolumeInputMute}"
+                        Stretch="Uniform"
+                        LoadedBehavior="Manual"
+                        UnloadedBehavior="Close"
+                        MediaEnded="PlaybackControl_MediaEnded"
+                        MouseLeftButtonDown="PlaybackControl_MouseDown" />
+
+                    <!--Audio-->
+                    <DockPanel Margin="30,20" Visibility="{Binding IsAudioMode, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <TextBlock DockPanel.Dock="Bottom" Text="{Binding TimeText}" HorizontalAlignment="Center" FontSize="20" Opacity=".8" Margin="0,10,0,0" />
+                        <Controls:AudioLevelElement Levels="{Binding AudioLevels}" BarSpacing="3">
+                            <Controls:AudioLevelElement.Style>
+                                <Style TargetType="{x:Type Controls:AudioLevelElement}">
+                                    <Setter Property="Fill" Value="{StaticResource AccentColour2}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsRecording}" Value="True">
+                                            <Setter Property="Fill" Value="{StaticResource DangerColour}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Controls:AudioLevelElement.Style>
+                        </Controls:AudioLevelElement>
+                    </DockPanel>
+
+                    <!--Time-->
+                    <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10" Padding="8,3" CornerRadius="3" Background="#A0000000" Visibility="{Binding IsTimeVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="10" Height="10" Fill="{StaticResource DangerColour}" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="{Binding IsRecording, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                            <TextBlock Text="{Binding TimeText}" Foreground="White" FontSize="13" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+
+                    <!--Countdown-->
+                    <Border HorizontalAlignment="Center" VerticalAlignment="Center" Width="140" Height="140" CornerRadius="70" Background="#A0000000" IsHitTestVisible="False" Visibility="{Binding IsCountdown, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <TextBlock Text="{Binding CountdownValue}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="80" FontWeight="Bold" Foreground="White" />
+                    </Border>
+
+                    <!--Starting/Processing-->
+                    <Border HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24,16" CornerRadius="6" Background="#A0000000" Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <StackPanel>
+                            <Controls:FontAwesome Icon="f3f4" IconStyle="Light" Size="30" IsSpinner="True" Color="White" />
+                            <TextBlock Text="{Binding Message}" HorizontalAlignment="Center" Margin="0,10,0,0" Foreground="White" Visibility="{Binding Message, Converter={StaticResource NullOrEmptyVisibilityConverter}}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!--Failed-->
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="30,0" Visibility="{Binding IsFailed, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <Controls:FontAwesome Icon="f071" IconStyle="Light" Size="30" Color="{StaticResource WarningColour}" />
+                        <TextBlock Text="{Binding Message}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" />
+                    </StackPanel>
+
+                </Grid>
+            </Border>
+        </DockPanel>
+
+    </DockPanel>
+</Controls:DialogControl>

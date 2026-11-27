@@ -18,10 +18,6 @@
         public string AudioEncoderPath { get; set; }
         public string TaesdPath { get; set; }
         public string ControlNetPath { get; set; }
-        public string IpAdapterPath { get; set; }
-        public string MotionModulePath { get; set; }
-        public string PhotoMakerPath { get; set; }
-        public string PulidWeightsPath { get; set; }
         public string TokenizerPath { get; set; }
 
         public string Backend { get; set; }
@@ -34,6 +30,7 @@
         public int Threads { get; set; } = -1;
         public DataType DataType { get; set; } = DataType.Default;
         public string MaxVram { get; set; } = "-1";
+        public string MaxRam { get; set; }
         public bool AutoFit { get; set; }
         public bool IsPrefetchEnabled { get; set; } = true;
         public bool EagerLoad { get; set; }
