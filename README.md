@@ -80,12 +80,6 @@ using (var backend = new LlamaCppBackend(VendorType.Nvidia))
 | TensorStack.LlamaCpp | .NET wrapper for llama.cpp | [README](TensorStack.LlamaCpp/README.md) | [![LlamaCpp Badge](https://img.shields.io/nuget/v/TensorStack.LlamaCpp?color=4bc51e&label=TensorStack.LlamaCpp)](https://www.nuget.org/packages/TensorStack.LlamaCpp) |
 | TensorStack.AudioCpp | .NET wrapper for audio.cpp | [README](TensorStack.AudioCpp/README.md) | [![AudioCpp Badge](https://img.shields.io/nuget/v/TensorStack.AudioCpp?color=4bc51e&label=TensorStack.AudioCpp)](https://www.nuget.org/packages/TensorStack.AudioCpp) |
 
-### Application
-
-| Package | Description | Docs | Package |
-|---------|-------------|------|---------|
-| TensorStack.WPF | WPF controls, services and application host | [README](TensorStack.WPF/README.md) | [![WPF Badge](https://img.shields.io/nuget/v/TensorStack.WPF?color=4bc51e&label=TensorStack.WPF)](https://www.nuget.org/packages/TensorStack.WPF) |
-
 ---
 
 ## Requirements

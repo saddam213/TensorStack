@@ -27,7 +27,8 @@ using (var backend = new HuggingFaceBackend(VendorType.Nvidia))
         }
     };
 
-    using (var pipeline = new HuggingFacePipeline(pipelineConfig, PipelineProgress.ConsoleCallback))
+    var progress = new Progress<PipelineProgress>(x => Console.WriteLine(x.Message));
+    using (var pipeline = new HuggingFacePipeline(pipelineConfig, progress))
     {
         // Load Model
         await pipeline.LoadAsync();
@@ -97,7 +98,6 @@ bool exists = backend.Exists();
 // Create   - Create a new environment.
 // Load     - Load operation status.
 // Update   - Update an existing environment.
-// Rebuild  - Rebuild the environment.
 // Reinstall - Reinstall the environment.
 
 bool success = await backend.SetupAsync(BackendStatus.Create);

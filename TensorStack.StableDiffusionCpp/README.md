@@ -244,7 +244,6 @@ bool exists = backend.Exists();
 // Create   - Create a new environment.
 // Load     - Load operation status.
 // Update   - Update an existing environment.
-// Rebuild  - Rebuild the environment.
 // Reinstall - Reinstall the environment.
 
 bool success = await backend.SetupAsync(BackendStatus.Create);
@@ -262,11 +261,11 @@ bool success = await backend.SetupAsync(BackendStatus.Create);
 var customConfiguration = new BackendConfig
 {
     Name = "vulkan",
-    Version = "1106",
+    Version = "1132",
     Directory = "StableDiffusionCpp",
     Requirements =
     [
-        "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1106-532d2c1/sd-master-532d2c1-bin-win-vulkan-x64.zip"
+        "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1132-5fa203c/sd-master-5fa203c-bin-win-vulkan-x64.zip"
     ]
 };
 

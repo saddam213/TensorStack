@@ -65,6 +65,31 @@ result = await result.AddAudioAsync("Music.mp3");
 ### VideoSequence
 - `GetSequence` - A range of frames by index or time, the audio is trimmed to match
 
+### VideoClip
+`VideoClip` trims, crops, scales and changes the frame rate of a video in one pass, zero values keep the source value
+```csharp
+var clip = new VideoClip
+{
+    StartFrame = 48,
+    FrameCount = 81,    // Exactly 81 frames, zero to the end of the video
+    FrameRate = 16,
+    CropX = 280,
+    CropY = 0,
+    CropWidth = 720,    // The area of the picture to keep, zero for the whole picture
+    CropHeight = 720,
+    Width = 512,        // The area is scaled to this size, set only a width or height to keep its shape
+    Height = 512
+};
+
+// To a new video file, the audio of the same time is added
+var stream = await VideoInputStream.CreateAsync("Input.mp4");
+var clipStream = await stream.CreateClipAsync("Clip.mp4", clip);
+
+// Or in memory
+var sequence = await new VideoInput("Input.mp4").GetClipAsync(clip);
+```
+Set `IsAudioEnabled = false` to drop the audio.
+
 ### VideoManager
 - `LoadVideoInfoAsync` - Video info and thumbnail
 - `LoadVideoSequenceAsync` - Load a `VideoSequence`, with optional size and frame rate overrides
@@ -97,6 +122,25 @@ await audioTensor.Resample(24000).ToMono().SaveAsync("Output.wav");
 - `GetAsync` - Load as `AudioInput`, at a sample rate and channel count or the source format when not set
 - `MoveAsync` / `CopyAsync` - Move or copy the source file
 - `CreateAsync` - Open a file
+
+### AudioClip
+`AudioClip` cuts a section of audio and converts its sample rate and channels, zero values keep the source value
+```csharp
+var clip = new AudioClip
+{
+    Start = TimeSpan.FromSeconds(5),
+    Duration = TimeSpan.FromSeconds(10), // Exact length, past the end is filled with silence, zero to the end
+    SampleRate = 16000,
+    Channels = 1
+};
+
+// To a new audio file
+var stream = await AudioInputStream.CreateAsync("Input.mp3");
+var clipStream = await stream.CreateClipAsync("Clip.wav", clip);
+
+// Or in memory
+AudioTensor section = audioTensor.GetClip(clip);
+```
 
 ### AudioManager
 - `LoadInfoAsync` - Audio stream info, null when the file has no audio

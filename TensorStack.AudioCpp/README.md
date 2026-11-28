@@ -88,6 +88,76 @@ using (var backend = new AudioCppBackend(VendorType.Nvidia))
 ```
 
 
+## Live Speech Recognition Example
+Transcribe the microphone as you speak using Voxtral Realtime, the text is returned as it is recognised
+```csharp
+using (var backend = new AudioCppBackend(VendorType.Nvidia))
+{
+    await backend.InitializeAsync();
+
+    using (var pipeline = new AudioCppPipeline(backend))
+    {
+        await pipeline.LoadAsync(new AudioCppOptions
+        {
+            Pipeline = "voxtral_realtime",
+            ModelPath = "models/Voxtral-Mini-4B-Realtime-2602-GGUF/voxtral-mini-4b-realtime-2602-q8_0.gguf",
+            Backend = "cuda"
+        });
+
+        // AudioCapture is part of TensorStack.Media, cancel stopToken to end the stream
+        var microphone = AudioCapture.CaptureAsync(sampleRate: 16000, channels: 1, stopToken: stopToken);
+        await foreach (var text in pipeline.GenerateTextStreamAsync(new GenerateTextOptions(), microphone))
+        {
+            Console.Write(text);
+        }
+    }
+}
+```
+Any `IAsyncEnumerable<AudioTensor>` can be streamed, every chunk must have the same sample rate and channels. `IsStreamSupported("asr")` checks the loaded model supports it.
+
+
+## Voice Clone Example
+Speak in the voice of a reference recording using OmniVoice, the speaker reference is passed in `InputAudios`
+```csharp
+using (var backend = new AudioCppBackend(VendorType.Nvidia))
+{
+    await backend.InitializeAsync();
+
+    using (var pipeline = new AudioCppPipeline(backend))
+    {
+        await pipeline.LoadAsync(new AudioCppOptions
+        {
+            Pipeline = "omnivoice",
+            ModelPath = "models/OmniVoice-GGUF/omnivoice-q8_0.gguf",
+            Backend = "cuda"
+        });
+
+        AudioTensor speaker = await AudioInput.CreateAsync("speaker.wav", sampleRate: 24000, channels: 1);
+        AudioTensor audio = await pipeline.GenerateAudioAsync(new GenerateAudioOptions
+        {
+            Prompt = "This is my cloned voice.",
+            ReferenceText = "The words spoken in speaker.wav.", // Required by some models (OmniVoice, Fish Audio)
+            InputAudios = [speaker]
+        });
+        await audio.SaveAsync("Output.wav");
+    }
+}
+```
+
+
+## Pipelines
+`AudioCppOptions.Pipeline` is the audio.cpp model family, or null to identify the model from its path. Some of the pipelines:
+
+| Use | Pipelines |
+|---|---|
+| Music | `ace_step`, `minimax_music3`, `stable_audio`, `yue2`, `heartmula` |
+| Sound effects | `stable_audio`, `moss_soundeffect` |
+| Speech | `kokoro_tts`, `supertonic`, `qwen3_tts`, `voxtral_tts`, `chatterbox_turbo`, `omnivoice`, `fish_audio`, `voxcpm2`, `higgs_audio_tts`, `magpie_tts`, `neutts` |
+| Speech recognition | `parakeet_tdt`, `qwen3_asr`, `canary_asr`, `cohere_asr`, `crisperwhisper`, `granite5asr`, `vibevoice_asr`, `voxtral_realtime` (live) |
+
+`IsTaskSupported` checks the tasks of the loaded model (`gen`, `tts`, `clon`, `asr` etc).
+
+
 ## Options
 `GenerateAudioOptions` and `GenerateTextOptions` are translated to the request options of the loaded model. Values left at their default are not sent, so the audio.cpp model default applies, and only options the loaded model declares are applied.
 
