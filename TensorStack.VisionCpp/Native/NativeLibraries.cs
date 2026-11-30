@@ -3,6 +3,8 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using System.Threading;
+using TensorStack.Common;
+using TensorStack.Common.Hardware;
 using TensorStack.VisionCpp.Common;
 
 namespace TensorStack.VisionCpp.Native
@@ -20,7 +22,7 @@ namespace TensorStack.VisionCpp.Native
         private static BackendInfo _backendInfo;
         private static nint _visionCppCpuDevice;
         private static nint _visionCppGpuDevice;
-        private static int _visionCppGpuIndex = -1;
+        private static int _visionCppVulkanIndex = -1;
         private static bool _visionCppBackendsLoaded;
 
         /// <summary>
@@ -71,6 +73,23 @@ namespace TensorStack.VisionCpp.Native
 
 
         /// <summary>
+        /// Sets the Vulkan device the vision.cpp backends bind to when they load, ignored once they are loaded.
+        /// Set it before loading a CPU model, the backends load once per process and a later GPU model can only use this device.
+        /// </summary>
+        /// <param name="deviceIndex">Index of the Vulkan device, -1 for none.</param>
+        internal static void SetVulkanDevice(int deviceIndex)
+        {
+            lock (_syncLock)
+            {
+                if (_visionCppBackendsLoaded || deviceIndex < 0)
+                    return;
+
+                BindVulkanDevice(deviceIndex);
+            }
+        }
+
+
+        /// <summary>
         /// Gets the vision.cpp device for the specified device index, the Vulkan device is fixed for the life of the process.
         /// </summary>
         /// <param name="deviceIndex">Index of the Vulkan device, -1 for CPU.</param>
@@ -80,13 +99,10 @@ namespace TensorStack.VisionCpp.Native
             lock (_syncLock)
             {
                 ThrowIfNotLoaded();
-                if (deviceIndex >= 0 && _visionCppGpuDevice != nint.Zero && _visionCppGpuIndex != deviceIndex)
-                    throw new InvalidOperationException($"vision.cpp is already bound to Vulkan device {_visionCppGpuIndex}, a process can only use one Vulkan device");
-
                 if (!_visionCppBackendsLoaded)
                 {
                     if (deviceIndex >= 0)
-                        SetEnvironmentVariable(VulkanDeviceVariable, deviceIndex.ToString());
+                        BindVulkanDevice(deviceIndex);
 
                     VisionCppApi.visp_backend_load_all(_libraryDirectory);
                     _visionCppBackendsLoaded = true;
@@ -99,13 +115,26 @@ namespace TensorStack.VisionCpp.Native
                     return _visionCppCpuDevice;
                 }
 
+                if (_visionCppVulkanIndex < 0)
+                    throw new InvalidOperationException($"vision.cpp backends were loaded without a Vulkan device, Vulkan device {deviceIndex} can't be used until the process restarts");
+                if (_visionCppVulkanIndex != deviceIndex)
+                    throw new InvalidOperationException($"vision.cpp is already bound to Vulkan device {_visionCppVulkanIndex}, a process can only use one Vulkan device");
+
                 if (_visionCppGpuDevice == nint.Zero)
-                {
                     _visionCppGpuDevice = CreateVisionCppDevice(VisionCppApi.BackendTypeVulkan);
-                    _visionCppGpuIndex = deviceIndex;
-                }
                 return _visionCppGpuDevice;
             }
+        }
+
+
+        /// <summary>
+        /// Makes only the specified Vulkan device visible to the vision.cpp backends, read once when they load.
+        /// </summary>
+        /// <param name="deviceIndex">Index of the Vulkan device.</param>
+        private static void BindVulkanDevice(int deviceIndex)
+        {
+            SetEnvironmentVariable(VulkanDeviceVariable, deviceIndex.ToString());
+            _visionCppVulkanIndex = deviceIndex;
         }
 
 
@@ -165,7 +194,7 @@ namespace TensorStack.VisionCpp.Native
             for (int i = 0; i < deviceCount; i++)
             {
                 var name = Utf8StringMarshaller.ConvertToManaged(NcnnApi.ncnn_gpu_info_device_name(NcnnApi.ncnn_get_gpu_info(i)));
-                devices[i] = new BackendDevice(i, name);
+                devices[i] = new BackendDevice { Index = i, Type = DeviceType.GPU, Name = name };
             }
             return new BackendInfo
             {

@@ -1,8 +1,12 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using System.Text;
+using TensorStack.Common;
+using TensorStack.Common.Hardware;
 using TensorStack.StableDiffusionCpp.Common;
 
 namespace TensorStack.StableDiffusionCpp.Native
@@ -11,6 +15,8 @@ namespace TensorStack.StableDiffusionCpp.Native
     {
         public const string LibraryVersion = "3d0df00"; // https://github.com/leejet/stable-diffusion.cpp/blob/master-1154-3d0df00/include/stable-diffusion.h
         internal const string LibraryName = "stable-diffusion";
+        internal const string LibraryNameGgml = "ggml";
+        internal const string LibraryNameGgmlBase = "ggml-base";
         private static nint _libraryHandle;
         private static BackendInfo _backendInfo;
 
@@ -60,9 +66,10 @@ namespace TensorStack.StableDiffusionCpp.Native
             }
             var deviceInfos = Encoding.UTF8.GetString(buffer).TrimEnd('\0').Split("\n", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             var devices = new BackendDevice[deviceInfos.Length];
+            var pciAddresses = GetPciAddresses();
             for (int i = 0; i < deviceInfos.Length; i++)
             {
-                devices[i] = new BackendDevice(deviceInfos[i]);
+                devices[i] = CreateBackendDevice(deviceInfos[i], pciAddresses);
             }
             return new BackendInfo
             {
@@ -72,6 +79,63 @@ namespace TensorStack.StableDiffusionCpp.Native
                 SystemInfo = Utf8StringMarshaller.ConvertToManaged(sd_get_system_info()),
                 NumPhysicalCores = sd_get_num_physical_cores(),
             };
+        }
+
+
+        /// <summary>
+        /// Creates a backend device from an sd_list_devices entry (e.g. "Vulkan1\tNVIDIA GeForce RTX 4090"), the index is the number in the
+        /// device name, the N sd.cpp selects a device by (vulkanN, cudaN).
+        /// </summary>
+        /// <param name="deviceInfo">The device entry, the ggml device name and the hardware name separated by a tab.</param>
+        /// <param name="pciAddresses">The PCI address of each ggml device by device name.</param>
+        private static BackendDevice CreateBackendDevice(string deviceInfo, Dictionary<string, string> pciAddresses)
+        {
+            var entries = deviceInfo.Split('\t', 2, StringSplitOptions.TrimEntries);
+            if (entries.Length < 2)
+                throw new Exception("Invalid deviceInfo");
+
+            var backendName = entries[0].ToLowerInvariant();
+            var isGpu = !backendName.Equals("cpu", StringComparison.OrdinalIgnoreCase);
+            var indexStart = backendName.Length;
+            while (indexStart > 0 && char.IsAsciiDigit(backendName[indexStart - 1]))
+                indexStart--;
+
+            var hasIndex = int.TryParse(backendName.AsSpan(indexStart), NumberStyles.None, CultureInfo.InvariantCulture, out var index);
+            return new BackendDevice
+            {
+                Index = isGpu && hasIndex ? index : -1,
+                Type = isGpu ? DeviceType.GPU : DeviceType.CPU,
+                Name = entries[1],
+                BackendName = backendName,
+                PciAddress = pciAddresses.GetValueOrDefault(backendName)
+            };
+        }
+
+
+        /// <summary>
+        /// Gets the PCI address of each ggml device by lowercase device name (e.g. vulkan1), empty when the build does not export the ggml device API.
+        /// </summary>
+        private static Dictionary<string, string> GetPciAddresses()
+        {
+            var pciAddresses = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                var deviceCount = (int)ggml_backend_dev_count();
+                for (int i = 0; i < deviceCount; i++)
+                {
+                    var props = new ggml_backend_dev_props();
+                    ggml_backend_dev_get_props(ggml_backend_dev_get((nuint)i), &props);
+                    var name = Utf8StringMarshaller.ConvertToManaged(props.name);
+                    var pciAddress = Utf8StringMarshaller.ConvertToManaged(props.device_id);
+                    if (!string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(pciAddress))
+                        pciAddresses[name] = pciAddress;
+                }
+            }
+            catch (Exception ex) when (ex is DllNotFoundException || ex is EntryPointNotFoundException)
+            {
+                // Static builds do not export the ggml device API
+            }
+            return pciAddresses;
         }
 
 
@@ -238,6 +302,22 @@ namespace TensorStack.StableDiffusionCpp.Native
         // ============================================================
         // Structs
         // ============================================================
+
+        /// <summary>
+        /// ggml_backend_dev_props, the capability flags at the end grow between ggml versions so the struct is padded.
+        /// </summary>
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct ggml_backend_dev_props
+        {
+            public byte* name;
+            public byte* description;
+            public nuint memory_free;
+            public nuint memory_total;
+            public int type;
+            public byte* device_id;
+            public fixed byte caps[32];
+        }
+
 
         [StructLayout(LayoutKind.Sequential)]
         internal struct sd_audio_t
@@ -727,6 +807,15 @@ namespace TensorStack.StableDiffusionCpp.Native
 
         [LibraryImport(LibraryName, EntryPoint = nameof(sd_list_devices))]
         internal static partial nuint sd_list_devices(byte* buffer, nuint buffer_size);
+
+        [LibraryImport(LibraryNameGgml, EntryPoint = nameof(ggml_backend_dev_count))]
+        internal static partial nuint ggml_backend_dev_count();
+
+        [LibraryImport(LibraryNameGgml, EntryPoint = nameof(ggml_backend_dev_get))]
+        internal static partial nint ggml_backend_dev_get(nuint index);
+
+        [LibraryImport(LibraryNameGgmlBase, EntryPoint = nameof(ggml_backend_dev_get_props))]
+        internal static partial void ggml_backend_dev_get_props(nint device, ggml_backend_dev_props* props);
 
         [LibraryImport(LibraryName, EntryPoint = nameof(sd_add_rpc_servers))]
         [return: MarshalAs(UnmanagedType.I1)]

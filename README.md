@@ -15,7 +15,7 @@ Built for performance and flexibility, TensorStack powers all applications devel
 ## Features
 
 - Native .NET SDK
-- Local AI inference across multiple backends (ONNX Runtime, HuggingFace, stable-diffusion.cpp, llama.cpp, audio.cpp, vision.cpp, ncnn)
+- Local AI inference across multiple backends (stable-diffusion.cpp, llama.cpp, audio.cpp, vision.cpp, ncnn, HuggingFace)
 - Text generation and LLM integration, with streaming, thinking, tool calls and image/audio input
 - Image and video generation
 - Music, speech and speech recognition

@@ -100,6 +100,17 @@ namespace TensorStack.VisionCpp
 
 
         /// <summary>
+        /// Sets the Vulkan device the vision.cpp models use, call it once loaded and before the first model loads, CPU models included.
+        /// The vision.cpp backends load once per process, so a GPU model loaded after a CPU model can only use this device.
+        /// </summary>
+        /// <param name="deviceIndex">Index of the Vulkan device, -1 for none.</param>
+        public void SetVulkanDevice(int deviceIndex)
+        {
+            NativeLibraries.SetVulkanDevice(deviceIndex);
+        }
+
+
+        /// <summary>
         /// Setup the Environment.
         /// </summary>
         /// <param name="status">The status.</param>

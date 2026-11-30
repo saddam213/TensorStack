@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using TensorStack.Common.Hardware;
 
 namespace TensorStack.LlamaCpp.Common
 {

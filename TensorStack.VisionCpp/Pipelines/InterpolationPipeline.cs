@@ -84,7 +84,7 @@ namespace TensorStack.VisionCpp.Pipelines
                 long timestamp;
                 if (previousFrame != null)
                 {
-                    var timesteps = GetTimesteps(frameIndex, options.Multiplier, extraFramePositions);
+                    var timesteps = GetTimesteps(i, options.Multiplier, extraFramePositions);
                     foreach (var timestep in timesteps)
                     {
                         timestamp = Stopwatch.GetTimestamp();
@@ -117,6 +117,7 @@ namespace TensorStack.VisionCpp.Pipelines
         public async IAsyncEnumerable<VideoFrame> RunAsync(InterpolationStreamOptions options, IProgress<RunProgress> progressCallback = default, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             var frameIndex = 0;
+            var sourceIndex = 0;
             var totalFrames = options.FrameCount * options.Multiplier;
             var newFrameRate = options.FrameRate * options.Multiplier;
             var previousFrame = default(ImageTensor);
@@ -131,7 +132,7 @@ namespace TensorStack.VisionCpp.Pipelines
                 long timestamp;
                 if (previousFrame != null)
                 {
-                    var timesteps = GetTimesteps(frameIndex, options.Multiplier, extraFramePositions);
+                    var timesteps = GetTimesteps(sourceIndex, options.Multiplier, extraFramePositions);
                     foreach (var timestep in timesteps)
                     {
                         timestamp = Stopwatch.GetTimestamp();
@@ -147,6 +148,7 @@ namespace TensorStack.VisionCpp.Pipelines
                 previousFrame = currentFrame.CloneAs();
                 yield return new VideoFrame(frameIndex, currentFrame, newFrameRate);
                 frameIndex++;
+                sourceIndex++;
 
                 ReportProgress(progressCallback, frameIndex, totalFrames, timestamp);
             }
@@ -290,13 +292,13 @@ namespace TensorStack.VisionCpp.Pipelines
         /// <summary>
         /// Gets the interpolation timesteps.
         /// </summary>
-        /// <param name="frameIndex">Index of the frame.</param>
+        /// <param name="sourceIndex">Index of the current source frame, the interval is between it and the previous source frame.</param>
         /// <param name="multiplier">The multiplier.</param>
-        /// <param name="extraFramePositions">The extra frame positions.</param>
+        /// <param name="extraFramePositions">The source frame positions that get an extra interpolated frame.</param>
         /// <returns>System.Single[].</returns>
-        private static float[] GetTimesteps(int frameIndex, int multiplier, int[] extraFramePositions)
+        private static float[] GetTimesteps(int sourceIndex, int multiplier, int[] extraFramePositions)
         {
-            return extraFramePositions.Contains(frameIndex)
+            return extraFramePositions.Contains(sourceIndex)
                 ? GetFlowEstimationTimesteps(multiplier)
                 : GetFlowEstimationTimesteps(multiplier - 1);
         }

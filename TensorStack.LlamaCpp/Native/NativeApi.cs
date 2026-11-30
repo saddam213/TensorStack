@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using TensorStack.Common.Hardware;
 using TensorStack.LlamaCpp.Common;
 
 namespace TensorStack.LlamaCpp.Native
@@ -93,10 +94,11 @@ namespace TensorStack.LlamaCpp.Native
 
 
         /// <summary>
-        /// Gets the ggml backend devices, the backends must be loaded first.
+        /// Gets the ggml backend devices, the backends must be loaded first. The GPU index is the position among the GPUs, the index llama.cpp selects a device by.
         /// </summary>
         private static BackendDevice[] GetBackendDevices()
         {
+            var gpuIndex = 0;
             var deviceCount = (int)ggml_backend_dev_count();
             var devices = new BackendDevice[deviceCount];
             for (int i = 0; i < deviceCount; i++)
@@ -104,13 +106,15 @@ namespace TensorStack.LlamaCpp.Native
                 var device = ggml_backend_dev_get((nuint)i);
                 var deviceType = ggml_backend_dev_type(device);
                 var isGpu = deviceType == DeviceType.Gpu || deviceType == DeviceType.IntegratedGpu;
+                ggml_backend_dev_get_props(device, out var props);
                 devices[i] = new BackendDevice
                 {
+                    Index = isGpu ? gpuIndex++ : -1,
                     Type = isGpu ? TensorStack.Common.DeviceType.GPU : TensorStack.Common.DeviceType.CPU,
-                    Name = PtrToString(ggml_backend_dev_name(device)),
-                    Backend = PtrToString(ggml_backend_reg_name(ggml_backend_dev_backend_reg(device)))?.ToLower(),
-                    Description = PtrToString(ggml_backend_dev_description(device)),
-                    IsIntegrated = deviceType == DeviceType.IntegratedGpu
+                    Name = PtrToString(ggml_backend_dev_description(device)),
+                    BackendName = PtrToString(ggml_backend_dev_name(device))?.ToLowerInvariant(),
+                    IsIntegrated = deviceType == DeviceType.IntegratedGpu,
+                    PciAddress = PtrToString(props.DeviceId)
                 };
             }
             return devices;
@@ -255,11 +259,7 @@ namespace TensorStack.LlamaCpp.Native
 
         [LibraryImport(LibraryNameGgmlBase)]
         [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-        internal static partial nint ggml_backend_dev_backend_reg(nint device);
-
-        [LibraryImport(LibraryNameGgmlBase)]
-        [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-        internal static partial nint ggml_backend_reg_name(nint reg);
+        internal static partial void ggml_backend_dev_get_props(nint device, out DeviceProps props);
 
 
         // llama: Versioning and logging

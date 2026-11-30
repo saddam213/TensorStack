@@ -15,6 +15,22 @@ namespace TensorStack.LlamaCpp.Native
         }
 
 
+        /// <summary>
+        /// ggml_backend_dev_props, the capability flags at the end grow between ggml versions so the struct is padded.
+        /// </summary>
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct DeviceProps
+        {
+            public nint Name;
+            public nint Description;
+            public nuint MemoryFree;
+            public nuint MemoryTotal;
+            public DeviceType Type;
+            public nint DeviceId;
+            public fixed byte Caps[32];
+        }
+
+
         internal enum GgmlType
         {
             F32 = 0,

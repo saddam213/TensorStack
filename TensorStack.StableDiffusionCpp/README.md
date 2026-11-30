@@ -17,7 +17,7 @@ using (var backend = new StableDiffusionBackend(VendorType.Nvidia))
         var device = pipeline.Devices.FirstOrDefault(x => x.Type == DeviceType.GPU);
         await pipeline.LoadAsync(new StableDiffusionOptions
         {
-            Backend = device.Backend,
+            Backend = device.BackendName,
             ParamsBackend = "*=cpu",
             LlmPath = "Qwen3VL-4B-Instruct-Q8_0.gguf",
             VaePath = "diffusion_pytorch_model.safetensors",
@@ -58,7 +58,7 @@ using (var backend = new StableDiffusionBackend(VendorType.Nvidia))
         var device = pipeline.Devices.FirstOrDefault(x => x.Type == DeviceType.GPU);
         await pipeline.LoadAsync(new StableDiffusionOptions
         {
-            Backend = device.Backend,
+            Backend = device.BackendName,
             ParamsBackend = "*=cpu",
             LlmPath = "qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
             VaePath = "minimax_h3_video_vae_fp16.safetensors",
@@ -102,7 +102,7 @@ using (var backend = new StableDiffusionBackend(VendorType.Nvidia))
         var device = pipeline.Devices.FirstOrDefault(x => x.Type == DeviceType.GPU);
         await pipeline.LoadAsync(new UpscaleOptions
         {
-            Backend = device.Backend,
+            Backend = device.BackendName,
             ModelPath = "2xPSNR.gguf"
         });
 
@@ -123,7 +123,7 @@ using (var backend = new StableDiffusionBackend(VendorType.Nvidia))
         var device = pipeline.Devices.FirstOrDefault(x => x.Type == DeviceType.GPU);
         await pipeline.LoadAsync(new UpscaleOptions
         {
-            Backend = device.Backend,
+            Backend = device.BackendName,
             ModelPath = "2xPSNR.gguf"
         });
 
@@ -145,7 +145,7 @@ using (var backend = new StableDiffusionBackend(VendorType.Nvidia))
         var device = pipeline.Devices.FirstOrDefault(x => x.Type == DeviceType.GPU);
         await pipeline.LoadAsync(new UpscaleOptions
         {
-            Backend = device.Backend,
+            Backend = device.BackendName,
             ScaleFactor = 2,
             VaePath = "seedvr2_ema_vae_fp16.safetensors",
             DiffusionModelPath = "seedvr2_3b_fp16.safetensors"
@@ -174,7 +174,7 @@ using (var backend = new StableDiffusionBackend(VendorType.Nvidia))
         var device = pipeline.Devices.FirstOrDefault(x => x.Type == DeviceType.GPU);
         var stableDiffusionOptions = new StableDiffusionOptions
         {
-            Backend = device.Backend,
+            Backend = device.BackendName,
             ParamsBackend = "*=cpu",
             LlmPath = "Qwen3VL-4B-Instruct-Q8_0.gguf",
             VaePath = "diffusion_pytorch_model.safetensors",
@@ -182,7 +182,7 @@ using (var backend = new StableDiffusionBackend(VendorType.Nvidia))
         };
         var upscaleOptions = new UpscaleOptions
         {
-            Backend = device.Backend,
+            Backend = device.BackendName,
             ModelPath = "2xPSNR.gguf"
         };
 

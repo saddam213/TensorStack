@@ -64,8 +64,18 @@ namespace TensorStack.VisionCpp.Pipelines
 
             return Task.Run(() =>
             {
-                _detector = new NcnnNet(GetDetectorPath(), _config.DeviceIndex, _config.UseFp16);
-                _model = new NcnnNet(_config.Path, _config.DeviceIndex, false);
+                var detector = new NcnnNet(GetDetectorPath(), _config.DeviceIndex, _config.UseFp16);
+                try
+                {
+                    var model = new NcnnNet(_config.Path, _config.DeviceIndex, false);
+                    _detector = detector;
+                    _model = model;
+                }
+                catch (Exception)
+                {
+                    detector.Dispose();
+                    throw;
+                }
             }, cancellationToken);
         }
 

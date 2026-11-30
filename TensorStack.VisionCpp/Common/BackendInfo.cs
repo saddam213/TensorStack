@@ -1,4 +1,5 @@
-﻿namespace TensorStack.VisionCpp.Common
+﻿using TensorStack.Common.Hardware;
+namespace TensorStack.VisionCpp.Common
 {
     public sealed record BackendInfo
     {
