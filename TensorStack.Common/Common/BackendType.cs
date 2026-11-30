@@ -19,6 +19,9 @@ namespace TensorStack.Common
         [Display(Name = "LlamaCpp", ShortName = "Llama.cpp", Description = "GGUF language model inference using llama.cpp")]
         LlamaCpp = 40,
 
+        [Display(Name = "VisionCpp", ShortName = "Vision.cpp", Description = "Vision model inference using vision.cpp and ncnn")]
+        VisionCpp = 50,
+
         // Deprecated
         PyTorch = 1000
     }

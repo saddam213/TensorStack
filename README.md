@@ -15,11 +15,13 @@ Built for performance and flexibility, TensorStack powers all applications devel
 ## Features
 
 - Native .NET SDK
-- Local AI inference across multiple backends (ONNX Runtime, HuggingFace, stable-diffusion.cpp, llama.cpp, audio.cpp)
+- Local AI inference across multiple backends (ONNX Runtime, HuggingFace, stable-diffusion.cpp, llama.cpp, audio.cpp, vision.cpp, ncnn)
 - Text generation and LLM integration, with streaming, thinking, tool calls and image/audio input
 - Image and video generation
 - Music, speech and speech recognition
 - Image upscaling and extraction pipelines
+- Edge, line art, depth, background removal and pose extraction
+- Video frame interpolation
 - Image, video, and audio processing
 - Hardware acceleration for Nvidia, AMD, Intel and CPU
 - Python interoperability
@@ -50,6 +52,7 @@ using (var backend = new LlamaCppBackend(VendorType.Nvidia))
 | [TensorStack.StableDiffusionCpp](TensorStack.StableDiffusionCpp/README.md) | [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) | GGUF image and video generation |
 | [TensorStack.LlamaCpp](TensorStack.LlamaCpp/README.md) | [llama.cpp](https://github.com/ggml-org/llama.cpp) | GGUF language models, tool calls, image/audio input |
 | [TensorStack.AudioCpp](TensorStack.AudioCpp/README.md) | [audio.cpp](https://github.com/0xShug0/audio.cpp) | Music, speech and speech recognition |
+| [TensorStack.VisionCpp](TensorStack.VisionCpp/README.md) | [vision.cpp](https://github.com/Acly/vision.cpp) & [ncnn](https://github.com/Tencent/ncnn) | Image extractors, background removal, pose and frame interpolation |
 
 ---
 
@@ -72,6 +75,13 @@ using (var backend = new LlamaCppBackend(VendorType.Nvidia))
 | TensorStack.LlamaCpp | .NET wrapper for llama.cpp | [README](TensorStack.LlamaCpp/README.md) | [![LlamaCpp Badge](https://img.shields.io/nuget/v/TensorStack.LlamaCpp?color=4bc51e&label=TensorStack.LlamaCpp)](https://www.nuget.org/packages/TensorStack.LlamaCpp) |
 | TensorStack.AudioCpp | .NET wrapper for audio.cpp | [README](TensorStack.AudioCpp/README.md) | [![AudioCpp Badge](https://img.shields.io/nuget/v/TensorStack.AudioCpp?color=4bc51e&label=TensorStack.AudioCpp)](https://www.nuget.org/packages/TensorStack.AudioCpp) |
 
+
+### Vision Backends
+
+| Package | Description | Docs | Package |
+|---------|-------------|------|---------|
+| TensorStack.VisionCpp | .NET wrapper for vision.cpp and ncnn | [README](TensorStack.VisionCpp/README.md) | [![VisionCpp Badge](https://img.shields.io/nuget/v/TensorStack.VisionCpp?color=4bc51e&label=TensorStack.VisionCpp)](https://www.nuget.org/packages/TensorStack.VisionCpp) |
+
 ---
 
 ## Requirements
@@ -92,3 +102,5 @@ using (var backend = new LlamaCppBackend(VendorType.Nvidia))
 - `stable-diffusion.cpp` https://github.com/leejet/stable-diffusion.cpp
 - `llama.cpp` https://github.com/ggml-org/llama.cpp
 - `audio.cpp` https://github.com/0xShug0/audio.cpp
+- `vision.cpp` https://github.com/Acly/vision.cpp
+- `ncnn` https://github.com/Tencent/ncnn
