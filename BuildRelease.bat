@@ -7,12 +7,6 @@ dotnet pack TensorStack.Media/TensorStack.Media.csproj -c Release
 dotnet build TensorStack.OnnxRuntime/TensorStack.OnnxRuntime.csproj -c Release
 dotnet pack TensorStack.OnnxRuntime/TensorStack.OnnxRuntime.csproj -c Release
 
-dotnet build TensorStack.OnnxRuntime.LLM/TensorStack.OnnxRuntime.LLM.csproj -c Release
-dotnet pack TensorStack.OnnxRuntime.LLM/TensorStack.OnnxRuntime.LLM.csproj -c Release
-
-dotnet build TensorStack.OnnxRuntime.Vision/TensorStack.OnnxRuntime.Vision.csproj -c Release
-dotnet pack TensorStack.OnnxRuntime.Vision/TensorStack.OnnxRuntime.Vision.csproj -c Release
-
 dotnet build TensorStack.HuggingFace/TensorStack.HuggingFace.csproj -c Release
 dotnet pack TensorStack.HuggingFace/TensorStack.HuggingFace.csproj -c Release
 

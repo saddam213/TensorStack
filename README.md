@@ -67,9 +67,7 @@ using (var backend = new LlamaCppBackend(VendorType.Nvidia))
 
 | Package | Description | Docs | Package |
 |---------|-------------|------|---------|
-| TensorStack.OnnxRuntime | ONNX model and session management | [README](TensorStack.OnnxRuntime/README.md) | [![OnnxRuntime Badge](https://img.shields.io/nuget/v/TensorStack.OnnxRuntime?color=4bc51e&label=TensorStack.OnnxRuntime)](https://www.nuget.org/packages/TensorStack.OnnxRuntime) |
-| TensorStack.OnnxRuntime.Vision | Image and video upscaling and extraction | [README](TensorStack.OnnxRuntime.Vision/README.md) | [![Vision Badge](https://img.shields.io/nuget/v/TensorStack.OnnxRuntime.Vision?color=4bc51e&label=TensorStack.OnnxRuntime.Vision)](https://www.nuget.org/packages/TensorStack.OnnxRuntime.Vision) |
-| TensorStack.OnnxRuntime.LLM | Text generation | [README](TensorStack.OnnxRuntime.LLM/README.md) | [![LLM Badge](https://img.shields.io/nuget/v/TensorStack.OnnxRuntime.LLM?color=4bc51e&label=TensorStack.OnnxRuntime.LLM)](https://www.nuget.org/packages/TensorStack.OnnxRuntime.LLM) |
+| TensorStack.OnnxRuntime | ONNX model and session management, image and video pipelines, text generation | [README](TensorStack.OnnxRuntime/README.md) | [![OnnxRuntime Badge](https://img.shields.io/nuget/v/TensorStack.OnnxRuntime?color=4bc51e&label=TensorStack.OnnxRuntime)](https://www.nuget.org/packages/TensorStack.OnnxRuntime) |
 
 ### Generation Backends
 
