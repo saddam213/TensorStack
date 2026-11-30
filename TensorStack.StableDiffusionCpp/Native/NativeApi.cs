@@ -9,7 +9,7 @@ namespace TensorStack.StableDiffusionCpp.Native
 {
     public static unsafe partial class NativeApi
     {
-        public const string LibraryVersion = "5fa203c"; // https://github.com/leejet/stable-diffusion.cpp/blob/master-1132-5fa203c/include/stable-diffusion.h
+        public const string LibraryVersion = "3d0df00"; // https://github.com/leejet/stable-diffusion.cpp/blob/master-1154-3d0df00/include/stable-diffusion.h
         internal const string LibraryName = "stable-diffusion";
         private static nint _libraryHandle;
         private static BackendInfo _backendInfo;
