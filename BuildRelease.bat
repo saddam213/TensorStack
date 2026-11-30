@@ -4,9 +4,6 @@ dotnet pack TensorStack.Common/TensorStack.Common.csproj -c Release
 dotnet build TensorStack.Media/TensorStack.Media.csproj -c Release
 dotnet pack TensorStack.Media/TensorStack.Media.csproj -c Release
 
-dotnet build TensorStack.OnnxRuntime/TensorStack.OnnxRuntime.csproj -c Release
-dotnet pack TensorStack.OnnxRuntime/TensorStack.OnnxRuntime.csproj -c Release
-
 dotnet build TensorStack.HuggingFace/TensorStack.HuggingFace.csproj -c Release
 dotnet pack TensorStack.HuggingFace/TensorStack.HuggingFace.csproj -c Release
 
