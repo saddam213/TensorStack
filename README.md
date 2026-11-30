@@ -46,7 +46,6 @@ using (var backend = new LlamaCppBackend(VendorType.Nvidia))
 
 | Backend | Runtime | Use |
 |---------|---------|-----|
-| [TensorStack.OnnxRuntime](TensorStack.OnnxRuntime/README.md) | [ONNX Runtime](https://github.com/microsoft/onnxruntime) (DirectML) | Upscaling, extraction, ONNX text generation |
 | [TensorStack.HuggingFace](TensorStack.HuggingFace/README.md) | [Diffusers](https://github.com/huggingface/diffusers) & [Transformers](https://github.com/huggingface/transformers) (Python) | Image and video generation |
 | [TensorStack.StableDiffusionCpp](TensorStack.StableDiffusionCpp/README.md) | [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) | GGUF image and video generation |
 | [TensorStack.LlamaCpp](TensorStack.LlamaCpp/README.md) | [llama.cpp](https://github.com/ggml-org/llama.cpp) | GGUF language models, tool calls, image/audio input |
@@ -63,11 +62,6 @@ using (var backend = new LlamaCppBackend(VendorType.Nvidia))
 | TensorStack.Common | Tensor types, pipelines and backend base classes | [README](TensorStack.Common/README.md) | [![Common Badge](https://img.shields.io/nuget/v/TensorStack.Common?color=4bc51e&label=TensorStack.Common)](https://www.nuget.org/packages/TensorStack.Common) |
 | TensorStack.Media | Image/Audio/Video loading, saving and streaming | [README](TensorStack.Media/README.md) | [![Media Badge](https://img.shields.io/nuget/v/TensorStack.Media?color=4bc51e&label=TensorStack.Media)](https://www.nuget.org/packages/TensorStack.Media) |
 
-### ONNX Runtime
-
-| Package | Description | Docs | Package |
-|---------|-------------|------|---------|
-| TensorStack.OnnxRuntime | ONNX model and session management, image and video pipelines, text generation | [README](TensorStack.OnnxRuntime/README.md) | [![OnnxRuntime Badge](https://img.shields.io/nuget/v/TensorStack.OnnxRuntime?color=4bc51e&label=TensorStack.OnnxRuntime)](https://www.nuget.org/packages/TensorStack.OnnxRuntime) |
 
 ### Generation Backends
 
@@ -88,7 +82,6 @@ using (var backend = new LlamaCppBackend(VendorType.Nvidia))
 ---
 
 ### External Dependencies
-- `ONNX Runtime` https://github.com/microsoft/onnxruntime
 - `FFMPEG` https://github.com/FFmpeg/FFmpeg
 - `Serilog` https://github.com/serilog/serilog
 - `CSnakes` https://github.com/tonybaloney/CSnakes
