@@ -35,6 +35,26 @@
         <GradientStop Color="#FF343434" Offset="0.6"/>
         <GradientStop Color="#FF3A4139" Offset="1.0"/>
     </LinearGradientBrush>
+    <LinearGradientBrush x:Key="DialogTitleInfoBackground" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#FF32546D" Offset="0.0"/>
+        <GradientStop Color="#FF333F48" Offset="0.6"/>
+        <GradientStop Color="#FF343A3E" Offset="1.0"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="DialogTitleSuccessBackground" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#FF546D4F" Offset="0.0"/>
+        <GradientStop Color="#FF3F483D" Offset="0.6"/>
+        <GradientStop Color="#FF393E39" Offset="1.0"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="DialogTitleWarningBackground" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#FF7B6922" Offset="0.0"/>
+        <GradientStop Color="#FF4C462E" Offset="0.6"/>
+        <GradientStop Color="#FF403D31" Offset="1.0"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="DialogTitleDangerBackground" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#FF7B3030" Offset="0.0"/>
+        <GradientStop Color="#FF4C3333" Offset="0.6"/>
+        <GradientStop Color="#FF403333" Offset="1.0"/>
+    </LinearGradientBrush>
 
 
     <!-- 12x12 tile; light gray background + two darker squares -->

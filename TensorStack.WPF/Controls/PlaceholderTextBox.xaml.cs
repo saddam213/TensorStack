@@ -80,6 +80,18 @@ namespace TensorStack.WPF.Controls
         }
 
 
+        /// <summary>
+        /// Replaces the text as an edit of the text box, so the text it replaces comes back with undo.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        public void ReplaceText(string text)
+        {
+            TextBoxControl.SelectAll();
+            TextBoxControl.SelectedText = text ?? string.Empty;
+            TextBoxControl.CaretIndex = TextBoxControl.Text.Length;
+        }
+
+
         protected override async void OnDrop(DragEventArgs e)
         {
             base.OnDrop(e);

@@ -35,6 +35,26 @@
         <GradientStop Color="#FFD4D4D4" Offset="0.6"/>
         <GradientStop Color="#FFC7CEC5" Offset="1.0"/>
     </LinearGradientBrush>
+    <LinearGradientBrush x:Key="DialogTitleInfoBackground" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#FF95B5CD" Offset="0.0"/>
+        <GradientStop Color="#FFBEC9D2" Offset="0.6"/>
+        <GradientStop Color="#FFC9CFD3" Offset="1.0"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="DialogTitleSuccessBackground" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#FF9EC09A" Offset="0.0"/>
+        <GradientStop Color="#FFC2CDC0" Offset="0.6"/>
+        <GradientStop Color="#FFCBD1CA" Offset="1.0"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="DialogTitleWarningBackground" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#FFCFBC8A" Offset="0.0"/>
+        <GradientStop Color="#FFD2CCBB" Offset="0.6"/>
+        <GradientStop Color="#FFD3D0C7" Offset="1.0"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="DialogTitleDangerBackground" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#FFD89696" Offset="0.0"/>
+        <GradientStop Color="#FFD5BFBF" Offset="0.6"/>
+        <GradientStop Color="#FFD5C9C9" Offset="1.0"/>
+    </LinearGradientBrush>
 
 
     <!-- 12x12 tile; light gray background + two darker squares -->

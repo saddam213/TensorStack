@@ -85,9 +85,10 @@ namespace TensorStack.StableDiffusionCpp.Native
             var unmanagedName = Utf8StringMarshaller.ConvertToUnmanaged(inputName);
             try
             {
-                var unmanagedInput = new NativeApi.sd_dgl_tensor_input_t
+                var unmanagedInput = new NativeApi.sd_dgl_input_t
                 {
                     name = unmanagedName,
+                    kind = NativeApi.sd_dgl_input_kind_t.SD_DGL_INPUT_TENSOR,
                     tensor = input
                 };
                 var status = NativeApi.sd_dgl_run(GetContext(), source, &unmanagedInput, 1, out NativeApi.sd_dgl_result_t* result);

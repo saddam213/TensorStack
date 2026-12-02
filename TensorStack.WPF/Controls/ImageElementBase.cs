@@ -381,7 +381,7 @@ namespace TensorStack.WPF.Controls
 
                 if (initialImage?.PixelWidth == CropWidth && initialImage?.PixelHeight == CropHeight)
                 {
-                    var imageInput = SetCropResult(initialImage, new ImageInput(initialImage));
+                    var imageInput = SetCropResult(initialImage, new ImageInput(initialImage, initialFilename));
                     if (!string.IsNullOrEmpty(initialFilename))
                         OnMediaImport?.Invoke(this, new MediaImportEventArgs(initialFilename, initialImage));
 

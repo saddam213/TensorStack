@@ -45,6 +45,17 @@ namespace TensorStack.WPF.Controls
 
 
 
+        public static readonly DependencyProperty TitleBackgroundProperty = DependencyProperty.Register(nameof(TitleBackground), typeof(Brush), typeof(DialogControl));
+
+        /// <summary>
+        /// Gets or sets the background of the title bar, a message dialog colours it by its style.
+        /// </summary>
+        public Brush TitleBackground
+        {
+            get { return (Brush)GetValue(TitleBackgroundProperty); }
+            set { SetValue(TitleBackgroundProperty, value); }
+        }
+
         public nint Handle => _interopHelper.Handle;
         public AsyncRelayCommand CloseCommand { get; }
         public WindowBase OwnerWindow => Owner as WindowBase;

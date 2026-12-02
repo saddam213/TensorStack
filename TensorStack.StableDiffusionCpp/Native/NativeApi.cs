@@ -13,7 +13,7 @@ namespace TensorStack.StableDiffusionCpp.Native
 {
     public static unsafe partial class NativeApi
     {
-        public const string LibraryVersion = "3d0df00"; // https://github.com/leejet/stable-diffusion.cpp/blob/master-1154-3d0df00/include/stable-diffusion.h
+        public const string LibraryVersion = "f93d45b"; // https://github.com/leejet/stable-diffusion.cpp/blob/master-1171-f93d45b/include/stable-diffusion.h
         internal const string LibraryName = "stable-diffusion";
         internal const string LibraryNameGgml = "ggml";
         internal const string LibraryNameGgmlBase = "ggml-base";
@@ -258,24 +258,6 @@ namespace TensorStack.StableDiffusionCpp.Native
             SD_CANCEL_RESET
         }
 
-        [Flags]
-        internal enum sd_metadata_read_flags_t : uint
-        {
-            SD_METADATA_READ_DEFAULT = 0,
-            SD_METADATA_READ_JSON = 1 << 0,
-            SD_METADATA_READ_RAW = 1 << 1,
-            SD_METADATA_READ_BRIEF = 1 << 2,
-            SD_METADATA_READ_STRUCTURAL = 1 << 3
-        }
-
-        internal enum sd_metadata_format_t
-        {
-            SD_METADATA_PNG,
-            SD_METADATA_JPEG,
-            SD_METADATA_XMP,
-            SD_METADATA_AVI
-        }
-
         internal enum sd_dgl_file_access_t
         {
             SD_DGL_FILE_READ,
@@ -296,6 +278,13 @@ namespace TensorStack.StableDiffusionCpp.Native
             SD_DGL_VALUE_OPAQUE = 11,
             SD_DGL_VALUE_VOID = 12,
             SD_DGL_VALUE_BYTES = 13
+        }
+
+        internal enum sd_dgl_input_kind_t
+        {
+            SD_DGL_INPUT_TENSOR,
+            SD_DGL_INPUT_BYTES,
+            SD_DGL_INPUT_STRING
         }
 
 
@@ -375,11 +364,29 @@ namespace TensorStack.StableDiffusionCpp.Native
         }
 
 
-        [StructLayout(LayoutKind.Sequential)]
-        internal struct sd_dgl_tensor_input_t
+        /// <summary>
+        /// sd_dgl_input_t, the value is a union of a tensor, a byte buffer or a string selected by kind.
+        /// </summary>
+        [StructLayout(LayoutKind.Explicit, Size = 32)]
+        internal struct sd_dgl_input_t
         {
+            [FieldOffset(0)]
             public byte* name;
+
+            [FieldOffset(8)]
+            public sd_dgl_input_kind_t kind;
+
+            [FieldOffset(16)]
             public sd_tensor_t* tensor;
+
+            [FieldOffset(16)]
+            public void* bytes_data;
+
+            [FieldOffset(24)]
+            public nuint bytes_size;
+
+            [FieldOffset(16)]
+            public byte* str;
         }
 
 
@@ -443,12 +450,6 @@ namespace TensorStack.StableDiffusionCpp.Native
 
         [LibraryImport(LibraryName, EntryPoint = nameof(sd_get_generation_metadata), StringMarshalling = StringMarshalling.Utf8)]
         internal static partial byte* sd_get_generation_metadata(string source);
-
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_read_metadata), StringMarshalling = StringMarshalling.Utf8)]
-        internal static partial byte* sd_read_metadata(string path, sd_metadata_read_flags_t flags);
-
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_get_metadata_chunk), StringMarshalling = StringMarshalling.Utf8)]
-        internal static partial sd_status_t sd_get_metadata_chunk(string source, sd_metadata_format_t format, out void* data_out, out nuint size_out);
 
 
         // ============================================================
@@ -684,9 +685,6 @@ namespace TensorStack.StableDiffusionCpp.Native
         [return: MarshalAs(UnmanagedType.I1)]
         internal static partial bool sd_dgl_ctx_set(sd_dgl_ctx_t* ctx, string key, string value);
 
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_ctx_release_staging))]
-        internal static partial sd_status_t sd_dgl_ctx_release_staging(sd_dgl_ctx_t* ctx);
-
         [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_ctx_unload_models))]
         internal static partial sd_status_t sd_dgl_ctx_unload_models(sd_dgl_ctx_t* ctx);
 
@@ -704,7 +702,7 @@ namespace TensorStack.StableDiffusionCpp.Native
         internal static partial sd_status_t sd_dgl_check(string source, [MarshalAs(UnmanagedType.I1)] bool allow_tensor_inputs);
 
         [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_run), StringMarshalling = StringMarshalling.Utf8)]
-        internal static partial sd_status_t sd_dgl_run(sd_dgl_ctx_t* ctx, string source, sd_dgl_tensor_input_t* inputs, nuint input_count, out sd_dgl_result_t* result_out);
+        internal static partial sd_status_t sd_dgl_run(sd_dgl_ctx_t* ctx, string source, sd_dgl_input_t* inputs, nuint input_count, out sd_dgl_result_t* result_out);
 
         [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_ctx_cancel))]
         internal static partial sd_status_t sd_dgl_ctx_cancel(sd_dgl_ctx_t* ctx);

@@ -2185,6 +2185,7 @@
     <Style TargetType="{x:Type CommonControls:DialogControl}">
         <Setter Property="Foreground" Value="{StaticResource DefaultForeground}" />
         <Setter Property="Background" Value="{StaticResource DialogBackground}" />
+        <Setter Property="TitleBackground" Value="{StaticResource DialogTitleBackground}" />
         <Setter Property="BorderBrush" Value="{StaticResource DefaultBorderColor}" />
         <Setter Property="BorderThickness" Value="1,2,1,1" />
         <Setter Property="WindowChrome.WindowChrome">
@@ -2201,7 +2202,7 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
-                            <UniformGrid Columns="3" x:Name="WindowTitlePanel" Height="{Binding Path=(SystemParameters.WindowNonClientFrameThickness).Top}" Background="{StaticResource DialogTitleBackground}" Margin="0,-1,0,2">
+                            <UniformGrid Columns="3" x:Name="WindowTitlePanel" Height="{Binding Path=(SystemParameters.WindowNonClientFrameThickness).Top}" Background="{Binding TitleBackground, RelativeSource={RelativeSource TemplatedParent}}" Margin="0,-1,0,2">
 
                                 <!--Title-->
                                 <DockPanel>
@@ -2265,20 +2266,20 @@
         <Setter Property="BorderBrush" Value="{StaticResource  DefaultBorderColor}" />
         <Style.Triggers>
             <DataTrigger Binding="{Binding MessageBoxStyle, ElementName=UI}" Value="Success">
-                <Setter Property="Foreground" Value="{StaticResource ContainerBackground}" />
                 <Setter Property="BorderBrush" Value="{StaticResource SuccessColour}" />
+                <Setter Property="TitleBackground" Value="{StaticResource DialogTitleSuccessBackground}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding MessageBoxStyle, ElementName=UI}" Value="Info">
-                <Setter Property="Foreground" Value="{StaticResource ContainerBackground}" />
                 <Setter Property="BorderBrush" Value="{StaticResource InfoColour}" />
+                <Setter Property="TitleBackground" Value="{StaticResource DialogTitleInfoBackground}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding MessageBoxStyle, ElementName=UI}" Value="Warning">
-                <Setter Property="Foreground" Value="{StaticResource ContainerBackground}" />
                 <Setter Property="BorderBrush" Value="{StaticResource WarningColour}" />
+                <Setter Property="TitleBackground" Value="{StaticResource DialogTitleWarningBackground}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding MessageBoxStyle, ElementName=UI}" Value="Danger">
-                <Setter Property="Foreground" Value="{StaticResource ContainerBackground}" />
                 <Setter Property="BorderBrush" Value="{StaticResource DangerColour}" />
+                <Setter Property="TitleBackground" Value="{StaticResource DialogTitleDangerBackground}" />
             </DataTrigger>
         </Style.Triggers>
     </Style>
