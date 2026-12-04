@@ -61,6 +61,7 @@ namespace TensorStack.LlamaCpp.Templates
                 PromptTemplate.Qwen35 => new Qwen35Formatter(mediaMarker),
                 PromptTemplate.Qwen36 => new Qwen36Formatter(mediaMarker),
                 PromptTemplate.Qwen38 => new Qwen38Formatter(mediaMarker),
+                PromptTemplate.Qwen4 => new Qwen4Formatter(mediaMarker),
                 PromptTemplate.Gemma4 => new Gemma4Formatter(mediaMarker),
                 _ => throw new NotSupportedException($"Prompt template '{template}' is not supported.")
             };
@@ -296,7 +297,8 @@ namespace TensorStack.LlamaCpp.Templates
     /// </summary>
     /// <param name="Prompt">The prompt, each media is represented by the media marker.</param>
     /// <param name="Media">The media in the order the markers appear in the prompt.</param>
-    internal sealed record PromptResult(string Prompt, IReadOnlyList<PromptMedia> Media);
+    /// <param name="ResponsePrefix">The text the response starts with when the prompt already opened it (e.g. the think tag), empty when the model generates the whole response.</param>
+    internal sealed record PromptResult(string Prompt, IReadOnlyList<PromptMedia> Media, string ResponsePrefix = "");
 
 
     /// <summary>

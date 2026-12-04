@@ -10,7 +10,7 @@ namespace TensorStack.LlamaCpp.Native
 {
     internal static unsafe partial class NativeApi
     {
-        internal const string LibraryVersion = "b12904"; // https://github.com/ggml-org/llama.cpp/blob/b12904/include/llama.h
+        internal const string LibraryVersion = "b12973"; // https://github.com/ggml-org/llama.cpp/blob/b12973/include/llama.h
         internal const string LibraryApiVersion = "1.1.0"; // llama_version() of the pinned release (v1.1.0)
         internal const string LibraryName = "llama";
         internal const string LibraryNameMtmd = "mtmd";

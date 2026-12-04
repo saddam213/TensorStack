@@ -134,6 +134,7 @@ namespace TensorStack.LlamaCpp.Native
                     // Generate
                     var result = new StringBuilder();
                     var decoder = _vocabulary.CreateDecoder();
+                    var responsePrefix = prompt.ResponsePrefix;
                     var generated = GetGeneratedCache();
                     var maxTokens = options.MaxLength > 0 ? options.MaxLength : int.MaxValue;
                     var tokenCount = 0;
@@ -150,6 +151,8 @@ namespace TensorStack.LlamaCpp.Native
                         var text = decoder.Decode(token);
                         if (text.Length > 0)
                         {
+                            text = responsePrefix + text;
+                            responsePrefix = string.Empty;
                             result.Append(text);
                             var elapsed = (float)Stopwatch.GetElapsedTime(timestamp).TotalMilliseconds;
                             tokenCallback?.Invoke(text, promptTokens + tokenCount, reportedCount == 0 ? elapsed : elapsed / (tokenCount - reportedCount));

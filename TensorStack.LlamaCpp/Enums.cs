@@ -17,6 +17,7 @@ namespace TensorStack.LlamaCpp
         Qwen35 = 1,
         Qwen36 = 2,
         Qwen38 = 3,
+        Qwen4 = 4,
         Gemma4 = 10
     }
 
