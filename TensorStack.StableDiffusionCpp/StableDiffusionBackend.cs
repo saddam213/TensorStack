@@ -365,33 +365,33 @@ namespace TensorStack.StableDiffusionCpp
                 VendorType.AMD => new BackendConfig
                 {
                     Name = "rocm",
-                    Version = "1171",
+                    Version = "1187",
                     Directory = "StableDiffusionCpp",
                     Requirements =
                     [
-                        "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1171-f93d45b/sd-master-f93d45b-bin-win-rocm-10.1.0-x64.zip",
+                        "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1187-5fdf590/sd-master-5fdf590-bin-win-rocm-10.1.0-x64.zip",
                         "https://stable.repo.amd.com/rocm/core/tarball/therock-dist-windows-multiarch-10.1.0.tar.gz"
                     ]
                 },
                 VendorType.Nvidia => new BackendConfig
                 {
                     Name = "cuda",
-                    Version = "1171",
+                    Version = "1187",
                     Directory = "StableDiffusionCpp",
                     Requirements =
                     [
-                        "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1171-f93d45b/cudart-sd-bin-win-cu12-x64.zip",
-                        "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1171-f93d45b/sd-master-f93d45b-bin-win-cuda12-x64.zip"
+                        "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1187-5fdf590/cudart-sd-bin-win-cu12-x64.zip",
+                        "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1187-5fdf590/sd-master-5fdf590-bin-win-cuda12-x64.zip"
                     ]
                 },
                 _ => new BackendConfig
                 {
                     Name = "vulkan",
-                    Version = "1171",
+                    Version = "1187",
                     Directory = "StableDiffusionCpp",
                     Requirements =
                     [
-                        "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1171-f93d45b/sd-master-f93d45b-bin-win-vulkan-x64.zip"
+                        "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1187-5fdf590/sd-master-5fdf590-bin-win-vulkan-x64.zip"
                     ]
                 },
             };

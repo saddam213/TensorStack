@@ -13,7 +13,7 @@ namespace TensorStack.StableDiffusionCpp.Native
 {
     public static unsafe partial class NativeApi
     {
-        public const string LibraryVersion = "f93d45b"; // https://github.com/leejet/stable-diffusion.cpp/blob/master-1171-f93d45b/include/stable-diffusion.h
+        public const string LibraryVersion = "5fdf590"; // https://github.com/leejet/stable-diffusion.cpp/blob/master-1187-5fdf590/include/stable-diffusion.h
         internal const string LibraryName = "stable-diffusion";
         internal const string LibraryNameGgml = "ggml";
         internal const string LibraryNameGgmlBase = "ggml-base";

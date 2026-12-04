@@ -224,7 +224,7 @@ namespace TensorStack.StableDiffusionCpp.Native
                         if (IsImageUpscaleSupported())
                         {
                             BeginStage(StageUpscaling, DetailImage);
-                            return _upscaleContext.UpscaleImage(unmanagedImage, options.UpscaleOptions);
+                            return _upscaleContext.UpscaleImage(unmanagedImage, options.UpscaleOptions, cancellationToken);
                         }
 
                         return NativeApiExtensions.ToImageTensor(unmanagedImage);
@@ -323,7 +323,7 @@ namespace TensorStack.StableDiffusionCpp.Native
             try
             {
                 BeginStage(StageUpscaling, DetailImage);
-                return _upscaleContext.UpscaleImage(image, options);
+                return _upscaleContext.UpscaleImage(image, options, cancellationToken);
             }
             finally
             {

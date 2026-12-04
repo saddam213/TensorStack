@@ -1,6 +1,14 @@
+html {
+    background-color: #262626;
+    background-image: linear-gradient(to right, #222A31 0%, #262626 50%, #2A2E2A 100%);
+}
+
+body {
+    background: transparent;
+}
+
 html, body {
     color: #C8C8C8;
-    background-color: #2D2D2D;
     height: fit-content;
     min-height: 0;
     overflow: hidden;
@@ -71,7 +79,7 @@ audio {
 
 
 code, code span {
-    background-color: #343434;
+    background-color: rgba(255, 255, 255, 0.05);
     border-radius: 4px;
     font-family: Consolas,sans-serif;
     font-size: 0.9em;
@@ -79,11 +87,12 @@ code, code span {
 }
 
     code span {
+        background: none;
         font-size: 1em
     }
 
 pre {
-    background-color: #272727;
+    background-color: rgba(0, 0, 0, 0.15);
     border-radius: 4px;
     font-family: Consolas,sans-serif;
     font-size: 0.9em;
@@ -102,7 +111,7 @@ pre {
 
 .copy-block {
     position: relative;
-    background-color: #272727;
+    background-color: rgba(0, 0, 0, 0.15);
     border-radius: 4px;
 }
 
@@ -115,7 +124,7 @@ pre {
     top: 4px;
     right: 4px;
     z-index: 1000;
-    background-color: #3F3F46;
+    background-color: rgba(255, 255, 255, 0.08);
     width: 24px;
     height: 24px;
     border-radius: 0px;
@@ -131,7 +140,7 @@ pre {
 }
 
     .copy-code:hover {
-        background-color: #3F3F46;
+        background-color: rgba(255, 255, 255, 0.08);
         border-color: #2e90d7;
         opacity: 1;
     }
@@ -171,13 +180,13 @@ th, td {
 }
 
 th {
-    background-color: #2D2D2D
+    background-color: rgba(255, 255, 255, 0.05)
 }
 
 details {
     padding: 4px 6px;
     border: 1px solid #888888;
-    background: #2D2D2D;
+    background: rgba(255, 255, 255, 0.05);
     font-style: italic;
 }
 
@@ -189,7 +198,7 @@ details {
     }
 
     details[open] {
-        background: #2D2D2D;
+        background: rgba(255, 255, 255, 0.05);
     }
 
 
@@ -208,8 +217,9 @@ details {
     border-radius: 2px;
     max-width: 70%;
     margin-left: auto;
-    border: 1px solid #3C3C3C;
-    background: #343434;
+    border: 1px solid;
+    border-color: rgba(13, 114, 186, 0.27) rgba(116, 183, 104, 0.27) rgba(116, 183, 104, 0.27) rgba(13, 114, 186, 0.27);
+    background: linear-gradient(to right, rgba(13, 114, 186, 0.06), rgba(13, 114, 186, 0)), rgba(255, 255, 255, 0.05);
 }
 
 
@@ -453,9 +463,13 @@ plainText {
 
 
 /* Light Theme */
+html.theme-light {
+    background-color: #F5F5F5;
+    background-image: linear-gradient(to right, #E8EEF1 0%, #F5F5F5 50%, #EBF1EA 100%);
+}
+
 html.theme-light, html.theme-light body {
     color: #0A0A0A;
-    background-color: #FFFFFF;
 }
 
 html.theme-light h1, html.theme-light h2, html.theme-light blockquote, html.theme-light hr {
@@ -470,12 +484,12 @@ html.theme-light blockquote {
     color: #606060;
 }
 
-html.theme-light code, html.theme-light code span {
-    background-color: #EFEFEF;
+html.theme-light code {
+    background-color: rgba(0, 0, 0, 0.04);
 }
 
 html.theme-light pre, html.theme-light .copy-block {
-    background-color: #F5F5F5;
+    background-color: rgba(0, 0, 0, 0.03);
 }
 
 html.theme-light pre code, html.theme-light pre span {
@@ -483,7 +497,7 @@ html.theme-light pre code, html.theme-light pre span {
 }
 
 html.theme-light .copy-code, html.theme-light .copy-code:hover {
-    background-color: #E8E8E8;
+    background-color: rgba(0, 0, 0, 0.04);
     border-color: #C8C8C8;
     color: #3A9A2E;
 }
@@ -497,12 +511,12 @@ html.theme-light th, html.theme-light td, html.theme-light details {
 }
 
 html.theme-light th, html.theme-light details, html.theme-light details[open] {
-    background: #F5F5F5;
+    background: rgba(0, 0, 0, 0.03);
 }
 
 html.theme-light .message-user {
-    border-color: #D0D0D0;
-    background: #F0F0F0;
+    border-color: rgba(13, 114, 186, 0.16) rgba(116, 183, 104, 0.16) rgba(116, 183, 104, 0.16) rgba(13, 114, 186, 0.16);
+    background: linear-gradient(to right, rgba(13, 114, 186, 0.06), rgba(13, 114, 186, 0)), rgba(0, 0, 0, 0.04);
 }
 
 html.theme-light plainText {

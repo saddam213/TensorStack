@@ -13,7 +13,7 @@ namespace TensorStack.VisionCpp.Common
         public int SizeMultiple { get; init; }
         public string InputName { get; init; } = "in0";
         public string OutputName { get; init; } = "out0";
-                public float InputScale { get; init; } = 1f;
+        public float InputScale { get; init; } = 1f;
         public float[] InputMean { get; init; }
         public Normalization OutputNormalization { get; init; } = Normalization.OneToOne;
         public int CannyLowThreshold { get; init; } = 100;

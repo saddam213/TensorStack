@@ -333,6 +333,6 @@
     <SolidColorBrush x:Key="IconMutedColour" Color="#10FFFFFF" />
     <SolidColorBrush x:Key="MediaControlsBackground" Color="#E0232323" />
     <SolidColorBrush x:Key="HistoryItemBackground" Color="#80000000" />
-    <Color x:Key="WebViewBackgroundColor">#FF2D2D2D</Color>
+    <Color x:Key="WebViewBackgroundColor">#FF262626</Color>
 
 </ResourceDictionary>

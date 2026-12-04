@@ -11,9 +11,10 @@ namespace TensorStack.StableDiffusionCpp.Native
     internal unsafe sealed class UpscaleContext : IDisposable
     {
         private const long TensorLimit = 256L * 1024 * 1024;
+        private const long ImageTensorLimit = 1024L * 1024 * 1024;
         private readonly UpscaleOptions _options;
         private readonly UpscaleImageSafeHandle _upscaleImageHandle;
-        private readonly DiffusionGraphSafeHandle _upscaleVideoHandle;
+        private readonly DiffusionGraphSafeHandle _upscaleGraphHandle;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="UpscaleContext"/> class.
@@ -25,24 +26,33 @@ namespace TensorStack.StableDiffusionCpp.Native
             if (!string.IsNullOrEmpty(options.ModelPath))
             {
                 _upscaleImageHandle = new UpscaleImageSafeHandle(options);
+                DefaultImageOptions = _upscaleImageHandle.DefaultOptions;
             }
             else
             {
                 if (!File.Exists(options.DiffusionModelPath))
-                    throw new FileNotFoundException("Video upscale diffusion model not found", options.DiffusionModelPath);
+                    throw new FileNotFoundException("Upscale diffusion model not found", options.DiffusionModelPath);
                 if (!File.Exists(options.VaePath))
-                    throw new FileNotFoundException("Video upscale VAE not found", options.VaePath);
+                    throw new FileNotFoundException("Upscale VAE not found", options.VaePath);
 
-                DefaultVideoOptions = new UpscaleVideoOptions();
-                DiffusionGraphSafeHandle.Check(VideoUpscaleScript.Create(options, DefaultVideoOptions.Seed, DefaultVideoOptions.WindowSize));
-                _upscaleVideoHandle = new DiffusionGraphSafeHandle(options.Threads);
+                if (options.UpscalerType == UpscalerType.KandinskyImageSR)
+                {
+                    DefaultImageOptions = new UpscaleImageOptions { ScaleFactor = UpscaleScript.GetImageScaleFactor(options) };
+                    DiffusionGraphSafeHandle.Check(UpscaleScript.CreateImage(options));
+                }
+                else
+                {
+                    DefaultVideoOptions = new UpscaleVideoOptions();
+                    DiffusionGraphSafeHandle.Check(UpscaleScript.CreateVideo(options, DefaultVideoOptions.Seed, DefaultVideoOptions.WindowSize));
+                }
+                _upscaleGraphHandle = new DiffusionGraphSafeHandle(options.Threads);
             }
         }
 
         /// <summary>
         /// Gets the default image upscale options.
         /// </summary>
-        public UpscaleImageOptions DefaultImageOptions => _upscaleImageHandle?.DefaultOptions;
+        public UpscaleImageOptions DefaultImageOptions { get; }
 
         /// <summary>
         /// Gets the default video upscale options.
@@ -71,13 +81,14 @@ namespace TensorStack.StableDiffusionCpp.Native
         /// </summary>
         /// <param name="inputImage">The input image.</param>
         /// <param name="options">The options.</param>
-        public ImageTensor UpscaleImage(ImageTensor inputImage, UpscaleImageOptions options = default)
+        /// <param name="cancellationToken">The cancellation token.</param>
+        public ImageTensor UpscaleImage(ImageTensor inputImage, UpscaleImageOptions options = default, CancellationToken cancellationToken = default)
         {
             // Upscaling requires an RGB image
             var unmanaged = inputImage.ToUnmanaged(3);
             try
             {
-                return UpscaleImage(unmanaged, options);
+                return UpscaleImage(unmanaged, options, cancellationToken);
             }
             finally
             {
@@ -91,8 +102,12 @@ namespace TensorStack.StableDiffusionCpp.Native
         /// </summary>
         /// <param name="inputImage">The input image, borrowed.</param>
         /// <param name="options">The options.</param>
-        internal ImageTensor UpscaleImage(NativeApi.sd_tensor_t* inputImage, UpscaleImageOptions options = default)
+        /// <param name="cancellationToken">The cancellation token.</param>
+        internal ImageTensor UpscaleImage(NativeApi.sd_tensor_t* inputImage, UpscaleImageOptions options = default, CancellationToken cancellationToken = default)
         {
+            if (_upscaleImageHandle == null)
+                return UpscaleImageGraph(inputImage, cancellationToken);
+
             return UpscaleImageInternal(inputImage, options);
         }
 
@@ -109,7 +124,7 @@ namespace TensorStack.StableDiffusionCpp.Native
             for (int i = 0; i < videoFrames.Length; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                managed[i] = UpscaleImage(videoFrames[i], options);
+                managed[i] = UpscaleImage(videoFrames[i], options, cancellationToken);
             }
             return managed;
         }
@@ -128,7 +143,7 @@ namespace TensorStack.StableDiffusionCpp.Native
             for (int i = 0; i < frameCount; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                managed[i] = UpscaleImage(NativeApi.sd_result_get_image(result, (nuint)i), options);
+                managed[i] = UpscaleImage(NativeApi.sd_result_get_image(result, (nuint)i), options, cancellationToken);
             }
             return managed;
         }
@@ -158,7 +173,7 @@ namespace TensorStack.StableDiffusionCpp.Native
         /// <param name="cancellationToken">The cancellation token.</param>
         public ImageTensor[] UpscaleVideo(ImageTensor[] videoFrames, UpscaleVideoOptions options = default, Action<int, int> progressCallback = null, CancellationToken cancellationToken = default)
         {
-            ArgumentNullException.ThrowIfNull(_upscaleVideoHandle);
+            ArgumentNullException.ThrowIfNull(DefaultVideoOptions);
             if (videoFrames.IsNullOrEmpty())
                 return null;
 
@@ -168,7 +183,7 @@ namespace TensorStack.StableDiffusionCpp.Native
             var windowStep = Math.Max(1, windowSize - overlap);
             var windowCount = Math.Max(1, (int)Math.Ceiling((videoFrames.Length - overlap) / (double)windowStep));
             var result = new List<ImageTensor>(videoFrames.Length);
-            using (cancellationToken.Register(_upscaleVideoHandle.Cancel))
+            using (cancellationToken.Register(_upscaleGraphHandle.Cancel))
             {
                 for (int i = 0; i < windowCount; i++)
                 {
@@ -177,7 +192,7 @@ namespace TensorStack.StableDiffusionCpp.Native
 
                     var start = i * windowStep;
                     var count = Math.Min(windowSize, videoFrames.Length - start);
-                    var source = VideoUpscaleScript.Create(_options, options.Seed + i, windowSize);
+                    var source = UpscaleScript.CreateVideo(_options, options.Seed + i, windowSize);
                     var window = UpscaleWindow(source, videoFrames.AsSpan(start, count).ToArray(), cancellationToken);
                     result.AddRange(i == 0 ? window : window.AsSpan(overlap).ToArray());
                 }
@@ -215,6 +230,43 @@ namespace TensorStack.StableDiffusionCpp.Native
 
 
         /// <summary>
+        /// Upscales unmanaged image with the diffusion upscaler, Kandinsky ImageSR.
+        /// The models are loaded by the first image and reused by the rest.
+        /// </summary>
+        /// <param name="inputImage">The input image, borrowed.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <exception cref="System.InvalidOperationException">The upscaled image exceeds the library tensor limit</exception>
+        /// <exception cref="System.OperationCanceledException">The upscale was cancelled</exception>
+        private ImageTensor UpscaleImageGraph(NativeApi.sd_tensor_t* inputImage, CancellationToken cancellationToken)
+        {
+            var factor = DefaultImageOptions.ScaleFactor;
+            var tileSize = 1024 / factor;
+            var width = NativeApi.sd_tensor_dim(inputImage, 1);
+            var height = NativeApi.sd_tensor_dim(inputImage, 2);
+            var outputSize = Math.Max(width, tileSize) * factor * Math.Max(height, tileSize) * factor * 3 * sizeof(float);
+            if (outputSize > ImageTensorLimit)
+                throw new InvalidOperationException($"Image {width}x{height} is too large to upscale {factor}x, the upscaled image must fit in {ImageTensorLimit / (3 * sizeof(float)) / 1000000} megapixels.");
+
+            cancellationToken.ThrowIfCancellationRequested();
+            using (cancellationToken.Register(_upscaleGraphHandle.Cancel))
+            {
+                var unmanagedResult = _upscaleGraphHandle.Run(UpscaleScript.CreateImage(_options), UpscaleScript.ImageInputName, inputImage, UpscaleScript.ImageOutputName);
+                if (unmanagedResult == null)
+                    throw new OperationCanceledException(cancellationToken);
+
+                try
+                {
+                    return NativeApiExtensions.ToImageTensor(unmanagedResult);
+                }
+                finally
+                {
+                    NativeApi.sd_tensor_free(unmanagedResult);
+                }
+            }
+        }
+
+
+        /// <summary>
         /// Upscales one window of frames.
         /// </summary>
         /// <param name="source">The script source.</param>
@@ -226,7 +278,7 @@ namespace TensorStack.StableDiffusionCpp.Native
             var unmanagedFrames = windowFrames.ToUnmanaged(3);
             try
             {
-                var unmanagedResult = _upscaleVideoHandle.Run(source, VideoUpscaleScript.InputName, unmanagedFrames, VideoUpscaleScript.OutputName);
+                var unmanagedResult = _upscaleGraphHandle.Run(source, UpscaleScript.VideoInputName, unmanagedFrames, UpscaleScript.VideoOutputName);
                 if (unmanagedResult == null)
                     throw new OperationCanceledException(cancellationToken);
 
@@ -281,7 +333,7 @@ namespace TensorStack.StableDiffusionCpp.Native
         public void Dispose()
         {
             _upscaleImageHandle?.Dispose();
-            _upscaleVideoHandle?.Dispose();
+            _upscaleGraphHandle?.Dispose();
         }
     }
 }

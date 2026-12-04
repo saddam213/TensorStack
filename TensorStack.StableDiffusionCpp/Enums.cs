@@ -191,7 +191,8 @@ namespace TensorStack.StableDiffusionCpp
     public enum UpscalerType
     {
         SeedVR2,
-        RelayVSR
+        RelayVSR,
+        KandinskyImageSR
     }
 
     public enum CancelType
