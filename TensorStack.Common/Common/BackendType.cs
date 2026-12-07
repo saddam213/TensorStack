@@ -7,9 +7,6 @@ namespace TensorStack.Common
         [Display(Name = "OnnxRuntime", ShortName = "Onnx", Description = "OnnxRuntime .NET model inference using TensorStack")]
         OnnxRuntime = 0,
 
-        [Display(Name = "HuggingFace", ShortName = "HuggingFace", Description = "Diffusers & Transformers model inference using HuggingFace")]
-        HuggingFace = 10,
-
         [Display(Name = "StableDiffusionCpp", ShortName = "StableDiffusion.cpp", Description = "GGML model inference using StableDiffusionCpp")]
         StableDiffusionCpp = 20,
 
@@ -23,6 +20,7 @@ namespace TensorStack.Common
         VisionCpp = 50,
 
         // Deprecated
+        HuggingFace = 10,
         PyTorch = 1000
     }
 }
