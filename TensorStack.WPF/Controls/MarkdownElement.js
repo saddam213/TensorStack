@@ -2,6 +2,28 @@
     if (!(e.target instanceof Element))
         return;
 
+    const fileAction = e.target.closest('.file-action');
+    if (fileAction) {
+        e.preventDefault();
+        const fileLink = fileAction.closest('.file-card')?.querySelector('a');
+        if (!fileLink)
+            return;
+
+        const isCopy = fileAction.classList.contains('file-copy');
+        if (isCopy) {
+            const label = fileAction.textContent;
+            fileAction.textContent = '\u2713';
+            setTimeout(() => {
+                fileAction.textContent = label;
+            }, 1200);
+        }
+        window.chrome.webview.postMessage({
+            Type: isCopy ? 'FileCopy' : 'FileOpen',
+            File: fileLink.href
+        });
+        return;
+    }
+
     const codecopy = e.target.closest('.copy-code');
     const thinking = e.target.closest('.thinking-summary');
     if (!codecopy && !thinking)
@@ -23,6 +45,12 @@
     window.chrome.webview.postMessage({
         Type: 'Thinking'
     });
+}, true);
+
+// An image that fails to load is hidden, e.g. the preview of an SVG file that is not valid
+document.addEventListener('error', function (e) {
+    if (e.target instanceof HTMLImageElement)
+        e.target.style.display = 'none';
 }, true);
 
 document.addEventListener('wheel', function (e) {
@@ -111,4 +139,8 @@ function toggleThinking(visible) {
             panel.removeAttribute("open");
         }
     });
+}
+
+function setThinkingPanelVisible(visible) {
+    document.documentElement.classList.toggle("thinking-hidden", !visible);
 }

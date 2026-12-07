@@ -19,6 +19,7 @@ namespace TensorStack.Common.Common
         private const int BufferSize = 1024 * 1024;
         private const long ReportInterval = 1024 * 1024;
         private const string TempExtension = ".download";
+        private const int DiskFullResult = unchecked((int)0x80070070);
         private static readonly TimeSpan SpeedWindow = TimeSpan.FromSeconds(2);
 
         /// <summary>
@@ -53,6 +54,7 @@ namespace TensorStack.Common.Common
                 fileSizes[i] = await GetFileSizeAsync(httpClient, files[i].Url, cancellationToken);
                 totalSize += fileSizes[i];
             }
+            EnsureDiskSpace(files, fileSizes);
 
             // Download
             var totalCompleted = 0L;
@@ -118,6 +120,52 @@ namespace TensorStack.Common.Common
                 }
                 totalCompleted += fileBytes;
                 Report(progressCallback, speedSamples, file, fileBytes, fileSize, totalCompleted, totalSize, transferredBytes);
+            }
+        }
+
+
+        /// <summary>
+        /// Throws an <see cref="IOException"/> with the disk full HResult, the one a full disk gives during the download, when a drive has less
+        /// free space than the files still to download to it need. Files of unknown size and drives whose free space can not be read are not checked.
+        /// </summary>
+        /// <param name="files">The files to download.</param>
+        /// <param name="fileSizes">The file sizes, 0 when unknown.</param>
+        private static void EnsureDiskSpace(FileDownload[] files, long[] fileSizes)
+        {
+            var requiredSpace = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < files.Length; i++)
+            {
+                var root = Path.GetPathRoot(Path.GetFullPath(files[i].Destination));
+                if (string.IsNullOrEmpty(root))
+                    continue;
+
+                var tempFile = $"{files[i].Destination}{TempExtension}";
+                var downloadedSize = File.Exists(tempFile) ? new FileInfo(tempFile).Length : 0L;
+                requiredSpace[root] = requiredSpace.GetValueOrDefault(root) + Math.Max(0, fileSizes[i] - downloadedSize);
+            }
+
+            foreach (var drive in requiredSpace)
+            {
+                var freeSpace = GetFreeSpace(drive.Key);
+                if (freeSpace >= 0 && freeSpace < drive.Value)
+                    throw new IOException($"Not enough disk space on {drive.Key}, {drive.Value} bytes required, {freeSpace} bytes free", DiskFullResult);
+            }
+        }
+
+
+        /// <summary>
+        /// Gets the free space of a drive, -1 when it can not be read.
+        /// </summary>
+        /// <param name="root">The drive root.</param>
+        private static long GetFreeSpace(string root)
+        {
+            try
+            {
+                return new DriveInfo(root).AvailableFreeSpace;
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return -1;
             }
         }
 

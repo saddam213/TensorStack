@@ -531,4 +531,13 @@
   <data name="AudioShorterThanClip" xml:space="preserve">
     <value>音频比片段短，其余部分将用静音填充。</value>
   </data>
+  <data name="CopyPath" xml:space="preserve">
+    <value>复制路径</value>
+  </data>
+  <data name="FileBlocked" xml:space="preserve">
+    <value>文件已阻止</value>
+  </data>
+  <data name="FileBlockedMessage" xml:space="preserve">
+    <value>已阻止打开 {0} 文件。可在工具设置中更改被阻止的文件类型。</value>
+  </data>
 </root>

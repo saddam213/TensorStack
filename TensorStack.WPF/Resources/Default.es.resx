@@ -531,4 +531,13 @@ El contenido generado puede contener enlaces incorrectos o no fiables.
   <data name="AudioShorterThanClip" xml:space="preserve">
     <value>El audio es más corto que el clip, el resto se rellena con silencio.</value>
   </data>
+  <data name="CopyPath" xml:space="preserve">
+    <value>Copiar ruta</value>
+  </data>
+  <data name="FileBlocked" xml:space="preserve">
+    <value>Archivo bloqueado</value>
+  </data>
+  <data name="FileBlockedMessage" xml:space="preserve">
+    <value>Los archivos {0} están bloqueados y no se pueden abrir. Los tipos de archivo bloqueados se pueden cambiar en la configuración de herramientas.</value>
+  </data>
 </root>

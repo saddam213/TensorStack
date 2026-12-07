@@ -1,9 +1,11 @@
 ﻿using ColorCode;
+using ColorCode.Common;
 using Markdig;
 using Markdig.Extensions.MediaLinks;
 using Markdig.Parsers;
 using Markdig.Renderers;
 using Markdig.Renderers.Html;
+using Markdig.Renderers.Html.Inlines;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using System;
@@ -13,6 +15,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using System.Windows.Media;
 using TensorStack.WPF.Resources;
 
@@ -24,6 +27,7 @@ namespace TensorStack.WPF.Services
         private static readonly HtmlClassFormatter _formatter;
         private static readonly string _htmlStyleSheet;
         private static readonly string _htmlJavascript;
+        private static readonly Regex _fileCardRegex = new Regex(Regex.Escape(FileLinkRenderer.CardOpen) + "<a [^>]*>(?<name>[^<]*)</a>" + Regex.Escape(FileLinkRenderer.Buttons) + Regex.Escape(FileLinkRenderer.CardClose), RegexOptions.Compiled);
         private static readonly Dictionary<string, string> _resourceContentTypes = new(StringComparer.OrdinalIgnoreCase)
         {
             // Images
@@ -36,6 +40,7 @@ namespace TensorStack.WPF.Services
             { ".tif", "image/tiff" },
             { ".tiff", "image/tiff" },
             { ".ico", "image/x-icon" },
+            { ".svg", "image/svg+xml" },
 
             // Audio
             { ".mp3", "audio/mpeg" },
@@ -57,6 +62,17 @@ namespace TensorStack.WPF.Services
         /// The host that local media files are served from inside the markdown page.
         /// </summary>
         public const string ResourceHost = "https://resource.amuse/";
+
+        /// <summary>
+        /// The host of links to saved files inside the markdown page. A link holds a file name only, clicking it shows the file in its folder and an image is served as a preview.
+        /// </summary>
+        public const string FileHost = "https://file.amuse/";
+
+        /// <summary>
+        /// Gets or sets the function that gives the display name of a tool for the label of a tool call, the name of the tool as the model wrote it is passed in. A tool it returns nothing for is shown by its own name.
+        /// </summary>
+        public static Func<string, string> ToolNameResolver { get; set; }
+
 
         /// <summary>
         /// Initializes static members of the <see cref="MarkdownConverter"/> class.
@@ -96,6 +112,7 @@ namespace TensorStack.WPF.Services
                 .Use(new ConversationExtension())
                 .Use(new ColorCodeExtension(_formatter))
                 .Use(new SanitizeExtension())
+                .Use(new FileLinkExtension())
                 .Build();
         }
 
@@ -134,6 +151,9 @@ namespace TensorStack.WPF.Services
             var bodyContent = BuildBody(markdown, true);
             if (bodyContent.Contains(ColorCodeBlockRenderer.Button))
                 bodyContent = bodyContent.Replace(ColorCodeBlockRenderer.Button, string.Empty);
+
+            if (bodyContent.Contains(FileLinkRenderer.CardOpen))
+                bodyContent = _fileCardRegex.Replace(bodyContent, "${name}");
 
             return FormatCleanHtmlPage(bodyContent);
         }
@@ -174,7 +194,7 @@ namespace TensorStack.WPF.Services
             <html class="{{themeClass}}">
                 <head>
                     <meta charset="UTF-8">
-                    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src {{ResourceHost}}; media-src {{ResourceHost}}; style-src 'unsafe-inline'; script-src 'nonce-{{scriptNonce}}'; base-uri 'none'; form-action 'none'">
+                    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src {{ResourceHost}} {{FileHost}}; media-src {{ResourceHost}}; style-src 'unsafe-inline'; script-src 'nonce-{{scriptNonce}}'; base-uri 'none'; form-action 'none'">
                     <script nonce="{{scriptNonce}}">
                         {{_htmlJavascript}}
                     </script>
@@ -264,6 +284,55 @@ namespace TensorStack.WPF.Services
 
 
         /// <summary>
+        /// Gets the URL of a link to a saved file inside the markdown page. The link holds the file name only, the folder is resolved when the link is used.
+        /// </summary>
+        /// <param name="filename">The filename, with or without a folder.</param>
+        /// <returns>The URL, or <c>null</c> if the file has no valid name.</returns>
+        public static string GetFileUrl(string filename)
+        {
+            var name = Path.GetFileName(filename);
+            if (!IsFileName(name))
+                return null;
+
+            return FileHost + Uri.EscapeDataString(name);
+        }
+
+
+        /// <summary>
+        /// Gets the name of the saved file a file link points to.
+        /// </summary>
+        /// <param name="url">The URL.</param>
+        /// <param name="name">The file name, without a folder.</param>
+        /// <returns><c>true</c> if the URL is a link to a file name; otherwise, <c>false</c>.</returns>
+        public static bool TryGetFileName(string url, out string name)
+        {
+            name = null;
+            if (!IsFileUrl(url))
+                return false;
+
+            try
+            {
+                var value = url[FileHost.Length..];
+                var valueEnd = value.IndexOfAny(['?', '#']);
+                if (valueEnd >= 0)
+                    value = value[..valueEnd];
+
+                value = Uri.UnescapeDataString(value);
+                if (!IsFileName(value))
+                    return false;
+
+                name = value;
+                return true;
+            }
+            catch (Exception)
+            {
+                name = null;
+                return false;
+            }
+        }
+
+
+        /// <summary>
         /// Gets the content type of a local media file.
         /// </summary>
         /// <param name="filename">The filename.</param>
@@ -286,12 +355,22 @@ namespace TensorStack.WPF.Services
 
 
         /// <summary>
+        /// Determines whether the URL is a link to a local file.
+        /// </summary>
+        /// <param name="url">The URL.</param>
+        internal static bool IsFileUrl(string url)
+        {
+            return !string.IsNullOrEmpty(url) && url.StartsWith(FileHost, StringComparison.OrdinalIgnoreCase);
+        }
+
+
+        /// <summary>
         /// Determines whether the URL is an absolute web link.
         /// </summary>
         /// <param name="url">The URL.</param>
         internal static bool IsExternalUrl(string url)
         {
-            if (string.IsNullOrEmpty(url) || IsResourceUrl(url))
+            if (string.IsNullOrEmpty(url) || IsResourceUrl(url) || IsFileUrl(url))
                 return false;
 
             return Uri.TryCreate(url, UriKind.Absolute, out var uri)
@@ -305,6 +384,29 @@ namespace TensorStack.WPF.Services
         /// <param name="filename">The filename.</param>
         private static bool IsResourceFile(string filename)
         {
+            return IsLocalFile(filename) && _resourceContentTypes.ContainsKey(Path.GetExtension(filename));
+        }
+
+
+        /// <summary>
+        /// Determines whether the text is a plain file name, without a folder, drive or invalid characters.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        private static bool IsFileName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name) || name.Length > 255 || name.Trim(' ', '.').Length == 0)
+                return false;
+
+            return name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+        }
+
+
+        /// <summary>
+        /// Determines whether the file is on a local drive.
+        /// </summary>
+        /// <param name="filename">The filename.</param>
+        private static bool IsLocalFile(string filename)
+        {
             if (string.IsNullOrWhiteSpace(filename) || filename.Length < 4)
                 return false;
 
@@ -313,10 +415,7 @@ namespace TensorStack.WPF.Services
                 return false;
 
             // No alternate data streams or invalid characters
-            if (filename.IndexOf(':', 2) >= 0 || filename.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
-                return false;
-
-            return _resourceContentTypes.ContainsKey(Path.GetExtension(filename));
+            return filename.IndexOf(':', 2) < 0 && filename.IndexOfAny(Path.GetInvalidPathChars()) < 0;
         }
 
 
@@ -451,7 +550,10 @@ namespace TensorStack.WPF.Services
                 link.Url = url;
 
                 // Local media
-                if (link.IsImage && MarkdownConverter.IsResourceUrl(url))
+                if (link.IsImage && (MarkdownConverter.IsResourceUrl(url) || MarkdownConverter.IsFileUrl(url)))
+                    continue;
+
+                if (!link.IsImage && MarkdownConverter.IsFileUrl(url))
                     continue;
 
                 // Web links, a remote image is shown as a link so nothing is fetched
@@ -484,6 +586,76 @@ namespace TensorStack.WPF.Services
 
                 autolink.ReplaceBy(new LiteralInline(autolink.Url ?? string.Empty), false);
             }
+        }
+    }
+
+
+    /// <summary>
+    /// Shows links to local files as file cards.
+    /// </summary>
+    public sealed class FileLinkExtension : IMarkdownExtension
+    {
+        /// <summary>
+        /// Setups the specified pipeline.
+        /// </summary>
+        /// <param name="pipeline">The pipeline.</param>
+        public void Setup(MarkdownPipelineBuilder pipeline) { }
+
+
+        /// <summary>
+        /// Setups the specified pipeline, the link renderer is replaced by the file link renderer.
+        /// </summary>
+        /// <param name="pipeline">The pipeline.</param>
+        /// <param name="renderer">The renderer.</param>
+        public void Setup(MarkdownPipeline pipeline, IMarkdownRenderer renderer)
+        {
+            if (renderer is not HtmlRenderer htmlRenderer || htmlRenderer.ObjectRenderers.Contains<FileLinkRenderer>())
+                return;
+
+            var defaultRenderer = htmlRenderer.ObjectRenderers.Find<LinkInlineRenderer>();
+            if (defaultRenderer != null)
+                htmlRenderer.ObjectRenderers.Remove(defaultRenderer);
+
+            htmlRenderer.ObjectRenderers.Add(new FileLinkRenderer());
+        }
+    }
+
+
+    /// <summary>
+    /// Renders a link to a local file as a file card: the link, which shows the file in its folder, and buttons that copy its path and open it. Every other link is rendered as usual.
+    /// </summary>
+    public sealed class FileLinkRenderer : LinkInlineRenderer
+    {
+        public const string CardOpen = "<span class=\"file-card\">";
+        public const string CardClose = "</span>";
+        public static readonly string Buttons = $"<span class=\"file-actions\"><button class=\"file-action file-copy\" title=\"{WebUtility.HtmlEncode(Default.CopyPath)}\">\u29C9</button><button class=\"file-action file-open\" title=\"{WebUtility.HtmlEncode(Default.Open)}\">\u2197</button></span>";
+
+        /// <summary>
+        /// Writes the link.
+        /// </summary>
+        /// <param name="renderer">The renderer.</param>
+        /// <param name="link">The link.</param>
+        protected override void Write(HtmlRenderer renderer, LinkInline link)
+        {
+            var url = link.GetDynamicUrl?.Invoke() ?? link.Url;
+            if (link.IsImage || !renderer.EnableHtmlForInline || !MarkdownConverter.IsFileUrl(url))
+            {
+                base.Write(renderer, link);
+                return;
+            }
+
+            if (!MarkdownConverter.TryGetFileName(url, out var name))
+            {
+                renderer.WriteChildren(link);
+                return;
+            }
+
+            link.Clear();
+            link.AppendChild(new LiteralInline(name));
+            renderer.Write(CardOpen);
+            base.Write(renderer, link);
+            renderer.Write(Buttons);
+            renderer.Write(CardClose);
         }
     }
 
@@ -549,7 +721,7 @@ namespace TensorStack.WPF.Services
             }
             if (processor.Line.Match("<tool_call>"))
             {
-                processor.NewBlocks.Push(new ThinkBlock(this, $"{Default.ToolCall}...", "</tool_call>"));
+                processor.NewBlocks.Push(new ThinkBlock(this, $"{Default.ToolCall}...", "</tool_call>") { IsToolCall = true });
                 processor.GoToColumn(processor.Line.End + 1);
                 return BlockState.ContinueDiscard;
             }
@@ -573,6 +745,9 @@ namespace TensorStack.WPF.Services
                 processor.GoToColumn(processor.Line.End + 1);
                 return BlockState.BreakDiscard;
             }
+            if (block is ThinkBlock toolBlock && toolBlock.IsToolCall && !toolBlock.HasToolName)
+                toolBlock.SetToolName(processor.Line.ToString());
+
             if (block is TagBlock tagblock && processor.Line.Match(tagblock.CloseTag))
             {
                 processor.GoToColumn(processor.Line.End + 1);
@@ -590,13 +765,37 @@ namespace TensorStack.WPF.Services
 
     public sealed class ThinkBlock : ContainerBlock
     {
+        private static readonly Regex _toolNameRegex = new Regex(@"""name""\s*:\s*""(?<json>[^""]+)""|<function(?:=|\s+name="")(?<tag>[^>""]+)", RegexOptions.Compiled);
+
         public ThinkBlock(BlockParser parser, string label, string closeTag) : base(parser)
         {
             Label = label;
             CloseTag = closeTag;
         }
-        public string Label { get; }
+        public string Label { get; private set; }
         public string CloseTag { get; }
+        public bool IsToolCall { get; init; }
+        public bool HasToolName { get; private set; }
+
+
+        /// <summary>
+        /// Sets the label to the name of the tool when the line of the tool call holds it, written as JSON ("name":"file_read") or as a function tag (&lt;function=file_read&gt;). The name shown is the one <see cref="MarkdownConverter.ToolNameResolver"/> gives, otherwise the tool name as it is written.
+        /// </summary>
+        /// <param name="line">The line of the tool call.</param>
+        public void SetToolName(string line)
+        {
+            var match = _toolNameRegex.Match(line);
+            if (!match.Success)
+                return;
+
+            var name = (match.Groups["json"].Success ? match.Groups["json"].Value : match.Groups["tag"].Value).Trim();
+            if (name.Length == 0)
+                return;
+
+            var displayName = MarkdownConverter.ToolNameResolver?.Invoke(name);
+            Label = $"{Default.ToolCall}: {WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(displayName) ? name : displayName)}";
+            HasToolName = true;
+        }
     }
 
 
@@ -814,7 +1013,7 @@ namespace TensorStack.WPF.Services
         protected override void Write(HtmlRenderer renderer, CodeBlock block)
         {
             var codeContent = block.Lines.ToString();
-            var codeLanguage = GetCodeLanguage(block);
+            var codeLanguage = IsInThinkBlock(block) ? null : GetCodeLanguage(block);
             if (codeLanguage == null)
             {
                 renderer.Write(FormatCodeSection($"<pre>{WebUtility.HtmlEncode(codeContent)}</pre>"));
@@ -844,6 +1043,21 @@ namespace TensorStack.WPF.Services
         }
 
 
+        /// <summary>
+        /// Determines whether the code block is inside a thinking or tool call section, which is not highlighted.
+        /// </summary>
+        /// <param name="codeBlock">The code block.</param>
+        private static bool IsInThinkBlock(CodeBlock codeBlock)
+        {
+            for (var parent = codeBlock.Parent; parent != null; parent = parent.Parent)
+            {
+                if (parent is ThinkBlock)
+                    return true;
+            }
+            return false;
+        }
+
+
         private static ILanguage GetCodeLanguage(CodeBlock codeBlock)
         {
             try
@@ -851,6 +1065,9 @@ namespace TensorStack.WPF.Services
                 var language = GetCodeBlockLanguage(codeBlock);
                 if (string.IsNullOrEmpty(language))
                     return null;
+
+                if (string.Equals(language, JsonLanguage.LanguageName, StringComparison.OrdinalIgnoreCase))
+                    return JsonLanguage.Instance;
 
                 if (AlternateLanguages.TryGetValue(language, out var alternateLanguage))
                     return Languages.FindById(alternateLanguage);
@@ -889,5 +1106,47 @@ namespace TensorStack.WPF.Services
             {"kotlin", "csharp" },
             {"rust", "cplusplus" }
         };
+    }
+
+
+    /// <summary>
+    /// The JSON highlighting rules of ColorCode with string patterns that run in linear time. The string pattern of ColorCode's own JSON language nests one repeat inside another, so a string without its closing quote, such as JSON that is still streaming, backtracks without end and freezes the UI.
+    /// </summary>
+    public sealed class JsonLanguage : ILanguage
+    {
+        private const string StringPattern = @"""[^""\\\r\n]*(?:\\[^\r\n][^""\\\r\n]*)*""";
+
+        public const string LanguageName = "json";
+        public static readonly JsonLanguage Instance = new JsonLanguage();
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="JsonLanguage"/> class.
+        /// </summary>
+        private JsonLanguage()
+        {
+            Rules = new List<LanguageRule>
+            {
+                new LanguageRule(@"[,\{]\s*(" + StringPattern + @")\s*:", new Dictionary<int, string> { { 1, ScopeName.JsonKey } }),
+                new LanguageRule(StringPattern, new Dictionary<int, string> { { 0, ScopeName.JsonString } }),
+                new LanguageRule(@"-?(?:0|[1-9][0-9]*)(?:\.[0-9]*)?(?:[eE][-+]?[0-9]+)?", new Dictionary<int, string> { { 0, ScopeName.JsonNumber } }),
+                new LanguageRule(@"\b(true|false|null)\b", new Dictionary<int, string> { { 1, ScopeName.JsonConst } })
+            };
+        }
+
+        public string Id => "json-linear";
+        public string FirstLinePattern => null;
+        public string Name => "JSON";
+        public string CssClassName => LanguageName;
+        public IList<LanguageRule> Rules { get; }
+
+
+        /// <summary>
+        /// Determines whether the language has the alias, it has none.
+        /// </summary>
+        /// <param name="lang">The alias.</param>
+        public bool HasAlias(string lang)
+        {
+            return false;
+        }
     }
 }

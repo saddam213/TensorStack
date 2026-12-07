@@ -531,4 +531,13 @@
   <data name="AudioShorterThanClip" xml:space="preserve">
     <value>Аудио короче клипа, остаток заполняется тишиной.</value>
   </data>
+  <data name="CopyPath" xml:space="preserve">
+    <value>Копировать путь</value>
+  </data>
+  <data name="FileBlocked" xml:space="preserve">
+    <value>Файл заблокирован</value>
+  </data>
+  <data name="FileBlockedMessage" xml:space="preserve">
+    <value>Открытие файлов {0} заблокировано. Список заблокированных типов файлов можно изменить в настройках инструментов.</value>
+  </data>
 </root>

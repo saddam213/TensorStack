@@ -17,6 +17,7 @@ namespace TensorStack.WPF
     public static class Common
     {
         public const double DragDistance = 20.0;
+        public const string DefaultBlockedFileTypes = "exe, com, scr, pif, bat, cmd, ps1, psm1, psd1, ps1xml, vbs, vbe, js, jse, wsf, wsh, wsc, sct, hta, msi, msp, msix, appx, appinstaller, application, appref-ms, reg, lnk, url, website, scf, cpl, msc, chm, hlp, settingcontent-ms, library-ms, searchconnector-ms, diagcab, jar, py, pyw, pyz, rb, pl, php, ahk, docm, dotm, xlsm, xltm, xlam, pptm, ppam, iso, img, vhd, vhdx, dll, sys, inf";
 
         public readonly static string[] TextFileExtensions = [".txt", ".md"];
         public readonly static string[] ImageFileExtensions = [".bmp", ".jpg", ".jpeg", ".png", ".tif", ".tiff"];

@@ -531,4 +531,13 @@
   <data name="AudioShorterThanClip" xml:space="preserve">
     <value>오디오가 클립보다 짧아 나머지는 무음으로 채워집니다.</value>
   </data>
+  <data name="CopyPath" xml:space="preserve">
+    <value>경로 복사</value>
+  </data>
+  <data name="FileBlocked" xml:space="preserve">
+    <value>파일이 차단됨</value>
+  </data>
+  <data name="FileBlockedMessage" xml:space="preserve">
+    <value>{0} 파일은 열 수 없도록 차단되어 있습니다. 차단할 파일 형식은 도구 설정에서 변경할 수 있습니다.</value>
+  </data>
 </root>

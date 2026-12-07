@@ -295,6 +295,15 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Copy Path.
+        /// </summary>
+        public static string CopyPath {
+            get {
+                return ResourceManager.GetString("CopyPath", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Copy Response.
         /// </summary>
         public static string CopyResponse {
@@ -528,6 +537,24 @@ namespace TensorStack.WPF.Resources {
         public static string ExternalLinkWarning {
             get {
                 return ResourceManager.GetString("ExternalLinkWarning", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to File Blocked.
+        /// </summary>
+        public static string FileBlocked {
+            get {
+                return ResourceManager.GetString("FileBlocked", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} files are blocked from opening. The blocked file types can be changed in the tool settings..
+        /// </summary>
+        public static string FileBlockedMessage {
+            get {
+                return ResourceManager.GetString("FileBlockedMessage", resourceCulture);
             }
         }
         

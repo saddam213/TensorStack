@@ -53,6 +53,85 @@ a {
         text-decoration: underline
     }
 
+/* Links to local files are shown as file cards: an icon, the name and the link title below it, with copy path and open buttons on the right. Several in a paragraph sit side by side */
+.file-card {
+    display: inline-flex;
+    vertical-align: top;
+    margin: 0.5em 0.5em 0 0;
+    background-color: rgba(255, 255, 255, 0.05);
+    border: 1px solid #666666;
+}
+
+    .file-card:hover {
+        border-color: #2e90d7;
+    }
+
+.file-actions {
+    display: flex;
+    flex-direction: column;
+    border-left: 1px solid #555555;
+}
+
+.file-action {
+    flex: 1;
+    width: 30px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    color: #A0A0A0;
+    font-size: 1.1em;
+    cursor: pointer;
+}
+
+    .file-action + .file-action {
+        border-top: 1px solid #555555;
+    }
+
+    .file-action:hover {
+        background-color: rgba(255, 255, 255, 0.08);
+        color: #2e90d7;
+    }
+
+a[href^="https://file.amuse/"] {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 10px;
+    align-items: center;
+    min-width: 150px;
+    max-width: 320px;
+    padding: 8px 14px 8px 8px;
+    color: #C8C8C8;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+    a[href^="https://file.amuse/"]::before {
+        content: "\1F4C4";
+        grid-row: 1 / span 2;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 38px;
+        height: 38px;
+        background-color: rgba(255, 255, 255, 0.08);
+        border: 1px solid #555555;
+        font-size: 1.3em;
+        font-weight: 400;
+    }
+
+    a[href^="https://file.amuse/"]::after {
+        content: attr(title);
+        grid-column: 2;
+        color: #909090;
+        font-size: 0.85em;
+        font-weight: 400;
+    }
+
+    a[href^="https://file.amuse/"]:hover {
+        text-decoration: none;
+    }
+
 ul, ol {
     margin-bottom: 1em;
     padding-left: 1.5em
@@ -200,6 +279,40 @@ details {
     details[open] {
         background: rgba(255, 255, 255, 0.05);
     }
+
+/* Thinking and tool call panels, closed they are small labels side by side, open a panel in the style of the user message */
+.thinking-panel {
+    display: inline-block;
+    vertical-align: top;
+    margin: 6px 6px 6px 0;
+    padding: 4px 12px;
+    border: 1px solid;
+    border-radius: 2px;
+    border-color: rgba(116, 183, 104, 0.27) rgba(13, 114, 186, 0.27) rgba(13, 114, 186, 0.27) rgba(116, 183, 104, 0.27);
+    background: linear-gradient(to left, rgba(116, 183, 104, 0.06), rgba(116, 183, 104, 0)), rgba(255, 255, 255, 0.05);
+    color: #A0A0A0;
+}
+
+    .thinking-panel > summary {
+        color: #B4B4B4;
+        font-size: 0.9em;
+    }
+
+    .thinking-panel[open] {
+        display: block;
+        max-width: 85%;
+        margin-right: auto;
+        padding: 6px 15px 4px 15px;
+        background: linear-gradient(to left, rgba(116, 183, 104, 0.06), rgba(116, 183, 104, 0)), rgba(255, 255, 255, 0.05);
+    }
+
+        .thinking-panel[open] > summary {
+            margin-bottom: 4px;
+        }
+
+html.thinking-hidden .thinking-panel {
+    display: none;
+}
 
 
 .message-system {
@@ -480,6 +593,41 @@ html.theme-light a {
     color: #0d72ba;
 }
 
+html.theme-light .file-card {
+    background-color: rgba(0, 0, 0, 0.04);
+    border-color: #C8C8C8;
+}
+
+html.theme-light .file-card:hover {
+    border-color: #0d72ba;
+}
+
+html.theme-light .file-actions, html.theme-light .file-action + .file-action {
+    border-color: #C8C8C8;
+}
+
+html.theme-light .file-action {
+    color: #606060;
+}
+
+html.theme-light .file-action:hover {
+    background-color: rgba(0, 0, 0, 0.05);
+    color: #0d72ba;
+}
+
+html.theme-light a[href^="https://file.amuse/"] {
+    color: #0A0A0A;
+}
+
+html.theme-light a[href^="https://file.amuse/"]::before {
+    background-color: rgba(0, 0, 0, 0.04);
+    border-color: #C8C8C8;
+}
+
+html.theme-light a[href^="https://file.amuse/"]::after {
+    color: #606060;
+}
+
 html.theme-light blockquote {
     color: #606060;
 }
@@ -512,6 +660,16 @@ html.theme-light th, html.theme-light td, html.theme-light details {
 
 html.theme-light th, html.theme-light details, html.theme-light details[open] {
     background: rgba(0, 0, 0, 0.03);
+}
+
+html.theme-light .thinking-panel, html.theme-light .thinking-panel[open] {
+    border-color: rgba(116, 183, 104, 0.3) rgba(13, 114, 186, 0.16) rgba(13, 114, 186, 0.16) rgba(116, 183, 104, 0.3);
+    background: linear-gradient(to left, rgba(116, 183, 104, 0.08), rgba(116, 183, 104, 0)), rgba(0, 0, 0, 0.04);
+    color: #505050;
+}
+
+html.theme-light .thinking-panel > summary {
+    color: #404040;
 }
 
 html.theme-light .message-user {

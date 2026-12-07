@@ -69,6 +69,7 @@ namespace TensorStack.WPF.Controls
         public static readonly DependencyProperty IsMarkdownEnabledProperty = DependencyProperty.Register(nameof(IsMarkdownEnabled), typeof(bool), typeof(MarkdownElement), new PropertyMetadata<MarkdownElement>((c) => c.SwitchViewAsync()));
         public static readonly DependencyProperty IsScrollToBottomEnabledProperty = DependencyProperty.Register(nameof(IsScrollToBottomEnabled), typeof(bool), typeof(MarkdownElement));
         public static readonly DependencyProperty IsThinkingVisibleProperty = DependencyProperty.Register(nameof(IsThinkingVisible), typeof(bool), typeof(MarkdownElement), new PropertyMetadata<MarkdownElement>((c) => c.UpdateThinking()) { DefaultValue = true });
+        public static readonly DependencyProperty IsThinkingPanelVisibleProperty = DependencyProperty.Register(nameof(IsThinkingPanelVisible), typeof(bool), typeof(MarkdownElement), new PropertyMetadata<MarkdownElement>((c) => c.UpdateThinkingPanel()) { DefaultValue = true });
         public static readonly DependencyProperty IsInputEnabledProperty = DependencyProperty.Register(nameof(IsInputEnabled), typeof(bool), typeof(MarkdownElement), new PropertyMetadata(true));
         public static readonly DependencyProperty IsContextMenuEnabledProperty = DependencyProperty.Register(nameof(IsContextMenuEnabled), typeof(bool), typeof(MarkdownElement), new PropertyMetadata(true));
         public AsyncRelayCommand<bool> SaveCommand { get; }
@@ -119,6 +120,15 @@ namespace TensorStack.WPF.Controls
         {
             get { return (bool)GetValue(IsThinkingVisibleProperty); }
             set { SetValue(IsThinkingVisibleProperty, value); }
+        }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the thinking and tool call panels are shown at all.
+        /// </summary>
+        public bool IsThinkingPanelVisible
+        {
+            get { return (bool)GetValue(IsThinkingPanelVisibleProperty); }
+            set { SetValue(IsThinkingPanelVisibleProperty, value); }
         }
 
         /// <summary>
@@ -600,6 +610,25 @@ namespace TensorStack.WPF.Controls
 
 
         /// <summary>
+        /// Shows or hides the thinking and tool call panels of the page.
+        /// </summary>
+        private async Task UpdateThinkingPanel()
+        {
+            if (!_isInitialized)
+                return;
+
+            try
+            {
+                await WebViewer.CoreWebView2.ExecuteScriptAsync($"setThinkingPanelVisible({JsonSerializer.Serialize(IsThinkingPanelVisible)});");
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[WebView] [Exception] UpdateThinkingPanel: {ex.Message}");
+            }
+        }
+
+
+        /// <summary>
         /// Loads the HTML page in the WebView and waits for its script to report ready.
         /// </summary>
         /// <returns><c>true</c> if the page is ready; otherwise, <c>false</c>.</returns>
@@ -682,6 +711,7 @@ namespace TensorStack.WPF.Controls
                     throw new InvalidOperationException("The markdown page failed to load.");
 
                 _isInitialized = true;
+                await UpdateThinkingPanel();
             }
             catch (Exception ex)
             {
@@ -881,13 +911,20 @@ namespace TensorStack.WPF.Controls
 
 
         /// <summary>
-        /// Opens a web link in the default browser, after the user has confirmed it.
+        /// Opens a web link in the default browser, after the user has confirmed it. A link to a local file shows the file in its folder, the file itself is never opened.
         /// </summary>
         /// <param name="url">The URL.</param>
         private async Task OpenExternalLinkAsync(string url)
         {
             try
             {
+                if (MarkdownConverter.IsFileUrl(url))
+                {
+                    if (TryGetSavedFile(url, out var filename))
+                        Process.Start(new ProcessStartInfo { FileName = "explorer.exe", Arguments = $"/select,\"{filename}\"", UseShellExecute = false });
+                    return;
+                }
+
                 if (Settings == null || !MarkdownConverter.IsExternalUrl(url))
                     return;
 
@@ -915,6 +952,49 @@ namespace TensorStack.WPF.Controls
 
 
         /// <summary>
+        /// Gets the file a file link points to. A link holds a file name only and is resolved inside the files directory of the settings, so a link written by a model can not reach any other file.
+        /// </summary>
+        /// <param name="url">The URL of the file link.</param>
+        /// <param name="filename">The filename.</param>
+        /// <returns><c>true</c> if the link points to a saved file; otherwise, <c>false</c>.</returns>
+        private bool TryGetSavedFile(string url, out string filename)
+        {
+            filename = null;
+            var directory = Settings?.DirectoryFiles;
+            if (string.IsNullOrEmpty(directory) || !MarkdownConverter.TryGetFileName(url, out var name))
+                return false;
+
+            var path = Path.Combine(directory, name);
+            if (!File.Exists(path))
+                return false;
+
+            filename = path;
+            return true;
+        }
+
+
+        /// <summary>
+        /// Opens the local file of a file link with its default application, a file type that is blocked in the settings is not opened.
+        /// </summary>
+        /// <param name="url">The URL of the file link.</param>
+        private async Task OpenFileAsync(string url)
+        {
+            if (!TryGetSavedFile(url, out var filename))
+                return;
+
+            var fileType = Path.GetExtension(filename).TrimStart('.');
+            var blockedFileTypes = (Settings.BlockedFileTypes ?? string.Empty).Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (blockedFileTypes.Any(x => string.Equals(x.TrimStart('*', '.'), fileType, StringComparison.OrdinalIgnoreCase)))
+            {
+                await DialogService.ShowMessageAsync(Default.FileBlocked, string.Format(Default.FileBlockedMessage, fileType.ToUpperInvariant()), TensorStack.WPF.Dialogs.MessageDialogType.Ok, TensorStack.WPF.Dialogs.MessageBoxIconType.Warning, TensorStack.WPF.Dialogs.MessageBoxStyleType.Warning);
+                return;
+            }
+
+            Process.Start(new ProcessStartInfo(filename) { UseShellExecute = true });
+        }
+
+
+        /// <summary>
         /// Handles the WebResourceRequested event of the WebView control.
         /// </summary>
         /// <param name="sender">The source of the event.</param>
@@ -927,7 +1007,9 @@ namespace TensorStack.WPF.Controls
             {
                 // Local media
                 var isMedia = e.ResourceContext == CoreWebView2WebResourceContext.Image || e.ResourceContext == CoreWebView2WebResourceContext.Media;
-                if (!isMedia || !MarkdownConverter.TryGetResourcePath(e.Request.Uri, out var filename))
+                var filename = default(string);
+                var isSavedImage = isMedia && TryGetSavedFile(e.Request.Uri, out filename) && MarkdownConverter.GetResourceContentType(filename).StartsWith("image/", StringComparison.Ordinal);
+                if (!isSavedImage && (!isMedia || !MarkdownConverter.TryGetResourcePath(e.Request.Uri, out filename)))
                 {
                     Debug.WriteLine($"[WebView] [WebResourceRequested] Blocked, Uri: {e.Request.Uri}");
                     e.Response = environment.CreateWebResourceResponse(null, 403, "Forbidden", "Content-Type: text/plain");
@@ -991,6 +1073,15 @@ namespace TensorStack.WPF.Controls
                 {
                     if (double.IsFinite(webMessage.Y))
                         ScrollViewerHost.ScrollToVerticalOffset(Math.Clamp(ScrollViewerHost.VerticalOffset + webMessage.Y, 0, ScrollViewerHost.ScrollableHeight));
+                }
+                else if (webMessage.Type == WebMessageType.FileCopy)
+                {
+                    if (TryGetSavedFile(webMessage.File, out var filename))
+                        await ClipboardManager.SetTextAsync(filename);
+                }
+                else if (webMessage.Type == WebMessageType.FileOpen)
+                {
+                    await OpenFileAsync(webMessage.File);
                 }
             }
             catch (Exception ex)
@@ -1139,7 +1230,7 @@ namespace TensorStack.WPF.Controls
             }
         }
 
-        private record WebMessage(WebMessageType Type, double X, double Y, string Clipboard);
+        private record WebMessage(WebMessageType Type, double X, double Y, string Clipboard, string File);
         public enum WebMessageType
         {
             Click = 0,
@@ -1147,7 +1238,9 @@ namespace TensorStack.WPF.Controls
             Clipboard = 2,
             Thinking = 3,
             Wheel = 4,
-            Ready = 5
+            Ready = 5,
+            FileCopy = 6,
+            FileOpen = 7
         }
     }
 }

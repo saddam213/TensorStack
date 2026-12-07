@@ -531,4 +531,13 @@
   <data name="AudioShorterThanClip" xml:space="preserve">
     <value>音声がクリップより短いため、残りは無音で埋められます。</value>
   </data>
+  <data name="CopyPath" xml:space="preserve">
+    <value>パスをコピー</value>
+  </data>
+  <data name="FileBlocked" xml:space="preserve">
+    <value>ファイルがブロックされました</value>
+  </data>
+  <data name="FileBlockedMessage" xml:space="preserve">
+    <value>{0} ファイルを開くことはブロックされています。ブロックするファイルの種類はツール設定で変更できます。</value>
+  </data>
 </root>
