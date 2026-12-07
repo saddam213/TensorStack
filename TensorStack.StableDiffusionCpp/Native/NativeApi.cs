@@ -13,7 +13,7 @@ namespace TensorStack.StableDiffusionCpp.Native
 {
     public static unsafe partial class NativeApi
     {
-        public const string LibraryVersion = "5fdf590"; // https://github.com/leejet/stable-diffusion.cpp/blob/master-1187-5fdf590/include/stable-diffusion.h
+        public const string LibraryVersion = "c7e2aaa"; // https://github.com/leejet/stable-diffusion.cpp/blob/master-1198-c7e2aaa/include/stable-diffusion.h
         internal const string LibraryName = "stable-diffusion";
         internal const string LibraryNameGgml = "ggml";
         internal const string LibraryNameGgmlBase = "ggml-base";
@@ -345,22 +345,67 @@ namespace TensorStack.StableDiffusionCpp.Native
 
 
         [StructLayout(LayoutKind.Sequential)]
+        internal struct sd_progress_frames_t
+        {
+            public int frame_count;
+            public sd_tensor_t** frames;
+        }
+
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct sd_sampling_progress_t
+        {
+            public int sample_pass;
+            public float step_seconds;
+            public sd_progress_frames_t denoised;
+            public sd_progress_frames_t noisy;
+        }
+
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct sd_loading_progress_t
+        {
+            public ulong bytes_processed;
+            public float elapsed_seconds;
+        }
+
+
+        /// <summary>
+        /// sd_generation_progress_t, the stage data is a sd_sampling_progress_t for "sampling" and a sd_loading_progress_t for counted "loading".
+        /// </summary>
+        [StructLayout(LayoutKind.Sequential)]
         internal struct sd_generation_progress_t
         {
             public byte* stage;
             public byte* detail;
             public byte* unit;
-            public int sample_pass;
             public long completed;
             public long total;
+            public void* stage_data;
         }
 
 
         [StructLayout(LayoutKind.Sequential)]
-        internal struct sd_preview_info_t
+        internal struct sd_preview_options_t
         {
-            public int sample_pass;
-            public int total_steps;
+            public byte* mode;
+            public int interval;
+
+            [MarshalAs(UnmanagedType.I1)]
+            public bool denoised;
+
+            [MarshalAs(UnmanagedType.I1)]
+            public bool noisy;
+        }
+
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct sd_progress_options_t
+        {
+            [MarshalAs(UnmanagedType.I1)]
+            public bool console_progress;
+
+            public sd_preview_options_t preview;
         }
 
 
@@ -412,13 +457,7 @@ namespace TensorStack.StableDiffusionCpp.Native
         internal delegate void sd_log_cb_t(sd_log_level_t level, byte* text, void* data);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        internal delegate void sd_progress_cb_t(int step, int steps, float time, void* data);
-
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         internal delegate void sd_generation_progress_cb_t(sd_generation_progress_t* progress, void* data);
-
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        internal delegate void sd_preview_cb_t(int step, int frame_count, sd_tensor_t** frames, [MarshalAs(UnmanagedType.I1)] bool is_noisy, void* data);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         [return: MarshalAs(UnmanagedType.I1)]
@@ -431,9 +470,6 @@ namespace TensorStack.StableDiffusionCpp.Native
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         [return: MarshalAs(UnmanagedType.I1)]
         internal delegate bool sd_dgl_file_access_cb_t(byte* path, sd_dgl_file_access_t access, void* userdata);
-
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        internal delegate void sd_dgl_preview_cb_t(sd_preview_info_t* info, int step, int frame_count, sd_tensor_t** frames, [MarshalAs(UnmanagedType.I1)] bool is_noisy, void* userdata);
 
 
         // ============================================================
@@ -626,17 +662,8 @@ namespace TensorStack.StableDiffusionCpp.Native
         [LibraryImport(LibraryName, EntryPoint = nameof(sd_set_log_callback))]
         internal static partial void sd_set_log_callback(sd_log_cb_t sd_log_cb, void* data);
 
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_set_progress_callback))]
-        internal static partial void sd_set_progress_callback(sd_progress_cb_t cb, void* data);
-
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_set_generation_progress_callback))]
-        internal static partial void sd_set_generation_progress_callback(sd_ctx_t* ctx, sd_generation_progress_cb_t cb, void* data);
-
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_set_preview_callback), StringMarshalling = StringMarshalling.Utf8)]
-        internal static partial sd_status_t sd_set_preview_callback(sd_preview_cb_t cb, string mode, int interval, [MarshalAs(UnmanagedType.I1)] bool denoised, [MarshalAs(UnmanagedType.I1)] bool noisy, void* data);
-
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_get_preview_info))]
-        internal static partial sd_preview_info_t sd_get_preview_info();
+        [LibraryImport(LibraryName, EntryPoint = nameof(sd_ctx_set_progress_callback))]
+        internal static partial sd_status_t sd_ctx_set_progress_callback(sd_ctx_t* ctx, sd_generation_progress_cb_t callback, void* userdata, sd_progress_options_t* options);
 
         [LibraryImport(LibraryName, EntryPoint = nameof(sd_set_prompt_image_callback))]
         internal static partial void sd_set_prompt_image_callback(sd_ctx_t* ctx, sd_prompt_image_cb_t cb, void* data);
@@ -689,14 +716,10 @@ namespace TensorStack.StableDiffusionCpp.Native
         internal static partial sd_status_t sd_dgl_ctx_unload_models(sd_dgl_ctx_t* ctx);
 
         [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_ctx_set_file_access_callback))]
-        [return: MarshalAs(UnmanagedType.I1)]
-        internal static partial bool sd_dgl_ctx_set_file_access_callback(sd_dgl_ctx_t* ctx, sd_dgl_file_access_cb_t callback, void* userdata);
+        internal static partial sd_status_t sd_dgl_ctx_set_file_access_callback(sd_dgl_ctx_t* ctx, sd_dgl_file_access_cb_t callback, void* userdata);
 
         [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_ctx_set_progress_callback))]
-        internal static partial sd_status_t sd_dgl_ctx_set_progress_callback(sd_dgl_ctx_t* ctx, sd_generation_progress_cb_t callback, void* userdata);
-
-        [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_ctx_set_preview_callback), StringMarshalling = StringMarshalling.Utf8)]
-        internal static partial sd_status_t sd_dgl_ctx_set_preview_callback(sd_dgl_ctx_t* ctx, sd_dgl_preview_cb_t callback, string mode, int interval, [MarshalAs(UnmanagedType.I1)] bool denoised, [MarshalAs(UnmanagedType.I1)] bool noisy, void* userdata);
+        internal static partial sd_status_t sd_dgl_ctx_set_progress_callback(sd_dgl_ctx_t* ctx, sd_generation_progress_cb_t callback, void* userdata, sd_progress_options_t* options);
 
         [LibraryImport(LibraryName, EntryPoint = nameof(sd_dgl_check), StringMarshalling = StringMarshalling.Utf8)]
         internal static partial sd_status_t sd_dgl_check(string source, [MarshalAs(UnmanagedType.I1)] bool allow_tensor_inputs);

@@ -261,11 +261,11 @@ bool success = await backend.SetupAsync(BackendStatus.Create);
 var customConfiguration = new BackendConfig
 {
     Name = "vulkan",
-    Version = "1132",
+    Version = "1198",
     Directory = "StableDiffusionCpp",
     Requirements =
     [
-        "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1132-5fa203c/sd-master-5fa203c-bin-win-vulkan-x64.zip"
+        "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1198-c7e2aaa/sd-master-c7e2aaa-bin-win-vulkan-x64.zip"
     ]
 };
 

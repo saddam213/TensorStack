@@ -36,8 +36,6 @@ namespace TensorStack.StableDiffusionCpp.Native
         public static NativeOptions CreateContext() => new NativeOptions(NativeApi.sd_ctx_opt_create(), "Context");
         public static NativeOptions CreateImage() => new NativeOptions(NativeApi.sd_img_gen_opt_create(), "Image");
         public static NativeOptions CreateVideo() => new NativeOptions(NativeApi.sd_vid_gen_opt_create(), "Video");
-        public static NativeOptions CreateUpscaler() => new NativeOptions(NativeApi.sd_upscaler_opt_create(), "Upscaler");
-        public static NativeOptions CreateUpscale() => new NativeOptions(NativeApi.sd_upscale_opt_create(), "Upscale");
 
         /// <summary>
         /// Gets the native handle.

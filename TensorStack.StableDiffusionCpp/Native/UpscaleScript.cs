@@ -9,8 +9,8 @@ namespace TensorStack.StableDiffusionCpp.Native
     /// <summary>
     /// Builds the DGL scripts that upscale one window of video frames or one image.
     /// A video script takes the U8 frames [C,W,H,T] as <see cref="VideoInputName"/> and returns the upscaled U8 frames as <see cref="VideoOutputName"/>.
-    /// An image script takes the U8 image [C,W,H] as <see cref="ImageInputName"/> and returns the upscaled U8 image as <see cref="ImageOutputName"/>.
-    /// Adapted from the SeedVR2, RelayVSR and Kandinsky ImageSR examples in the stable-diffusion.cpp DGL documentation.
+    /// An image script takes the U8 RGB image [C,W,H] as <see cref="ImageInputName"/> and returns the upscaled U8 image as <see cref="ImageOutputName"/>.
+    /// Adapted from the SeedVR2, RelayVSR, Kandinsky ImageSR and ESRGAN examples in the stable-diffusion.cpp DGL documentation.
     /// </summary>
     internal static class UpscaleScript
     {
@@ -18,6 +18,7 @@ namespace TensorStack.StableDiffusionCpp.Native
         public const string VideoOutputName = "video";
         public const string ImageInputName = "source";
         public const string ImageOutputName = "upscaled";
+        private const string EsrganComponent = "upscaler";
 
         private const string SeedVR2Functions = """
             fn prepare_seedvr2_frames(frames, width, height, count) {
@@ -171,6 +172,33 @@ namespace TensorStack.StableDiffusionCpp.Native
             source.AppendLine($"    factor = {factor.ToString(CultureInfo.InvariantCulture)}");
             source.AppendLine($"    timestep = {(factor == 4 ? "0.244" : "0.15")}");
             source.AppendLine($"    return {{ {ImageOutputName} = upscale_image({ImageInputName}, dit, vae, factor, timestep, rng) }}");
+            source.AppendLine("}");
+            return source.ToString();
+        }
+
+
+        /// <summary>
+        /// Creates the script that upscales one image with an ESRGAN model, at the scale of the model.
+        /// Images larger than the tile size are upscaled in tiles, settings left empty keep the library default.
+        /// </summary>
+        /// <param name="options">The upscale options.</param>
+        public static string CreateEsrganImage(UpscaleOptions options)
+        {
+            var loader = new StringBuilder();
+            loader.Append($"load_upscaler({ToLiteral(options.ModelPath)}");
+            AppendArgument(loader, "backend", GetComponentValue(options.Backend, EsrganComponent));
+            AppendArgument(loader, "params_backend", GetComponentValue(options.ParamsBackend, EsrganComponent));
+            if (options.TileSize > 0)
+                loader.Append($", tile_size = {options.TileSize.ToString(CultureInfo.InvariantCulture)}");
+            if (GetComponentValue(options.ConvDirectMode, EsrganComponent) == "on")
+                loader.Append(", direct = true");
+            loader.Append(')');
+
+            var source = new StringBuilder();
+            source.AppendLine("# version: 0.0.0");
+            source.AppendLine($"fn main({ImageInputName}) {{");
+            source.AppendLine($"    upscaler = {loader}");
+            source.AppendLine($"    return {{ {ImageOutputName} = upscale(upscaler, {ImageInputName}) }}");
             source.AppendLine("}");
             return source.ToString();
         }

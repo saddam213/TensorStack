@@ -10,13 +10,16 @@ namespace TensorStack.StableDiffusionCpp.Native
     /// </summary>
     internal unsafe sealed class DiffusionGraphSafeHandle : SafeHandleZeroOrMinusOneIsInvalid
     {
+        private readonly NativeApi.sd_generation_progress_cb_t _progressCallback;
+
         public DiffusionGraphSafeHandle() : base(true) { }
         /// <summary>
         /// Initializes a new instance of the <see cref="DiffusionGraphSafeHandle"/> class.
         /// </summary>
         /// <param name="threads">The thread count, values below 1 keep the library default.</param>
+        /// <param name="progressCallback">The progress callback, kept alive with the handle, previews are not requested.</param>
         /// <exception cref="System.Exception">Failed to create DGL context</exception>
-        public DiffusionGraphSafeHandle(int threads) : base(true)
+        public DiffusionGraphSafeHandle(int threads, NativeApi.sd_generation_progress_cb_t progressCallback) : base(true)
         {
             var context = NativeApi.sd_dgl_ctx_create();
             if (context == null)
@@ -26,6 +29,9 @@ namespace TensorStack.StableDiffusionCpp.Native
             Set("embed_metadata", "off");
             if (threads > 0)
                 Set("n_threads", threads.ToString());
+
+            _progressCallback = progressCallback;
+            NativeApi.ThrowIfFailed(NativeApi.sd_dgl_ctx_set_progress_callback(context, _progressCallback, null, null), "Failed to set DGL progress callback");
         }
 
 

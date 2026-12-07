@@ -200,54 +200,6 @@ namespace TensorStack.StableDiffusionCpp.Native
 
         #endregion
 
-        #region UpscaleParameters
-
-        /// <summary>
-        /// Creates the native image upscaler load options, the caller owns the result.
-        /// </summary>
-        /// <param name="managed">The managed options.</param>
-        internal static NativeOptions ToUnmanagedImageUpscaler(this UpscaleOptions managed)
-        {
-            var options = NativeOptions.CreateUpscaler();
-            try
-            {
-                options.SetString("model_path", managed.ModelPath);
-                options.SetString("backend", managed.Backend);
-                options.SetString("params_backend", managed.ParamsBackend);
-                options.SetInt("n_threads", managed.Threads, 1);
-                options.SetInt("tile_size", managed.TileSize, 1);
-                options.SetBool("conv_direct", !string.IsNullOrEmpty(managed.ConvDirectMode) && managed.ConvDirectMode.Equals("on"));
-                return options;
-            }
-            catch
-            {
-                options.Dispose();
-                throw;
-            }
-        }
-
-
-        /// <summary>
-        /// Creates the native image upscale options, the caller owns the result.
-        /// </summary>
-        /// <param name="image">The RGB image, retained by the options.</param>
-        internal static NativeOptions ToUnmanagedUpscale(NativeApi.sd_tensor_t* image)
-        {
-            var options = NativeOptions.CreateUpscale();
-            try
-            {
-                options.SetTensor("image", image);
-                return options;
-            }
-            catch
-            {
-                options.Dispose();
-                throw;
-            }
-        }
-
-        #endregion
-
         #region SamplerOptions
 
         /// <summary>

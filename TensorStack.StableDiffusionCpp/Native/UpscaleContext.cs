@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices.Marshalling;
 using System.Threading;
 using TensorStack.Common;
 using TensorStack.Common.Tensor;
@@ -10,23 +11,30 @@ namespace TensorStack.StableDiffusionCpp.Native
 {
     internal unsafe sealed class UpscaleContext : IDisposable
     {
+        private const string StageTiling = "tiling";
         private const long TensorLimit = 256L * 1024 * 1024;
         private const long ImageTensorLimit = 1024L * 1024 * 1024;
         private readonly UpscaleOptions _options;
-        private readonly UpscaleImageSafeHandle _upscaleImageHandle;
+        private readonly string _imageSource;
         private readonly DiffusionGraphSafeHandle _upscaleGraphHandle;
+        private Action<int, int> _tileProgressCallback;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="UpscaleContext"/> class.
+        /// Every upscaler runs as a DGL script on one context, the models are loaded by the first run and reused by the rest.
         /// </summary>
         /// <param name="options">The options.</param>
         public UpscaleContext(UpscaleOptions options)
         {
             _options = options;
-            if (!string.IsNullOrEmpty(options.ModelPath))
+            if (IsEsrgan())
             {
-                _upscaleImageHandle = new UpscaleImageSafeHandle(options);
-                DefaultImageOptions = _upscaleImageHandle.DefaultOptions;
+                if (!File.Exists(options.ModelPath))
+                    throw new FileNotFoundException("Upscale model not found", options.ModelPath);
+
+                DefaultImageOptions = new UpscaleImageOptions { ScaleFactor = GetEsrganScaleFactor(options.ModelPath) };
+                _imageSource = UpscaleScript.CreateEsrganImage(options);
+                DiffusionGraphSafeHandle.Check(_imageSource);
             }
             else
             {
@@ -38,15 +46,16 @@ namespace TensorStack.StableDiffusionCpp.Native
                 if (options.UpscalerType == UpscalerType.KandinskyImageSR)
                 {
                     DefaultImageOptions = new UpscaleImageOptions { ScaleFactor = UpscaleScript.GetImageScaleFactor(options) };
-                    DiffusionGraphSafeHandle.Check(UpscaleScript.CreateImage(options));
+                    _imageSource = UpscaleScript.CreateImage(options);
+                    DiffusionGraphSafeHandle.Check(_imageSource);
                 }
                 else
                 {
                     DefaultVideoOptions = new UpscaleVideoOptions();
                     DiffusionGraphSafeHandle.Check(UpscaleScript.CreateVideo(options, DefaultVideoOptions.Seed, DefaultVideoOptions.WindowSize));
                 }
-                _upscaleGraphHandle = new DiffusionGraphSafeHandle(options.Threads);
             }
+            _upscaleGraphHandle = new DiffusionGraphSafeHandle(options.Threads, OnProgressCallback);
         }
 
         /// <summary>
@@ -81,14 +90,15 @@ namespace TensorStack.StableDiffusionCpp.Native
         /// </summary>
         /// <param name="inputImage">The input image.</param>
         /// <param name="options">The options.</param>
+        /// <param name="progressCallback">The progress callback, completed and total tiles of an ESRGAN upscale.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        public ImageTensor UpscaleImage(ImageTensor inputImage, UpscaleImageOptions options = default, CancellationToken cancellationToken = default)
+        public ImageTensor UpscaleImage(ImageTensor inputImage, UpscaleImageOptions options = default, Action<int, int> progressCallback = null, CancellationToken cancellationToken = default)
         {
             // Upscaling requires an RGB image
             var unmanaged = inputImage.ToUnmanaged(3);
             try
             {
-                return UpscaleImage(unmanaged, options, cancellationToken);
+                return UpscaleImage(unmanaged, options, progressCallback, cancellationToken);
             }
             finally
             {
@@ -98,17 +108,44 @@ namespace TensorStack.StableDiffusionCpp.Native
 
 
         /// <summary>
-        /// Upscales unmanaged images.
+        /// Upscales unmanaged images, ESRGAN or Kandinsky ImageSR.
+        /// The models are loaded by the first image and reused by the rest.
         /// </summary>
-        /// <param name="inputImage">The input image, borrowed.</param>
-        /// <param name="options">The options.</param>
+        /// <param name="inputImage">The RGB input image, borrowed.</param>
+        /// <param name="options">The options, the scale is fixed by the loaded model.</param>
+        /// <param name="progressCallback">The progress callback, completed and total tiles of an ESRGAN upscale.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        internal ImageTensor UpscaleImage(NativeApi.sd_tensor_t* inputImage, UpscaleImageOptions options = default, CancellationToken cancellationToken = default)
+        /// <exception cref="System.OperationCanceledException">The upscale was cancelled</exception>
+        internal ImageTensor UpscaleImage(NativeApi.sd_tensor_t* inputImage, UpscaleImageOptions options = default, Action<int, int> progressCallback = null, CancellationToken cancellationToken = default)
         {
-            if (_upscaleImageHandle == null)
-                return UpscaleImageGraph(inputImage, cancellationToken);
+            ArgumentNullException.ThrowIfNull(DefaultImageOptions);
+            if (!IsEsrgan())
+                ThrowIfImageTooLarge(inputImage);
 
-            return UpscaleImageInternal(inputImage, options);
+            cancellationToken.ThrowIfCancellationRequested();
+            _tileProgressCallback = progressCallback;
+            try
+            {
+                using (cancellationToken.Register(_upscaleGraphHandle.Cancel))
+                {
+                    var unmanagedResult = _upscaleGraphHandle.Run(_imageSource, UpscaleScript.ImageInputName, inputImage, UpscaleScript.ImageOutputName);
+                    if (unmanagedResult == null)
+                        throw new OperationCanceledException(cancellationToken);
+
+                    try
+                    {
+                        return NativeApiExtensions.ToImageTensor(unmanagedResult);
+                    }
+                    finally
+                    {
+                        NativeApi.sd_tensor_free(unmanagedResult);
+                    }
+                }
+            }
+            finally
+            {
+                _tileProgressCallback = null;
+            }
         }
 
 
@@ -117,15 +154,18 @@ namespace TensorStack.StableDiffusionCpp.Native
         /// </summary>
         /// <param name="videoFrames">The video frames.</param>
         /// <param name="options">The options.</param>
+        /// <param name="progressCallback">The progress callback, completed and total frames.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        public ImageTensor[] UpscaleFrames(ImageTensor[] videoFrames, UpscaleImageOptions options = default, CancellationToken cancellationToken = default)
+        public ImageTensor[] UpscaleFrames(ImageTensor[] videoFrames, UpscaleImageOptions options = default, Action<int, int> progressCallback = null, CancellationToken cancellationToken = default)
         {
             var managed = new ImageTensor[videoFrames.Length];
             for (int i = 0; i < videoFrames.Length; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                managed[i] = UpscaleImage(videoFrames[i], options, cancellationToken);
+                progressCallback?.Invoke(i, videoFrames.Length);
+                managed[i] = UpscaleImage(videoFrames[i], options, null, cancellationToken);
             }
+            progressCallback?.Invoke(videoFrames.Length, videoFrames.Length);
             return managed;
         }
 
@@ -135,16 +175,19 @@ namespace TensorStack.StableDiffusionCpp.Native
         /// </summary>
         /// <param name="result">The result, borrowed.</param>
         /// <param name="options">The options.</param>
+        /// <param name="progressCallback">The progress callback, completed and total frames.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        internal ImageTensor[] UpscaleFrames(NativeApi.sd_result_t* result, UpscaleImageOptions options = default, CancellationToken cancellationToken = default)
+        internal ImageTensor[] UpscaleFrames(NativeApi.sd_result_t* result, UpscaleImageOptions options = default, Action<int, int> progressCallback = null, CancellationToken cancellationToken = default)
         {
             var frameCount = checked((int)NativeApi.sd_result_get_image_count(result));
             var managed = new ImageTensor[frameCount];
             for (int i = 0; i < frameCount; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                managed[i] = UpscaleImage(NativeApi.sd_result_get_image(result, (nuint)i), options, cancellationToken);
+                progressCallback?.Invoke(i, frameCount);
+                managed[i] = UpscaleImage(NativeApi.sd_result_get_image(result, (nuint)i), options, null, cancellationToken);
             }
+            progressCallback?.Invoke(frameCount, frameCount);
             return managed;
         }
 
@@ -203,41 +246,11 @@ namespace TensorStack.StableDiffusionCpp.Native
 
 
         /// <summary>
-        /// Upscales unmanaged image.
+        /// Throws if the Kandinsky ImageSR output would exceed the library tensor limit, the tiles are accumulated in float tensors.
         /// </summary>
         /// <param name="inputImage">The input image, borrowed.</param>
-        /// <param name="options">The options, the scale is fixed by the loaded model.</param>
-        private ImageTensor UpscaleImageInternal(NativeApi.sd_tensor_t* inputImage, UpscaleImageOptions options)
-        {
-            using (var parameters = NativeApiExtensions.ToUnmanagedUpscale(inputImage))
-            {
-                var status = NativeApi.sd_upscale(_upscaleImageHandle.GetContext(), parameters.Handle, out NativeApi.sd_result_t* unmanagedResult);
-                NativeApi.ThrowIfFailed(status, "Failed to upscale image");
-
-                try
-                {
-                    if (NativeApi.sd_result_get_image_count(unmanagedResult) == 0)
-                        return null;
-
-                    return NativeApiExtensions.ToImageTensor(NativeApi.sd_result_get_image(unmanagedResult, 0));
-                }
-                finally
-                {
-                    NativeApi.sd_result_free(unmanagedResult);
-                }
-            }
-        }
-
-
-        /// <summary>
-        /// Upscales unmanaged image with the diffusion upscaler, Kandinsky ImageSR.
-        /// The models are loaded by the first image and reused by the rest.
-        /// </summary>
-        /// <param name="inputImage">The input image, borrowed.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
         /// <exception cref="System.InvalidOperationException">The upscaled image exceeds the library tensor limit</exception>
-        /// <exception cref="System.OperationCanceledException">The upscale was cancelled</exception>
-        private ImageTensor UpscaleImageGraph(NativeApi.sd_tensor_t* inputImage, CancellationToken cancellationToken)
+        private void ThrowIfImageTooLarge(NativeApi.sd_tensor_t* inputImage)
         {
             var factor = DefaultImageOptions.ScaleFactor;
             var tileSize = 1024 / factor;
@@ -246,23 +259,54 @@ namespace TensorStack.StableDiffusionCpp.Native
             var outputSize = Math.Max(width, tileSize) * factor * Math.Max(height, tileSize) * factor * 3 * sizeof(float);
             if (outputSize > ImageTensorLimit)
                 throw new InvalidOperationException($"Image {width}x{height} is too large to upscale {factor}x, the upscaled image must fit in {ImageTensorLimit / (3 * sizeof(float)) / 1000000} megapixels.");
+        }
 
-            cancellationToken.ThrowIfCancellationRequested();
-            using (cancellationToken.Register(_upscaleGraphHandle.Cancel))
+
+        /// <summary>
+        /// Called when the DGL context emits progress, only the tiles of an image upscale are reported.
+        /// </summary>
+        /// <param name="progress">The progress data, borrowed for the duration of the callback.</param>
+        /// <param name="data">The data.</param>
+        private void OnProgressCallback(NativeApi.sd_generation_progress_t* progress, void* data)
+        {
+            try
             {
-                var unmanagedResult = _upscaleGraphHandle.Run(UpscaleScript.CreateImage(_options), UpscaleScript.ImageInputName, inputImage, UpscaleScript.ImageOutputName);
-                if (unmanagedResult == null)
-                    throw new OperationCanceledException(cancellationToken);
+                var tileProgressCallback = _tileProgressCallback;
+                if (progress == null || tileProgressCallback == null)
+                    return;
+                if (Utf8StringMarshaller.ConvertToManaged(progress->stage) != StageTiling)
+                    return;
 
-                try
-                {
-                    return NativeApiExtensions.ToImageTensor(unmanagedResult);
-                }
-                finally
-                {
-                    NativeApi.sd_tensor_free(unmanagedResult);
-                }
+                tileProgressCallback.Invoke((int)progress->completed, (int)progress->total);
             }
+            catch (Exception)
+            {
+                // Exceptions must never cross the native boundary
+            }
+        }
+
+
+        /// <summary>
+        /// Determines whether the upscaler is an ESRGAN model, the diffusion upscalers have no model path.
+        /// </summary>
+        private bool IsEsrgan()
+        {
+            return !string.IsNullOrEmpty(_options.ModelPath);
+        }
+
+
+        /// <summary>
+        /// Gets the scale of an ESRGAN model, read from its metadata.
+        /// </summary>
+        /// <param name="modelPath">The model path.</param>
+        /// <exception cref="System.Exception">Failed to load upscale model</exception>
+        private static int GetEsrganScaleFactor(string modelPath)
+        {
+            var scale = NativeApi.sd_upscaler_probe_scale(modelPath);
+            if (scale <= 0)
+                throw new Exception($"Failed to load upscale model: {NativeApi.GetLastError()}");
+
+            return scale;
         }
 
 
@@ -332,7 +376,6 @@ namespace TensorStack.StableDiffusionCpp.Native
         /// </summary>
         public void Dispose()
         {
-            _upscaleImageHandle?.Dispose();
             _upscaleGraphHandle?.Dispose();
         }
     }
