@@ -19,6 +19,11 @@
     <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.0" />
   </ItemGroup>
 
+  <!--Chat Templates-->
+  <ItemGroup>
+    <EmbeddedResource Include="Models\**\*.jinja" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!--Nuget Settings-->
   <PropertyGroup>
     <Title>$(AssemblyName)</Title>

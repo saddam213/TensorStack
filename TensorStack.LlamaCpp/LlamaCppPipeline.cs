@@ -9,6 +9,7 @@ using TensorStack.Common.Hardware;
 using TensorStack.Common.Pipeline;
 using TensorStack.LlamaCpp.Common;
 using TensorStack.LlamaCpp.Native;
+using TensorStack.LlamaCpp.Tools;
 
 namespace TensorStack.LlamaCpp
 {
@@ -111,7 +112,7 @@ namespace TensorStack.LlamaCpp
         /// </summary>
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        public TextInput[] GenerateText(GenerateTextOptions options, CancellationToken cancellationToken = default)
+        public TextInput GenerateText(GenerateTextOptions options, CancellationToken cancellationToken = default)
         {
             if (_llamaCppContext == null)
                 throw new InvalidOperationException("llama.cpp model is not loaded.");
@@ -119,7 +120,7 @@ namespace TensorStack.LlamaCpp
             var timestamp = Stopwatch.GetTimestamp();
             var result = _llamaCppContext.GenerateText(options, OnTokenCallback, cancellationToken);
             _logger?.LogInformation("[llama.cpp] Generate text complete, Tokens: {TokenCount}, Elapsed: {Elapsed:c}", result.TokenCount, Stopwatch.GetElapsedTime(timestamp));
-            return [result];
+            return result;
         }
 
 
@@ -128,9 +129,28 @@ namespace TensorStack.LlamaCpp
         /// </summary>
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        public Task<TextInput[]> GenerateTextAsync(GenerateTextOptions options, CancellationToken cancellationToken = default)
+        public Task<TextInput> GenerateTextAsync(GenerateTextOptions options, CancellationToken cancellationToken = default)
         {
             return Task.Run(() => GenerateText(options, cancellationToken), cancellationToken);
+        }
+
+
+        /// <summary>
+        /// Generates text with tools: runs the tools the model calls and generates again until it answers.
+        /// </summary>
+        /// <param name="options">The options.</param>
+        /// <param name="tools">The tools the model can call.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        public Task<TextInput> GenerateTextAsync(GenerateTextOptions options, IEnumerable<ToolBase> tools, CancellationToken cancellationToken = default)
+        {
+            var toolPipeline = new ToolPipeline(tools, _logger) { ContextSize = ContextSize };
+            options.Conversation ??= [new ConversationMessage(ConversationRole.User, options.Prompt)];
+            return toolPipeline.RunAsync((request, token) =>
+            {
+                options.Conversation.AddRange(request.Messages);
+                options.Tools = request.Tools;
+                return GenerateTextAsync(options, token);
+            }, cancellationToken);
         }
 
 

@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System.Collections.Generic;
+using System.IO;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -19,17 +20,10 @@ namespace TensorStack.Common
             : this(File.ReadAllText(filename, encoding), filename) { }
 
         public string Text { get; set; }
-
         public string SourceFile => _sourceFile;
         public int Length => Text?.Length ?? 0;
-
-
-        public int Beam { get; set; }
-        public float Score { get; set; }
-        public float PenaltyScore { get; set; }
         public int TokenCount { get; set; }
-
-
+        public IReadOnlyList<string> OutputFiles { get; set; } = [];
 
         public void Save(string filename)
         {

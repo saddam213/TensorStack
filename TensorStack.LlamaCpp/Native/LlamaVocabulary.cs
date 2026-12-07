@@ -2,31 +2,34 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using TensorStack.LlamaCpp.Templates;
+using TensorStack.LlamaCpp.Common;
 
 namespace TensorStack.LlamaCpp.Native
 {
     internal sealed unsafe class LlamaVocabulary
     {
-        private const string ThinkStart = "<think>\n";
-        private const string ThinkEnd = "\n</think>\n";
-        private const string ToolCallStart = "<tool_call>\n";
-        private const string ToolCallEnd = "\n</tool_call>\n";
+        internal const string ThinkStart = "<think>\n";
+        internal const string ThinkEnd = "\n</think>\n";
+        internal const string ToolCallStart = "\n<tool_call>\n";
+        internal const string ToolCallEnd = "\n</tool_call>\n";
         private static readonly char[] _sanitizeTrim = ['[', ']', '<', '>', '|'];
+        // The Gemma string quote token is kept as text even when the model flags it as a control token, the formatter needs it to read string arguments
         private static readonly (string Token, string Replacement)[] _replacements =
         [
             ("<|tool_call>", ToolCallStart), ("<tool_call>", ToolCallStart),
             ("<tool_call|>", ToolCallEnd), ("</tool_call>", ToolCallEnd),
             ("<think>", ThinkStart), ("<|channel>", ThinkStart),
             ("</think>", ThinkEnd), ("<channel|>", ThinkEnd),
-            ("<|\"|>", "\"")
+            ("<|\"|>", "<|\"|>")
         ];
 
         private readonly nint _vocab;
         private readonly int _tokenCount;
+        private readonly PromptFormatter _formatter;
         private readonly HashSet<int> _controlTokens = [];
         private readonly HashSet<int> _stopTokens = [];
         private readonly Dictionary<int, string> _tokenReplacements = [];
+        private readonly Dictionary<int, string> _markerTokens = [];
         private readonly HashSet<string> _sanitizeTokens = new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<char> _sanitizeStarts = [];
         private readonly int[] _sanitizeLengths;
@@ -41,6 +44,7 @@ namespace TensorStack.LlamaCpp.Native
         public LlamaVocabulary(nint vocab, PromptFormatter formatter, string mediaMarker)
         {
             _vocab = vocab;
+            _formatter = formatter;
             _tokenCount = NativeApi.llama_vocab_n_tokens(vocab);
 
             // Control tokens, they are removed from the output and from message content
@@ -73,6 +77,16 @@ namespace TensorStack.LlamaCpp.Native
             {
                 if (TryGetToken(replacement.Token, out var token))
                     _tokenReplacements[token] = replacement.Replacement;
+            }
+
+            var parser = formatter.CreateResponseParser();
+            if (parser != null)
+            {
+                foreach (var marker in parser.Markers)
+                {
+                    if (TryGetToken(marker, out var token))
+                        _markerTokens[token] = marker;
+                }
             }
         }
 
@@ -128,7 +142,7 @@ namespace TensorStack.LlamaCpp.Native
         /// </summary>
         public TokenDecoder CreateDecoder()
         {
-            return new TokenDecoder(this);
+            return new TokenDecoder(this, _formatter.CreateResponseParser());
         }
 
 
@@ -237,6 +251,7 @@ namespace TensorStack.LlamaCpp.Native
         internal sealed class TokenDecoder
         {
             private readonly LlamaVocabulary _vocabulary;
+            private readonly ResponseParser _parser;
             private readonly Decoder _decoder = Encoding.UTF8.GetDecoder();
             private byte[] _byteBuffer = new byte[256];
             private char[] _charBuffer = new char[256];
@@ -245,21 +260,50 @@ namespace TensorStack.LlamaCpp.Native
             /// Initializes a new instance of the <see cref="TokenDecoder"/> class.
             /// </summary>
             /// <param name="vocabulary">The vocabulary.</param>
-            public TokenDecoder(LlamaVocabulary vocabulary)
+            /// <param name="parser">The response parser of the generation, null when the model writes the think and tool call tags.</param>
+            public TokenDecoder(LlamaVocabulary vocabulary, ResponseParser parser)
             {
                 _vocabulary = vocabulary;
+                _parser = parser;
             }
 
 
             /// <summary>
-            /// Decodes the token, thinking and tool call tokens are normalized and all other control tokens are removed.
+            /// Decodes the token, thinking and tool call tokens are normalized and all other control tokens are removed. With a response parser the marker tokens and the text are passed to the parser, which writes the normalized text.
             /// </summary>
             /// <param name="token">The token.</param>
             /// <returns>The text, empty when the token has no visible text yet.</returns>
             public string Decode(int token)
             {
-                if (_vocabulary._tokenReplacements.TryGetValue(token, out var replacement))
-                    return replacement;
+                if (_parser == null)
+                    return _vocabulary._tokenReplacements.TryGetValue(token, out var replacement) ? replacement : DecodeText(token);
+
+                if (_vocabulary._markerTokens.TryGetValue(token, out var marker))
+                    return _parser.OnMarker(marker);
+
+                var text = DecodeText(token);
+                return text.Length == 0 ? string.Empty : _parser.OnText(text);
+            }
+
+
+            /// <summary>
+            /// Closes the reasoning or the tool call the response parser still has open when the generation ends.
+            /// </summary>
+            /// <param name="isStopped">if set to <c>true</c> the model ended the generation itself.</param>
+            /// <returns>The text, empty without a response parser or when nothing is open.</returns>
+            public string Complete(bool isStopped)
+            {
+                return _parser == null ? string.Empty : _parser.Complete(isStopped);
+            }
+
+
+            /// <summary>
+            /// Decodes the text of a token, control tokens have no text.
+            /// </summary>
+            /// <param name="token">The token.</param>
+            /// <returns>The text, empty when the token has no visible text yet.</returns>
+            private string DecodeText(int token)
+            {
                 if (_vocabulary._controlTokens.Contains(token))
                     return string.Empty;
 

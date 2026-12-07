@@ -12,6 +12,7 @@ It contains:
 - **Devices** - `Device`, `DeviceType` and `VendorType`
 - **Vision** - coordinate types (`Coordinate`, `CoordinateBox`, `CoordinateResult`) and CLIP image helpers
 - **Common** - `TextInput`, `Normalization` and tensor extension methods
+- **Jinja** - `JinjaTemplate` and `JinjaValue`, renders the Jinja chat templates of language models the way Hugging Face transformers does
 
 ## AudioTensor layout
 `AudioTensor` has shape `[Samples, Channels]` and holds interleaved PCM floats in the range -1 to 1, frame by frame:

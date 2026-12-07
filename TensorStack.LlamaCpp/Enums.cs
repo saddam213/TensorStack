@@ -18,7 +18,14 @@ namespace TensorStack.LlamaCpp
         Qwen36 = 2,
         Qwen38 = 3,
         Qwen4 = 4,
-        Gemma4 = 10
+        Gemma4 = 10,
+        Granite42 = 20,
+        Nemotron35 = 30,
+        LFM3 = 40,
+        GptOss = 50,
+        MuseGlimmer = 60,
+        Inkling2 = 70,
+        Mistral4 = 80
     }
 
 

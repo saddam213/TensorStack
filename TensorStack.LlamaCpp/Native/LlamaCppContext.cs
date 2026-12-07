@@ -9,7 +9,6 @@ using System.Threading;
 using TensorStack.Common;
 using TensorStack.Common.Tensor;
 using TensorStack.LlamaCpp.Common;
-using TensorStack.LlamaCpp.Templates;
 using TensorStack.Media.Audio;
 
 namespace TensorStack.LlamaCpp.Native
@@ -134,22 +133,29 @@ namespace TensorStack.LlamaCpp.Native
                     // Generate
                     var result = new StringBuilder();
                     var decoder = _vocabulary.CreateDecoder();
+                    var toolCall = default(StringBuilder);
                     var responsePrefix = prompt.ResponsePrefix;
                     var generated = GetGeneratedCache();
                     var maxTokens = options.MaxLength > 0 ? options.MaxLength : int.MaxValue;
                     var tokenCount = 0;
                     var reportedCount = 0;
+                    var isStopped = false;
                     while (tokenCount < maxTokens)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         var token = NativeApi.llama_sampler_sample(sampler.DangerousGetHandle(), context, -1);
                         if (_vocabulary.IsStopToken(token))
+                        {
+                            isStopped = true;
                             break;
+                        }
 
                         // Text
                         tokenCount++;
                         var text = decoder.Decode(token);
-                        if (text.Length > 0)
+                        text = NormalizeToolCall(_formatter, text, ref toolCall);
+
+                        if (text.Length > 0 || toolCall != null)
                         {
                             text = responsePrefix + text;
                             responsePrefix = string.Empty;
@@ -171,6 +177,21 @@ namespace TensorStack.LlamaCpp.Native
                         generated.Add(token);
                     }
 
+                    var completion = NormalizeToolCall(_formatter, decoder.Complete(isStopped), ref toolCall);
+
+                    if (completion.Length > 0)
+                    {
+                        completion = responsePrefix + completion;
+                        result.Append(completion);
+                        tokenCallback?.Invoke(completion, promptTokens + tokenCount, 0);
+                    }
+
+                    if (toolCall != null && toolCall.Length > 0)
+                    {
+                        result.Append(toolCall);
+                        tokenCallback?.Invoke(toolCall.ToString(), promptTokens + tokenCount, 0);
+                    }
+
                     // Result
                     return new TextInput(result.ToString()) { TokenCount = promptTokens + tokenCount };
                 }
@@ -186,6 +207,81 @@ namespace TensorStack.LlamaCpp.Native
                     }
                 }
             }
+        }
+
+
+        /// <summary>
+        /// Holds back the text of a tool call until it is complete, then returns it converted by the formatter. Text outside a tool call is returned as it is.
+        /// The tool call tags are found anywhere in the text, so one text can close a tool call and open the next. A tool call that is still open when the reasoning ends or another tool call starts is written as it is.
+        /// </summary>
+        /// <param name="formatter">The prompt formatter.</param>
+        /// <param name="text">The generated text.</param>
+        /// <param name="toolCall">The text of the tool call being generated, null outside a tool call.</param>
+        /// <returns>The text to output, empty while a tool call is held back.</returns>
+        private static string NormalizeToolCall(PromptFormatter formatter, string text, ref StringBuilder toolCall)
+        {
+            if (toolCall == null && !text.Contains(LlamaVocabulary.ToolCallStart, StringComparison.Ordinal))
+                return text;
+
+            var output = new StringBuilder();
+            var index = 0;
+            while (index < text.Length)
+            {
+                if (toolCall == null)
+                {
+                    var start = text.IndexOf(LlamaVocabulary.ToolCallStart, index, StringComparison.Ordinal);
+                    if (start < 0)
+                    {
+                        output.Append(text, index, text.Length - index);
+                        break;
+                    }
+
+                    start += LlamaVocabulary.ToolCallStart.Length;
+                    output.Append(text, index, start - index);
+                    toolCall = new StringBuilder();
+                    index = start;
+                    continue;
+                }
+
+                var end = text.IndexOf(LlamaVocabulary.ToolCallEnd, index, StringComparison.Ordinal);
+                var restart = GetToolCallRestart(text, index);
+                if (restart >= 0 && (end < 0 || restart < end))
+                {
+                    output.Append(toolCall).Append(text, index, restart - index);
+                    toolCall = null;
+                    index = restart;
+                    continue;
+                }
+
+                if (end < 0)
+                {
+                    toolCall.Append(text, index, text.Length - index);
+                    break;
+                }
+
+                toolCall.Append(text, index, end - index);
+                output.Append(formatter.NormalizeToolCall(toolCall.ToString())).Append(LlamaVocabulary.ToolCallEnd);
+                toolCall = null;
+                index = end + LlamaVocabulary.ToolCallEnd.Length;
+            }
+            return output.ToString();
+        }
+
+
+        /// <summary>
+        /// Gets the index of the text that shows an open tool call is not a tool call: the end of the reasoning or the start of another tool call. The text held back is then written as it is, so a tool call the model never closes does not hold back the rest of the response.
+        /// </summary>
+        /// <param name="text">The generated text.</param>
+        /// <param name="index">The index to search from.</param>
+        /// <returns>The index, -1 when the text has neither.</returns>
+        private static int GetToolCallRestart(string text, int index)
+        {
+            var thinkEnd = text.IndexOf(LlamaVocabulary.ThinkEnd, index, StringComparison.Ordinal);
+            var start = text.IndexOf(LlamaVocabulary.ToolCallStart, index, StringComparison.Ordinal);
+            if (thinkEnd < 0 || start < 0)
+                return Math.Max(thinkEnd, start);
+
+            return Math.Min(thinkEnd, start);
         }
 
 
