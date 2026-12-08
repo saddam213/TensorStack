@@ -11,10 +11,15 @@ namespace TensorStack.StableDiffusionCpp.Native
 {
     internal sealed unsafe class StableDiffusionContext : IDisposable
     {
+        private const string StageInitialize = "initialize";
+        private const string StageExecuting = "executing";
         private const string StageLoading = "loading";
+        private const string StagePreparing = "preparing";
         private const string StageSampling = "sampling";
         private const string StageTiling = "tiling";
         private const string StageUpscaling = "upscaling";
+        private const string SubkeyInitialize = "Initialize";
+        private const string SubkeyComponents = "Components";
         private const string DetailImage = "image";
         private const string DetailVideo = "video";
         private const string DetailFrames = "frames";
@@ -30,6 +35,9 @@ namespace TensorStack.StableDiffusionCpp.Native
         private NativeApi.sd_tensor_t* _promptImageTensor;
         private string _stage;
         private string _detail;
+        private int _value;
+        private int _maximum;
+        private bool _isSampling;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="StableDiffusionContext"/> class.
@@ -58,7 +66,7 @@ namespace TensorStack.StableDiffusionCpp.Native
                 InitializeCallbacks();
                 _unmanagedGenerationCallback = OnGenerationCallback;
                 _unmanagedPromptImageCallback = OnPromptImageCallback;
-                BeginStage(StageLoading);
+                BeginStage(StageInitialize);
                 _stableDiffusionHandle = new StableDiffusionSafeHandle(_stableDiffusionOptions);
                 SetProgressCallback();
             }
@@ -86,7 +94,7 @@ namespace TensorStack.StableDiffusionCpp.Native
             {
                 _upscaleOptions = options;
                 InitializeCallbacks();
-                BeginStage(StageLoading);
+                BeginStage(StageInitialize);
                 _upscaleContext = new UpscaleContext(_upscaleOptions);
             }
             catch
@@ -113,7 +121,7 @@ namespace TensorStack.StableDiffusionCpp.Native
             try
             {
                 _upscaleOptions = upscaleOptions;
-                BeginStage(StageLoading);
+                BeginStage(StageInitialize);
                 _upscaleContext = new UpscaleContext(_upscaleOptions);
             }
             catch
@@ -458,7 +466,10 @@ namespace TensorStack.StableDiffusionCpp.Native
 
         /// <summary>
         /// Called when generation progress is emitted, sets the current stage and reports it.
-        /// Tile and tensor counts are reported against the current stage, a sampling step carries its elapsed time and preview frames.
+        /// Loading is reported as loading components without changing the stage, tile counts are reported against the current stage,
+        /// a sampling step carries its elapsed time and preview frames.
+        /// A model is prepared each time it runs: before sampling it is the text encoder, so preparing reports the prompt encoding;
+        /// from sampling on it is the transformer or a decoder, whose own stage is reported, so it is skipped.
         /// </summary>
         /// <param name="progress">The generation progress data, borrowed for the duration of the callback.</param>
         /// <param name="data">The data.</param>
@@ -470,15 +481,25 @@ namespace TensorStack.StableDiffusionCpp.Native
                     return;
 
                 var stage = Utf8StringMarshaller.ConvertToManaged(progress->stage);
-                if (IsStageCount(stage, progress))
+                if (stage == StageLoading)
+                {
+                    ReportLoading((int)progress->completed, (int)progress->total);
+                    return;
+                }
+
+                if (stage == StageTiling)
                 {
                     if (_stage != null)
                         ReportProgress((int)progress->completed, (int)progress->total, 0);
                     return;
                 }
 
+                if (stage == StagePreparing && _isSampling)
+                    return;
+
                 _stage = stage;
                 _detail = Utf8StringMarshaller.ConvertToManaged(progress->detail);
+                _isSampling |= stage == StageSampling;
                 if (_stage != StageSampling || progress->stage_data == null)
                 {
                     ReportProgress((int)progress->completed, (int)progress->total, 0);
@@ -492,17 +513,6 @@ namespace TensorStack.StableDiffusionCpp.Native
             {
                 // Exceptions must never cross the native boundary
             }
-        }
-
-
-        /// <summary>
-        /// Determines whether the progress counts the tiles or loaded tensors of the current stage rather than starting a stage.
-        /// </summary>
-        /// <param name="stage">The native stage.</param>
-        /// <param name="progress">The generation progress data.</param>
-        private static bool IsStageCount(string stage, NativeApi.sd_generation_progress_t* progress)
-        {
-            return stage == StageTiling || (stage == StageLoading && progress->stage_data != null);
         }
 
 
@@ -588,7 +598,7 @@ namespace TensorStack.StableDiffusionCpp.Native
 
 
         /// <summary>
-        /// Reports progress for the current stage.
+        /// Reports progress for the current stage, the value is kept to report the stage again after loading.
         /// </summary>
         /// <param name="value">The value.</param>
         /// <param name="maximum">The maximum, zero when unknown.</param>
@@ -596,14 +606,46 @@ namespace TensorStack.StableDiffusionCpp.Native
         /// <param name="tensors">The preview tensors.</param>
         private void ReportProgress(int value, int maximum, float elapsed, ImageTensor[] tensors = null)
         {
+            _value = value;
+            _maximum = maximum;
+            Report(GetStageKey(_stage, value), _detail, value, maximum, elapsed, tensors);
+        }
+
+
+        /// <summary>
+        /// Reports the loading of components, the stage is unchanged.
+        /// A component is created without a count, its weights are read with a tensor count;
+        /// once they are read the current stage is reported again, as a sampling stage without its step.
+        /// </summary>
+        /// <param name="value">The tensors read, zero when a component is created.</param>
+        /// <param name="maximum">The tensors to read, zero when a component is created.</param>
+        private void ReportLoading(int value, int maximum)
+        {
+            Report(SubkeyComponents, null, value, maximum, 0);
+            if (maximum > 0 && value >= maximum && _stage != null)
+                Report(GetStageKey(_stage, 0), _detail, _value, _maximum, 0);
+        }
+
+
+        /// <summary>
+        /// Reports the progress, initialize and components are reported as loading.
+        /// </summary>
+        /// <param name="subkey">The subkey.</param>
+        /// <param name="message">The message.</param>
+        /// <param name="value">The value.</param>
+        /// <param name="maximum">The maximum, zero when unknown.</param>
+        /// <param name="elapsed">The elapsed milliseconds.</param>
+        /// <param name="tensors">The preview tensors.</param>
+        private void Report(string subkey, string message, int value, int maximum, float elapsed, ImageTensor[] tensors = null)
+        {
             if (_progressCallback == null)
                 return;
 
             _progressCallback.Invoke(new PipelineProgress
             {
-                Key = _stage == StageLoading ? "Load" : "Generate",
-                Subkey = GetStageKey(_stage, value),
-                Message = string.IsNullOrEmpty(_detail) ? null : _detail,
+                Key = subkey == SubkeyInitialize || subkey == SubkeyComponents ? "Load" : "Generate",
+                Subkey = subkey,
+                Message = string.IsNullOrEmpty(message) ? null : message,
                 Value = value,
                 Maximum = maximum,
                 Elapsed = elapsed,
@@ -621,9 +663,9 @@ namespace TensorStack.StableDiffusionCpp.Native
         {
             return stage switch
             {
-                StageLoading => "Initialize",
-                "executing" => "Initialize",
-                "preparing" => "Initialize",
+                StageInitialize => SubkeyInitialize,
+                StageExecuting => SubkeyComponents,
+                StagePreparing => "TextEncoder",
                 "conditioning" => "TextEncoder",
                 "vae_encode" => "Encoder",
                 StageSampling => value == 0 ? "Transformer" : "Step",
@@ -642,6 +684,9 @@ namespace TensorStack.StableDiffusionCpp.Native
         {
             _stage = null;
             _detail = null;
+            _value = 0;
+            _maximum = 0;
+            _isSampling = false;
         }
 
 
