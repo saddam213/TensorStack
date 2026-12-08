@@ -10,7 +10,7 @@ using TensorStack.LlamaCpp.Native;
 namespace TensorStack.LlamaCpp.Models
 {
     /// <summary>
-    /// Prompt formatter for Meta Muse Glimmer, the prompt is rendered by the Muse Glimmer chat template (the ATEM format: a system message with the reasoning strength, the tool functions and the valid recipients, and assistant messages addressed to self for the reasoning, to the user for the response and to a function for a tool call). The BOS token is added by the tokenizer.
+    /// Prompt formatter for Meta Muse Glimmer (the ATEM format).
     /// </summary>
     internal sealed class MuseGlimmerFormatter : PromptFormatter
     {
@@ -43,13 +43,13 @@ namespace TensorStack.LlamaCpp.Models
         public override IReadOnlyList<string> StopTokens => _stopTokens;
 
         /// <summary>
-        /// Gets the tokens of the prompt format, these are removed from message content so content can not alter the prompt structure.
+        /// Gets the tokens of the prompt format, these are removed from message content.
         /// </summary>
         public override IReadOnlyList<string> ReservedTokens => _reservedTokens;
 
 
         /// <summary>
-        /// Formats the conversation, the prompt ends at the header of the assistant message so the model selects the recipient.
+        /// Formats the conversation.
         /// </summary>
         /// <param name="messages">The messages.</param>
         /// <param name="tools">The tools, each an OpenAI style function JSON schema.</param>
@@ -96,7 +96,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Converts a generated function call block to a JSON object with name and arguments for each function it invokes, several are returned as consecutive tool calls. Text without a function invoke is returned as it is.
+        /// Converts a generated function call block to a JSON object for each function it invokes.
         /// </summary>
         /// <param name="toolCall">The text of the tool call as the model wrote it.</param>
         public override string NormalizeToolCall(string toolCall)
@@ -129,7 +129,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Adds an assistant message in the form the template reads, its tool calls are addressed to the function names the model sees. The template writes no response beside tool calls, so a response with tool calls is added as a message to the user that does not end the turn, followed by the message with the calls.
+        /// Adds an assistant message in the form the template reads.
         /// </summary>
         /// <param name="items">The messages of the render context.</param>
         /// <param name="message">The message.</param>
@@ -163,7 +163,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Creates the tools of the render context with the function names the model sees. The template writes the description and the parameters of every function, so a function without them gets an empty description and no parameters.
+        /// Creates the tools of the render context with the function names the model sees.
         /// </summary>
         /// <param name="tools">The tools, each an OpenAI style function JSON schema.</param>
         private static JinjaValue CreateFunctionTools(IReadOnlyList<string> tools)
@@ -186,7 +186,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Gets the name of a tool as the model sees it. The model addresses every tool as namespace.function, so a tool without a namespace is put in the shared functions namespace; otherwise it becomes a namespace of its own and the model calls it as name.name.
+        /// Gets the name of a tool as the model sees it, namespace.function.
         /// </summary>
         /// <param name="name">The tool name.</param>
         private static string GetFunctionName(string name)
@@ -212,7 +212,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Reads the name attribute of a tag, the name ends at its closing quote or, when the model left the quote out, at the end of the tag.
+        /// Reads the name attribute of a tag.
         /// </summary>
         /// <param name="text">The text.</param>
         /// <param name="index">The index after the tag name.</param>
@@ -275,7 +275,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Reads a parameter value: a number, boolean, null, object or array when it is written as JSON, otherwise the text as it is written.
+        /// Reads a parameter value, a JSON value when it is written as one, otherwise the text.
         /// </summary>
         /// <param name="value">The value.</param>
         private static JsonNode ReadValue(string value)
@@ -295,7 +295,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Reads the recipients of a generated response. The prompt ends at the header of the assistant message, so the response starts inside a header: the recipient up to the message token. A message to self is the reasoning, a message to the user is the response and a message to any other recipient is a tool call.
+        /// Reads the recipients of a generated response: reasoning, tool calls and the response.
         /// </summary>
         private sealed class Parser : ResponseParser
         {

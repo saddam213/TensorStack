@@ -94,7 +94,7 @@ namespace TensorStack.LlamaCpp.Native
 
 
         /// <summary>
-        /// Gets the ggml backend devices, the backends must be loaded first. The GPU index is the position among the GPUs, the index llama.cpp selects a device by.
+        /// Gets the ggml backend devices, the backends must be loaded first.
         /// </summary>
         private static BackendDevice[] GetBackendDevices()
         {
@@ -355,6 +355,24 @@ namespace TensorStack.LlamaCpp.Native
         [LibraryImport(LibraryName)]
         [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
         internal static partial int llama_memory_seq_pos_min(nint memory, int sequenceId);
+
+        [LibraryImport(LibraryName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+        internal static partial int llama_memory_seq_pos_max(nint memory, int sequenceId);
+
+
+        // llama: State
+        [LibraryImport(LibraryName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+        internal static partial nuint llama_state_seq_get_size(nint context, int sequenceId);
+
+        [LibraryImport(LibraryName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+        internal static partial nuint llama_state_seq_get_data(nint context, byte* destination, nuint size, int sequenceId);
+
+        [LibraryImport(LibraryName)]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+        internal static partial nuint llama_state_seq_set_data(nint context, byte* source, nuint size, int sequenceId);
 
 
         // llama: Batch

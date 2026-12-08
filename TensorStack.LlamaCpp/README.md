@@ -119,10 +119,14 @@ using (var backend = new LlamaCppBackend(VendorType.Nvidia))
 | `ProjectorPath` | The multimodal projector (mmproj GGUF), required for image and audio input |
 | `Device` / `DeviceName` | The GPU to use, by index or by name |
 | `GpuLayers` | Layers to offload to the GPU, `-1` for all, `0` for CPU only |
-| `ContextSize` | The context size in tokens, the conversation and the generated text must fit in it, `GenerateTextOptions.ContextSize` changes it per request without reloading the model |
-| `CacheType` | The key/value cache storage type, `Q8_0` and `Q4_0` use less memory |
+| `ContextSize` | The maximum context size in tokens, the conversation and the generated text must fit in it, `0` uses the context size the model was trained with |
+| `InitialContextSize` | The context size that is allocated when the model is loaded, `4096` by default, `0` allocates the whole `ContextSize` |
+| `ContextGrowthSize` | The tokens added to the context each time the conversation needs more, `4096` by default, `0` extends straight to `ContextSize` |
+| `CacheType` | The key/value cache storage type, `Q8_0` and `Q4_0` use less memory and need flash attention |
 
 The prompt is rendered by the chat template of the model family, the Jinja files in the `Models` folder of each family that are built into the library.
+
+The context starts at `InitialContextSize` and grows by `ContextGrowthSize` when the conversation needs more, up to `ContextSize`, so a short conversation does not hold the memory of a long one. The evaluated conversation is moved to the larger context, it is not evaluated again. When the larger context does not fit the GPU its key/value cache moves to system memory, and a new conversation starts at the smallest size that fits it again.
 
 The conversation is cached between calls, so a follow up message only evaluates the new part of the conversation.
 Models with recurrent state (Qwen 3.5 and later) can not rewind their cache and evaluate the whole conversation each call.

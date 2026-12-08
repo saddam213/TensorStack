@@ -377,6 +377,36 @@ namespace TensorStack.WPF.Controls
 
 
         /// <summary>
+        /// Saves the code of a code block to a file the user picks, the extension of the language of the block is suggested.
+        /// </summary>
+        /// <param name="code">The code.</param>
+        /// <param name="extension">The file extension of the language of the block.</param>
+        private async Task SaveCodeAsync(string code, string extension)
+        {
+            if (string.IsNullOrWhiteSpace(code))
+                return;
+
+            try
+            {
+                if (string.IsNullOrEmpty(extension) || extension.Length > 10 || !extension.All(char.IsAsciiLetterOrDigit))
+                    extension = "txt";
+
+                var filter = $"{string.Format(Default.FilesFormat, extension.ToUpperInvariant())} (*.{extension})|*.{extension}|{Default.AllFiles}|*.*";
+                var saveFilename = await DialogService.SaveFileAsync(Default.SaveAs, "ModelOutput", filter: filter, defualtExt: extension);
+                if (!string.IsNullOrEmpty(saveFilename))
+                {
+                    await File.WriteAllTextAsync(saveFilename, code.Trim('\r', '\n') + "\n");
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[WebView] [Exception] SaveCodeAsync: {ex.Message}");
+                await DialogService.ShowErrorAsync(Default.SaveAs, ex.Message);
+            }
+        }
+
+
+        /// <summary>
         /// Copy the content to clipboard
         /// </summary>
         /// <param name="isFormatted">if set to <c>true</c> format the output.</param>
@@ -952,7 +982,7 @@ namespace TensorStack.WPF.Controls
 
 
         /// <summary>
-        /// Gets the file a file link points to. A link holds a file name only and is resolved inside the files directory of the settings, so a link written by a model can not reach any other file.
+        /// Gets the file a file link points to. A link holds a file name only and is resolved inside the workspace directory of the settings, so a link written by a model can not reach any other file.
         /// </summary>
         /// <param name="url">The URL of the file link.</param>
         /// <param name="filename">The filename.</param>
@@ -960,7 +990,7 @@ namespace TensorStack.WPF.Controls
         private bool TryGetSavedFile(string url, out string filename)
         {
             filename = null;
-            var directory = Settings?.DirectoryFiles;
+            var directory = Settings?.DirectoryWorkspace;
             if (string.IsNullOrEmpty(directory) || !MarkdownConverter.TryGetFileName(url, out var name))
                 return false;
 
@@ -1082,6 +1112,10 @@ namespace TensorStack.WPF.Controls
                 else if (webMessage.Type == WebMessageType.FileOpen)
                 {
                     await OpenFileAsync(webMessage.File);
+                }
+                else if (webMessage.Type == WebMessageType.CodeSave)
+                {
+                    await SaveCodeAsync(webMessage.Content, webMessage.Extension);
                 }
             }
             catch (Exception ex)
@@ -1230,7 +1264,7 @@ namespace TensorStack.WPF.Controls
             }
         }
 
-        private record WebMessage(WebMessageType Type, double X, double Y, string Clipboard, string File);
+        private record WebMessage(WebMessageType Type, double X, double Y, string Clipboard, string File, string Content, string Extension);
         public enum WebMessageType
         {
             Click = 0,
@@ -1240,7 +1274,8 @@ namespace TensorStack.WPF.Controls
             Wheel = 4,
             Ready = 5,
             FileCopy = 6,
-            FileOpen = 7
+            FileOpen = 7,
+            CodeSave = 8
         }
     }
 }

@@ -7,7 +7,7 @@ using TensorStack.LlamaCpp.Common;
 namespace TensorStack.LlamaCpp.Models
 {
     /// <summary>
-    /// Prompt formatter for Thinking Machines Inkling 2, the prompt is rendered by the Inkling 2 chat template (each message is a role token, a content type token, the content and an end token: the tools are declared in a system message, the thinking effort is a system message in front of the first message that is not a system message, and an assistant turn is a thinking, a text and a tool call message that ends with the end of sampling token).
+    /// Prompt formatter for Thinking Machines Inkling 2.
     /// </summary>
     internal sealed class Inkling2Formatter : PromptFormatter
     {
@@ -47,13 +47,13 @@ namespace TensorStack.LlamaCpp.Models
         public override IReadOnlyList<string> StopTokens => _stopTokens;
 
         /// <summary>
-        /// Gets the tokens of the prompt format, these are removed from message content so content can not alter the prompt structure.
+        /// Gets the tokens of the prompt format, these are removed from message content.
         /// </summary>
         public override IReadOnlyList<string> ReservedTokens => _reservedTokens;
 
 
         /// <summary>
-        /// Formats the conversation, the prompt ends after the last message so the model starts its turn with the message token. The image placeholder of the template includes the image content token as the projector writes that token itself in front of an image.
+        /// Formats the conversation.
         /// </summary>
         /// <param name="messages">The messages.</param>
         /// <param name="tools">The tools, each an OpenAI style function JSON schema.</param>
@@ -99,7 +99,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Converts a generated tool call, a JSON object with name and args, to a JSON object with name and arguments. Text that is not in that form is returned as it is.
+        /// Converts a generated tool call, a JSON object with name and args, to one with name and arguments.
         /// </summary>
         /// <param name="toolCall">The text of the tool call as the model wrote it.</param>
         public override string NormalizeToolCall(string toolCall)
@@ -121,7 +121,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Reads the content types of a generated response. The model opens each message with the model token, a name for a tool call and a content type token: thinking is the reasoning, a tool invoke is a tool call and every other type is the response.
+        /// Reads the content types of a generated response: reasoning, tool calls and the response.
         /// </summary>
         private sealed class Parser : ResponseParser
         {

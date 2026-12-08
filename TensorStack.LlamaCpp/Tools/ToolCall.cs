@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace TensorStack.LlamaCpp.Tools
 {
     /// <summary>
-    /// One call of a tool by the model, the name it asked for and the arguments it gave. A tool reads its arguments from the call and adds the files it saved for the user to it.
+    /// One call of a tool by the model, the name it asked for and the arguments it gave.
     /// </summary>
     public sealed class ToolCall
     {
@@ -72,7 +72,7 @@ namespace TensorStack.LlamaCpp.Tools
 
 
         /// <summary>
-        /// Gets the name of the tool a tool call asks for, <c>null</c> when the tool call is not a JSON object with a name.
+        /// Gets the name of the tool a tool call asks for, <c>null</c> when it has none.
         /// </summary>
         /// <param name="json">The tool call.</param>
         public static string GetName(string json)

@@ -10,10 +10,7 @@ using TensorStack.LlamaCpp.Common;
 namespace TensorStack.LlamaCpp.Tools
 {
     /// <summary>
-    /// Runs the tool loop of a conversation turn: generates, runs the tools the model calls, gives it the results and generates again until it answers.
-    /// The generation is a delegate, so the loop runs the same on a pipeline in the process and on one in another process.
-    /// The tool results are cut to the room left in the context, and when the context is full or the model still calls tools after the last round,
-    /// its calls are answered with the reason and it is asked once more without tools, so the turn ends with an answer.
+    /// Runs the tool loop of a conversation turn until the model answers.
     /// </summary>
     public sealed class ToolPipeline
     {
@@ -25,6 +22,7 @@ namespace TensorStack.LlamaCpp.Tools
         private const int ToolCallTokens = 64;
         private const int MinAnswerTokens = 1024;
         private const int MinToolResultLength = 512;
+        private const int MaxToolContextSize = 32768;
         private readonly ILogger _logger;
         private readonly List<ToolBase> _tools;
 
@@ -50,7 +48,7 @@ namespace TensorStack.LlamaCpp.Tools
         public int MaxRounds { get; set; } = 16;
 
         /// <summary>
-        /// Gets or sets the context size of the model in tokens, the tool results are cut to fit it. Zero when it is not known, the results are not cut.
+        /// Gets or sets the context size of the model in tokens, the tool results are cut to fit it.
         /// </summary>
         public int ContextSize { get; set; }
 
@@ -58,16 +56,16 @@ namespace TensorStack.LlamaCpp.Tools
         /// <summary>
         /// Runs the tool loop.
         /// </summary>
-        /// <param name="generate">Generates a response: adds the messages of the request to the conversation and generates with the tools of the request.</param>
+        /// <param name="generate">Generates a response for a request.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>The last response of the model, its answer, with the files the tool calls saved for the user as its output files.</returns>
+        /// <returns>The answer of the model, with the files the tool calls saved as its output files.</returns>
         public async Task<TextInput> RunAsync(Func<ToolRequest, CancellationToken, Task<TextInput>> generate, CancellationToken cancellationToken = default)
         {
             var files = new List<string>();
             var schemas = _tools.Select(x => x.Schema).ToArray();
             var textResult = await generate(new ToolRequest([], schemas), cancellationToken);
             var maxRounds = Math.Max(1, MaxRounds);
-            for (int round = 0; round < maxRounds; round++)
+            for (int round = 0; ; round++)
             {
                 if (_tools.Count == 0 || !IsToolResponse(textResult))
                     return CreateResult(textResult, files);
@@ -77,6 +75,12 @@ namespace TensorStack.LlamaCpp.Tools
                 {
                     _logger?.LogWarning("[ToolPipeline] Tool call could not be read, the response is returned as it is");
                     return CreateResult(textResult, files);
+                }
+
+                if (round == maxRounds)
+                {
+                    _logger?.LogWarning("[ToolPipeline] Tool call limit reached, Rounds: {Rounds}", maxRounds);
+                    return CreateResult(await AnswerWithoutToolsAsync(generate, toolResponse, ToolLimitResult, cancellationToken), files);
                 }
 
                 var maxResultLength = GetToolResultLength(textResult, toolResponse.Calls.Count);
@@ -107,16 +111,6 @@ namespace TensorStack.LlamaCpp.Tools
                 cancellationToken.ThrowIfCancellationRequested();
                 textResult = await generate(new ToolRequest(messages, schemas), cancellationToken);
             }
-
-            _logger?.LogWarning("[ToolPipeline] Tool call limit reached, Rounds: {Rounds}", maxRounds);
-            if (_tools.Count == 0 || !IsToolResponse(textResult))
-                return CreateResult(textResult, files);
-
-            var limitResponse = ParseResponse(textResult);
-            if (limitResponse == null)
-                return CreateResult(textResult, files);
-
-            return CreateResult(await AnswerWithoutToolsAsync(generate, limitResponse, ToolLimitResult, cancellationToken), files);
         }
 
 
@@ -158,7 +152,7 @@ namespace TensorStack.LlamaCpp.Tools
 
 
         /// <summary>
-        /// Answers the tool calls of the model with the reason no more tools can be called and asks it once more without tools.
+        /// Answers the tool calls with the reason no more tools can be called and generates without tools.
         /// </summary>
         /// <param name="generate">Generates a response.</param>
         /// <param name="toolResponse">The tool calls that are not run.</param>
@@ -193,7 +187,7 @@ namespace TensorStack.LlamaCpp.Tools
 
 
         /// <summary>
-        /// Parses the response, <c>null</c> when it has no tool call that can be answered. A tool call that can not be run (an unknown tool or arguments that can not be read) has no tool and an error for the model instead.
+        /// Parses the tool calls of a response, <c>null</c> when it has none that can be answered.
         /// </summary>
         /// <param name="response">The response.</param>
         private ParsedResponse ParseResponse(TextInput response)
@@ -226,7 +220,7 @@ namespace TensorStack.LlamaCpp.Tools
 
 
         /// <summary>
-        /// Gets the tool with the name. A small model can call a tool by an alias, the name it has without a prefix, that name is accepted when only one tool has it.
+        /// Gets the tool with the name or, when no tool has it, the only tool with it as an alias.
         /// </summary>
         /// <param name="name">The tool name.</param>
         private ToolBase GetTool(string name)
@@ -283,19 +277,20 @@ namespace TensorStack.LlamaCpp.Tools
 
 
         /// <summary>
-        /// Gets the most characters each tool result of a round may have, so the results fit the room the response left in the context with room for the next response.
+        /// Gets the most characters each tool result of a round may have to fit the context.
         /// </summary>
         /// <param name="textResult">The response with the tool calls, its token count is the prompt and the response.</param>
         /// <param name="toolCount">The number of tool calls.</param>
-        /// <returns>The characters per tool result, <see cref="int.MaxValue"/> when the context size or the token count is not known.</returns>
+        /// <returns>The characters per tool result, <see cref="int.MaxValue"/> when the token count is not known.</returns>
         private int GetToolResultLength(TextInput textResult, int toolCount)
         {
             var usedTokens = textResult.TokenCount;
-            if (ContextSize <= 0 || usedTokens <= 0)
+            if (usedTokens <= 0)
                 return int.MaxValue;
 
-            var answerTokens = Math.Max(MinAnswerTokens, ContextSize / 8);
-            var resultTokens = (long)ContextSize - usedTokens - answerTokens - toolCount * ToolCallTokens;
+            var contextSize = ContextSize > 0 ? Math.Min(ContextSize, MaxToolContextSize) : MaxToolContextSize;
+            var answerTokens = Math.Max(MinAnswerTokens, contextSize / 8);
+            var resultTokens = (long)contextSize - usedTokens - answerTokens - toolCount * ToolCallTokens;
             if (resultTokens <= 0)
                 return 0;
 

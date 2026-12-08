@@ -24,6 +24,18 @@
         return;
     }
 
+    const codesave = e.target.closest('.save-code');
+    if (codesave) {
+        e.preventDefault();
+        const codeBlock = codesave.closest('.copy-block');
+        window.chrome.webview.postMessage({
+            Type: 'CodeSave',
+            Content: codeBlock?.querySelector('.copy-content pre')?.textContent ?? '',
+            Extension: codeBlock?.dataset.ext ?? ''
+        });
+        return;
+    }
+
     const codecopy = e.target.closest('.copy-code');
     const thinking = e.target.closest('.thinking-summary');
     if (!codecopy && !thinking)

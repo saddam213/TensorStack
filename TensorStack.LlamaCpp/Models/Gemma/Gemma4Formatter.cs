@@ -8,7 +8,7 @@ using TensorStack.LlamaCpp.Common;
 namespace TensorStack.LlamaCpp.Models
 {
     /// <summary>
-    /// Prompt formatter for Gemma 4, the prompt is rendered by the Gemma 4 chat template. The BOS token is added by the tokenizer.
+    /// Prompt formatter for Gemma 4.
     /// </summary>
     internal sealed class Gemma4Formatter : PromptFormatter
     {
@@ -42,13 +42,13 @@ namespace TensorStack.LlamaCpp.Models
         public override IReadOnlyList<string> StopTokens => _stopTokens;
 
         /// <summary>
-        /// Gets the tokens of the prompt format, these are removed from message content so content can not alter the prompt structure.
+        /// Gets the tokens of the prompt format, these are removed from message content.
         /// </summary>
         public override IReadOnlyList<string> ReservedTokens => _reservedTokens;
 
 
         /// <summary>
-        /// Formats the conversation. The thinking of a model message is passed in the channel tokens the model writes it in, the template removes it from the content.
+        /// Formats the conversation.
         /// </summary>
         /// <param name="messages">The messages.</param>
         /// <param name="tools">The tools, each an OpenAI style function JSON schema.</param>
@@ -92,7 +92,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Converts a generated tool call from the Gemma notation (call:name{key:value}) to a JSON object with name and arguments. Text that is not in the Gemma notation, or that can not be read without guessing where a value ends, is returned as it is.
+        /// Converts a tool call in the Gemma notation (call:name{key:value}) to a JSON object.
         /// </summary>
         /// <param name="toolCall">The text of the tool call as the model wrote it.</param>
         public override string NormalizeToolCall(string toolCall)
@@ -115,7 +115,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Reads a value in the Gemma argument notation: a string in quote tokens, an object with unquoted keys, an array or a literal.
+        /// Reads a value in the Gemma argument notation.
         /// </summary>
         /// <param name="text">The arguments text.</param>
         /// <param name="index">The index to read from, moved past the value.</param>

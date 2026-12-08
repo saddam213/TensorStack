@@ -16,6 +16,10 @@ namespace TensorStack.LlamaCpp.Native
     internal sealed unsafe class LlamaCppContext : IDisposable
     {
         private const int SequenceId = 0;
+        private const int ContextHeadroom = 1024;
+        private const int PromptTailTokens = 32;
+        private const int MeasureContextSize = 1024;
+        private const int ContextPadding = 256;
         private readonly Action<LogLevelType, string> _logCallback;
         private readonly LlamaCppOptions _options;
         private readonly LlamaModelSafeHandle _modelHandle;
@@ -27,11 +31,16 @@ namespace TensorStack.LlamaCpp.Native
         private readonly string _description;
         private readonly int _slidingWindow;
         private readonly int _trainedContextSize;
+        private readonly int _maxContextSize;
+        private readonly nint _device;
         private LlamaContextSafeHandle _contextHandle;
         private LlamaBatchSafeHandle _batchHandle;
-        private int _requestedContextSize;
         private int _contextSize;
         private int _batchSize;
+        private int _promptTokens;
+        private ulong _contextCellBytes;
+        private ulong _contextFixedBytes;
+        private bool _isCacheOffloaded;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="LlamaCppContext"/> class.
@@ -45,21 +54,28 @@ namespace TensorStack.LlamaCpp.Native
             NativeApi.SetLogCallback(_logCallback);
             try
             {
+                if (options.CacheType != CacheDataType.F16 && options.IsFlashAttentionEnabled == false)
+                    throw new NotSupportedException($"The {options.CacheType} key/value cache needs flash attention, enable flash attention or use the F16 cache.");
+
                 // Device
-                var device = SelectDevice(options);
+                _device = SelectDevice(options);
 
                 // Model
-                _modelHandle = LoadModel(options, device);
+                _modelHandle = LoadModel(options, _device);
                 _description = GetDescription(_modelHandle.DangerousGetHandle());
                 _slidingWindow = NativeApi.llama_model_n_swa(_modelHandle.DangerousGetHandle());
                 _trainedContextSize = NativeApi.llama_model_n_ctx_train(_modelHandle.DangerousGetHandle());
 
                 // Context
-                InitializeContext(options.ContextSize);
+                _maxContextSize = (int)GetPaddedSize(options.ContextSize <= 0 ? _trainedContextSize : Math.Min(options.ContextSize, _trainedContextSize));
+                if (options.IsCacheOffloadEnabled && _device != nint.Zero)
+                    MeasureContextMemory();
+
+                InitializeContext(GetContextTier(0), options.IsCacheOffloadEnabled);
 
                 // Projector
                 if (!string.IsNullOrEmpty(options.ProjectorPath))
-                    _projectorHandle = LoadProjector(options, _modelHandle.DangerousGetHandle(), device);
+                    _projectorHandle = LoadProjector(options, _modelHandle.DangerousGetHandle(), _device);
 
                 // Vocabulary
                 _mediaMarker = NativeApi.PtrToString(NativeApi.mtmd_default_marker());
@@ -79,9 +95,19 @@ namespace TensorStack.LlamaCpp.Native
         public string Description => _description;
 
         /// <summary>
-        /// Gets the context size in tokens.
+        /// Gets the context size in tokens that is allocated now.
         /// </summary>
         public int ContextSize => _contextSize;
+
+        /// <summary>
+        /// Gets the context size in tokens the context can grow to.
+        /// </summary>
+        public int MaxContextSize => _maxContextSize;
+
+        /// <summary>
+        /// Gets a value indicating whether the key/value cache is in device memory.
+        /// </summary>
+        public bool IsCacheOffloaded => _isCacheOffloaded && _options.GpuLayers != 0;
 
         /// <summary>
         /// Gets a value indicating whether the model accepts image input.
@@ -98,14 +124,10 @@ namespace TensorStack.LlamaCpp.Native
         /// Generates text.
         /// </summary>
         /// <param name="options">The options.</param>
-        /// <param name="tokenCallback">The callback that receives the generated text, the total token count and the elapsed milliseconds per token.</param>
+        /// <param name="tokenCallback">The callback that receives the generated text, the token count and the milliseconds per token.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         public TextInput GenerateText(GenerateTextOptions options, Action<string, int, float> tokenCallback = null, CancellationToken cancellationToken = default)
         {
-            // Context, recreated when a different size is requested, the model stays loaded
-            ResizeContext(options.ContextSize);
-
-            var context = _contextHandle.DangerousGetHandle();
             var chunks = nint.Zero;
             var bitmaps = new List<nint>();
             NativeApi.SetAbortRequested(false);
@@ -123,10 +145,17 @@ namespace TensorStack.LlamaCpp.Native
                     var promptChunks = Tokenize(prompt, options, bitmaps, out chunks);
                     var promptTokens = promptChunks.Sum(x => x.TokenCount);
                     var promptPositions = promptChunks.Sum(x => x.Positions);
-                    if (promptPositions >= _contextSize)
-                        throw new Exception($"The conversation is {promptPositions} tokens which exceeds the context size of {_contextSize} tokens.");
+                    var cellOffset = promptTokens - promptPositions;
+                    if (promptTokens >= _maxContextSize)
+                        throw new Exception($"The conversation is {promptTokens} tokens which exceeds the context size of {_maxContextSize} tokens.");
+
+                    // Context
+                    ResizeContext(promptChunks, promptTokens);
+                    if (promptTokens >= _contextSize)
+                        throw new Exception($"The conversation is {promptTokens} tokens, the context could not grow past {_contextSize} tokens.");
 
                     // Evaluate, only the part of the prompt that is not already cached is evaluated
+                    var context = _contextHandle.DangerousGetHandle();
                     var position = EvaluatePrompt(context, promptChunks, cancellationToken);
                     _logCallback?.Invoke(LogLevelType.Debug, $"Prompt evaluated, Tokens: {promptTokens}, Elapsed: {Stopwatch.GetElapsedTime(timestamp):c}");
 
@@ -135,7 +164,7 @@ namespace TensorStack.LlamaCpp.Native
                     var decoder = _vocabulary.CreateDecoder();
                     var toolCall = default(StringBuilder);
                     var responsePrefix = prompt.ResponsePrefix;
-                    var generated = GetGeneratedCache();
+                    var generatedTokens = new List<int>();
                     var maxTokens = options.MaxLength > 0 ? options.MaxLength : int.MaxValue;
                     var tokenCount = 0;
                     var reportedCount = 0;
@@ -166,15 +195,20 @@ namespace TensorStack.LlamaCpp.Native
                             timestamp = Stopwatch.GetTimestamp();
                         }
 
-                        if (position >= _contextSize)
+                        if (position + cellOffset >= _contextSize)
                         {
-                            _logCallback?.Invoke(LogLevelType.Warn, $"Generation stopped, the context size of {_contextSize} tokens is full.");
-                            break;
+                            if (!GrowContext(promptChunks, generatedTokens, position + cellOffset, ref position, cancellationToken))
+                            {
+                                _logCallback?.Invoke(LogLevelType.Warn, $"Generation stopped, the context size of {_contextSize} tokens is full.");
+                                break;
+                            }
+                            context = _contextHandle.DangerousGetHandle();
                         }
 
                         // Next
                         EvaluateTokens(context, [token], ref position, true);
-                        generated.Add(token);
+                        generatedTokens.Add(token);
+                        GetGeneratedCache().Add(token);
                     }
 
                     var completion = NormalizeToolCall(_formatter, decoder.Complete(isStopped), ref toolCall);
@@ -211,8 +245,7 @@ namespace TensorStack.LlamaCpp.Native
 
 
         /// <summary>
-        /// Holds back the text of a tool call until it is complete, then returns it converted by the formatter. Text outside a tool call is returned as it is.
-        /// The tool call tags are found anywhere in the text, so one text can close a tool call and open the next. A tool call that is still open when the reasoning ends or another tool call starts is written as it is.
+        /// Holds back the text of a tool call until it is complete, then returns it converted by the formatter.
         /// </summary>
         /// <param name="formatter">The prompt formatter.</param>
         /// <param name="text">The generated text.</param>
@@ -269,7 +302,7 @@ namespace TensorStack.LlamaCpp.Native
 
 
         /// <summary>
-        /// Gets the index of the text that shows an open tool call is not a tool call: the end of the reasoning or the start of another tool call. The text held back is then written as it is, so a tool call the model never closes does not hold back the rest of the response.
+        /// Gets the index of the text that ends an unclosed tool call, -1 when there is none.
         /// </summary>
         /// <param name="text">The generated text.</param>
         /// <param name="index">The index to search from.</param>
@@ -299,45 +332,242 @@ namespace TensorStack.LlamaCpp.Native
 
 
         /// <summary>
-        /// Recreates the context when the requested size differs from the current one, if that fails the previous size is restored.
+        /// Sizes the context for the prompt, the cached conversation it reuses moves to the new context.
         /// </summary>
-        /// <param name="contextSize">The requested context size, zero or less keeps the current context.</param>
-        private void ResizeContext(int contextSize)
+        /// <param name="promptChunks">The prompt chunks.</param>
+        /// <param name="promptTokens">The number of tokens of the prompt, each takes a cell of the context.</param>
+        private void ResizeContext(List<PromptChunk> promptChunks, int promptTokens)
         {
-            if (contextSize <= 0 || GetContextSize(contextSize) == _requestedContextSize)
+            var contextSize = GetContextTier(promptTokens);
+            if (_contextHandle == null)
+            {
+                _cache.Clear();
+                if (!_options.IsCacheOffloadEnabled || !IsDeviceMemoryAvailable(contextSize) || !TryInitializeContext(contextSize, true))
+                    InitializeContext(contextSize, false);
+                return;
+            }
+
+            if (contextSize == _contextSize)
                 return;
 
-            var previousSize = _requestedContextSize;
+            if (contextSize < _contextSize && GetPromptMatch(promptChunks).Tokens + PromptTailTokens >= _promptTokens)
+                return;
+
+            var memory = NativeApi.llama_get_memory(_contextHandle.DangerousGetHandle());
+            var position = GetReusedPosition(memory, promptChunks, out _, out _);
+            var isReused = position > 0 && NativeApi.llama_memory_seq_rm(memory, SequenceId, position, -1);
+            MoveContext(contextSize, isReused);
+        }
+
+
+        /// <summary>
+        /// Grows the context the generation has filled to the next size.
+        /// </summary>
+        /// <param name="promptChunks">The prompt chunks.</param>
+        /// <param name="generatedTokens">The tokens generated so far.</param>
+        /// <param name="cells">The number of context cells in use.</param>
+        /// <param name="position">The position, updated when the tokens are evaluated again.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns><c>true</c> when the context has room for the next token.</returns>
+        private bool GrowContext(List<PromptChunk> promptChunks, List<int> generatedTokens, int cells, ref int position, CancellationToken cancellationToken)
+        {
+            if (_contextSize >= _maxContextSize)
+                return false;
+
+            var isRestored = MoveContext(GetContextTier(cells), true);
+            if (cells >= _contextSize)
+                return false;
+
+            if (isRestored)
+                return true;
+
+            var context = _contextHandle.DangerousGetHandle();
+            position = EvaluatePrompt(context, promptChunks, cancellationToken);
+            EvaluateTokens(context, CollectionsMarshal.AsSpan(generatedTokens), ref position, false, cancellationToken);
+            GetGeneratedCache().AddRange(generatedTokens);
+            return true;
+        }
+
+
+        /// <summary>
+        /// Recreates the context at another size and moves the evaluated conversation into it.
+        /// </summary>
+        /// <param name="contextSize">The context size.</param>
+        /// <param name="isStateKept">if set to <c>true</c> the evaluated conversation is moved to the new context.</param>
+        /// <returns><c>true</c> when the context holds the evaluated conversation, <c>false</c> when it is empty.</returns>
+        private bool MoveContext(int contextSize, bool isStateKept)
+        {
+            var timestamp = Stopwatch.GetTimestamp();
+            var previousSize = _contextSize;
+            var previousOffloaded = _isCacheOffloaded;
+            var state = isStateKept ? SaveState() : null;
             try
             {
-                _logCallback?.Invoke(LogLevelType.Info, $"Resizing context, Context Size: {GetContextSize(contextSize)}, Previous: {previousSize}");
-                InitializeContext(contextSize);
+                ReleaseContext();
+                var isOffloaded = (contextSize < previousSize ? _options.IsCacheOffloadEnabled : previousOffloaded) && IsDeviceMemoryAvailable(contextSize);
+                if (!TryInitializeContext(contextSize, isOffloaded) && (!isOffloaded || !TryInitializeContext(contextSize, false)))
+                {
+                    _logCallback?.Invoke(LogLevelType.Warn, $"Context could not be resized, Context Size: {contextSize}, Previous: {previousSize}");
+                    InitializeContext(previousSize, previousOffloaded);
+                }
+
+                var isRestored = state != null && RestoreState(state);
+                if (!isRestored)
+                    _cache.Clear();
+
+                _logCallback?.Invoke(LogLevelType.Info, $"Context resized, Context Size: {_contextSize}, Previous: {previousSize}, State: {(isRestored ? (ulong)state.Size / 1048576 : 0)}MB, Cache: {(_isCacheOffloaded ? "Device" : "System")}, Elapsed: {Stopwatch.GetElapsedTime(timestamp):c}");
+                return isRestored;
             }
             catch (Exception)
             {
-                InitializeContext(previousSize);
+                _cache.Clear();
                 throw;
+            }
+            finally
+            {
+                if (state != null)
+                    NativeMemory.Free((void*)state.Data);
             }
         }
 
 
         /// <summary>
-        /// Creates the context and its batch, replacing the current ones and the prompt cache they held.
+        /// Copies the evaluated conversation out of the context.
         /// </summary>
-        /// <param name="contextSize">The requested context size, zero or less uses the trained context size.</param>
-        private void InitializeContext(int contextSize)
+        /// <returns>The state, null when the context is empty or the state can not be copied.</returns>
+        private ContextState SaveState()
         {
-            // Release
-            _cache.Clear();
-            _batchHandle?.Dispose();
-            _contextHandle?.Dispose();
-            _batchHandle = null;
-            _contextHandle = null;
+            var context = _contextHandle.DangerousGetHandle();
+            var positions = NativeApi.llama_memory_seq_pos_max(NativeApi.llama_get_memory(context), SequenceId) + 1;
+            var size = NativeApi.llama_state_seq_get_size(context, SequenceId);
+            if (positions <= 0 || size == 0)
+                return null;
 
+            var data = default(void*);
+            try
+            {
+                data = NativeMemory.Alloc(size);
+            }
+            catch (OutOfMemoryException)
+            {
+                _logCallback?.Invoke(LogLevelType.Warn, $"Context state could not be saved, {(ulong)size / 1048576}MB of system memory is not available.");
+                return null;
+            }
+
+            var written = NativeApi.llama_state_seq_get_data(context, (byte*)data, size, SequenceId);
+            if (written == 0)
+            {
+                NativeMemory.Free(data);
+                return null;
+            }
+            return new ContextState((nint)data, written, positions);
+        }
+
+
+        /// <summary>
+        /// Copies the evaluated conversation into the context, the context is left empty when that fails.
+        /// </summary>
+        /// <param name="state">The state.</param>
+        private bool RestoreState(ContextState state)
+        {
+            var context = _contextHandle.DangerousGetHandle();
+            var memory = NativeApi.llama_get_memory(context);
+            var read = NativeApi.llama_state_seq_set_data(context, (byte*)state.Data, state.Size, SequenceId);
+            if (read > 0 && NativeApi.llama_memory_seq_pos_max(memory, SequenceId) + 1 == state.Positions)
+                return true;
+
+            _logCallback?.Invoke(LogLevelType.Warn, "Context state could not be restored, the conversation is evaluated again.");
+            NativeApi.llama_memory_clear(memory, true);
+            return false;
+        }
+
+
+        /// <summary>
+        /// Gets a value indicating whether the device has the memory for a context of a size.
+        /// </summary>
+        /// <param name="contextSize">The context size.</param>
+        private bool IsDeviceMemoryAvailable(int contextSize)
+        {
+            if (_contextCellBytes == 0)
+                return true;
+
+            NativeApi.ggml_backend_dev_memory(_device, out var free, out var total);
+            if (total == 0)
+                return true;
+
+            var required = _contextFixedBytes + _contextCellBytes * (ulong)contextSize;
+            if ((ulong)free >= required)
+                return true;
+
+            _logCallback?.Invoke(LogLevelType.Warn, $"Device memory is low, the key/value cache moves to system memory, Required: {required / 1048576}MB, Free: {(ulong)free / 1048576}MB");
+            return false;
+        }
+
+
+        /// <summary>
+        /// Measures the device memory of a context: the bytes per cell and the fixed part.
+        /// </summary>
+        private void MeasureContextMemory()
+        {
+            var small = GetContextMemory(MeasureContextSize);
+            var large = GetContextMemory(MeasureContextSize * 2);
+            if (small == 0 || large <= small)
+                return;
+
+            _contextCellBytes = (large - small) / MeasureContextSize;
+            _contextFixedBytes = small > large - small ? small - (large - small) : 0;
+            _logCallback?.Invoke(LogLevelType.Debug, $"Context memory measured, Cell: {_contextCellBytes} bytes, Fixed: {_contextFixedBytes / 1048576}MB");
+        }
+
+
+        /// <summary>
+        /// Gets the device memory a context of a size takes, 0 when it can not be measured.
+        /// </summary>
+        /// <param name="contextSize">The context size.</param>
+        private ulong GetContextMemory(int contextSize)
+        {
+            NativeApi.ggml_backend_dev_memory(_device, out var before, out var total);
+            if (total == 0 || !TryInitializeContext(contextSize, true))
+                return 0;
+
+            NativeApi.ggml_backend_dev_memory(_device, out var after, out _);
+            ReleaseContext();
+            return before > after ? (ulong)(before - after) : 0;
+        }
+
+
+        /// <summary>
+        /// Creates the context and its batch, the context is released when that fails.
+        /// </summary>
+        /// <param name="contextSize">The context size.</param>
+        /// <param name="isCacheOffloaded">if set to <c>true</c> the key/value cache is kept in device memory.</param>
+        private bool TryInitializeContext(int contextSize, bool isCacheOffloaded)
+        {
+            try
+            {
+                InitializeContext(contextSize, isCacheOffloaded);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logCallback?.Invoke(LogLevelType.Warn, ex.Message);
+                ReleaseContext();
+                return false;
+            }
+        }
+
+
+        /// <summary>
+        /// Creates the context and its batch.
+        /// </summary>
+        /// <param name="contextSize">The context size.</param>
+        /// <param name="isCacheOffloaded">if set to <c>true</c> the key/value cache is kept in device memory.</param>
+        private void InitializeContext(int contextSize, bool isCacheOffloaded)
+        {
             // Context
             var model = _modelHandle.DangerousGetHandle();
-            _requestedContextSize = GetContextSize(contextSize);
-            _contextHandle = CreateContext(_options, model, _requestedContextSize);
+            _isCacheOffloaded = isCacheOffloaded;
+            _contextHandle = CreateContext(_options, model, contextSize, isCacheOffloaded);
             _contextSize = (int)NativeApi.llama_n_ctx(_contextHandle.DangerousGetHandle());
             _batchSize = (int)NativeApi.llama_n_batch(_contextHandle.DangerousGetHandle());
 
@@ -349,12 +579,48 @@ namespace TensorStack.LlamaCpp.Native
 
 
         /// <summary>
-        /// Gets the context size to create, limited to the size the model was trained with.
+        /// Releases the context and its batch.
         /// </summary>
-        /// <param name="contextSize">The requested context size, zero or less uses the trained context size.</param>
-        private int GetContextSize(int contextSize)
+        private void ReleaseContext()
         {
-            return contextSize <= 0 ? _trainedContextSize : Math.Min(contextSize, _trainedContextSize);
+            _batchHandle?.Dispose();
+            _contextHandle?.Dispose();
+            _batchHandle = null;
+            _contextHandle = null;
+            _contextSize = 0;
+        }
+
+
+        /// <summary>
+        /// Gets the context size to allocate for a number of tokens.
+        /// </summary>
+        /// <param name="tokens">The number of tokens in use.</param>
+        private int GetContextTier(int tokens)
+        {
+            if (_options.InitialContextSize <= 0)
+                return _maxContextSize;
+
+            var required = (long)tokens + ContextHeadroom;
+            var contextSize = (long)_options.InitialContextSize;
+            if (contextSize < required)
+            {
+                if (_options.ContextGrowthSize <= 0)
+                    return _maxContextSize;
+
+                var steps = (required - contextSize + _options.ContextGrowthSize - 1) / _options.ContextGrowthSize;
+                contextSize += steps * _options.ContextGrowthSize;
+            }
+            return (int)Math.Min(GetPaddedSize(contextSize), _maxContextSize);
+        }
+
+
+        /// <summary>
+        /// Gets a context size rounded up to the multiple llama.cpp allocates.
+        /// </summary>
+        /// <param name="contextSize">The context size.</param>
+        private static long GetPaddedSize(long contextSize)
+        {
+            return (contextSize + ContextPadding - 1) / ContextPadding * ContextPadding;
         }
 
 
@@ -473,22 +739,21 @@ namespace TensorStack.LlamaCpp.Native
 
             // Cache
             _cache.AddRange(promptChunks.Select(x => new CachedChunk(x.IsMedia, x.MediaId, x.Positions, x.IsMedia ? [] : [.. x.Tokens])));
+            _promptTokens = promptChunks.Sum(x => x.TokenCount);
             return position;
         }
 
 
         /// <summary>
-        /// Gets the position up to which the cached conversation matches the prompt.
+        /// Compares the prompt with the cached conversation from the start.
         /// </summary>
-        /// <param name="memory">The native memory.</param>
         /// <param name="promptChunks">The prompt chunks.</param>
-        /// <param name="chunkIndex">The index of the first chunk to evaluate.</param>
-        /// <param name="tokenOffset">The offset of the first token to evaluate in that chunk.</param>
-        private int GetReusedPosition(nint memory, List<PromptChunk> promptChunks, out int chunkIndex, out int tokenOffset)
+        private PromptMatch GetPromptMatch(List<PromptChunk> promptChunks)
         {
-            var position = 0;
-            chunkIndex = 0;
-            tokenOffset = 0;
+            var tokens = 0;
+            var positions = 0;
+            var chunkIndex = 0;
+            var tokenOffset = 0;
             for (; chunkIndex < Math.Min(_cache.Count, promptChunks.Count); chunkIndex++)
             {
                 var cached = _cache[chunkIndex];
@@ -501,7 +766,8 @@ namespace TensorStack.LlamaCpp.Native
                     if (string.IsNullOrEmpty(chunk.MediaId) || cached.MediaId != chunk.MediaId || cached.Positions != chunk.Positions)
                         break;
 
-                    position += chunk.Positions;
+                    tokens += chunk.TokenCount;
+                    positions += chunk.Positions;
                     continue;
                 }
 
@@ -512,13 +778,31 @@ namespace TensorStack.LlamaCpp.Native
                     matched++;
                 }
 
-                position += matched;
+                tokens += matched;
+                positions += matched;
                 if (matched != cached.Tokens.Count || matched != chunk.Tokens.Length)
                 {
                     tokenOffset = matched;
                     break;
                 }
             }
+            return new PromptMatch(tokens, positions, chunkIndex, tokenOffset);
+        }
+
+
+        /// <summary>
+        /// Gets the position up to which the cached conversation matches the prompt and is still held in the memory.
+        /// </summary>
+        /// <param name="memory">The native memory.</param>
+        /// <param name="promptChunks">The prompt chunks.</param>
+        /// <param name="chunkIndex">The index of the first chunk to evaluate.</param>
+        /// <param name="tokenOffset">The offset of the first token to evaluate in that chunk.</param>
+        private int GetReusedPosition(nint memory, List<PromptChunk> promptChunks, out int chunkIndex, out int tokenOffset)
+        {
+            var match = GetPromptMatch(promptChunks);
+            var position = match.Positions;
+            chunkIndex = match.ChunkIndex;
+            tokenOffset = match.TokenOffset;
 
             // The whole prompt is cached, step back to its last chunk
             if (chunkIndex >= promptChunks.Count)
@@ -542,7 +826,8 @@ namespace TensorStack.LlamaCpp.Native
             if (position > 0)
             {
                 var minimumPosition = NativeApi.llama_memory_seq_pos_min(memory, SequenceId);
-                if (minimumPosition < 0 || minimumPosition > Math.Max(0, position - Math.Max(1, _slidingWindow)))
+                var maximumPosition = NativeApi.llama_memory_seq_pos_max(memory, SequenceId);
+                if (minimumPosition < 0 || minimumPosition > Math.Max(0, position - Math.Max(1, _slidingWindow)) || maximumPosition + 1 < position)
                     return chunkIndex = tokenOffset = 0;
             }
             return position;
@@ -614,8 +899,9 @@ namespace TensorStack.LlamaCpp.Native
             if (chain == nint.Zero)
                 throw new Exception("Failed to create llama.cpp sampler.");
 
-            if (options.RepetitionPenalty > 0 && options.RepetitionPenalty != 1f && options.RepetitionPenaltyRange != 0)
-                NativeApi.llama_sampler_chain_add(chain, NativeApi.llama_sampler_init_penalties(_vocabulary.TokenCount, options.RepetitionPenaltyRange, options.RepetitionPenalty, 0f, 0f));
+            var repetitionPenalty = options.RepetitionPenalty > 0 ? options.RepetitionPenalty : 1f;
+            if ((repetitionPenalty != 1f || options.PresencePenalty != 0f) && options.RepetitionPenaltyRange != 0)
+                NativeApi.llama_sampler_chain_add(chain, NativeApi.llama_sampler_init_penalties(_vocabulary.TokenCount, options.RepetitionPenaltyRange, repetitionPenalty, 0f, options.PresencePenalty));
 
             if (!options.IsSamplingEnabled || options.Temperature <= 0)
             {
@@ -799,7 +1085,8 @@ namespace TensorStack.LlamaCpp.Native
         /// <param name="options">The options.</param>
         /// <param name="model">The native model.</param>
         /// <param name="contextSize">The context size.</param>
-        private static LlamaContextSafeHandle CreateContext(LlamaCppOptions options, nint model, int contextSize)
+        /// <param name="isCacheOffloaded">if set to <c>true</c> the key/value cache is kept in device memory.</param>
+        private static LlamaContextSafeHandle CreateContext(LlamaCppOptions options, nint model, int contextSize, bool isCacheOffloaded)
         {
             var parameters = NativeApi.llama_context_default_params();
             parameters.ContextSize = (uint)contextSize;
@@ -807,7 +1094,7 @@ namespace TensorStack.LlamaCpp.Native
             parameters.MicroBatchSize = Math.Min(parameters.MicroBatchSize, parameters.BatchSize);
             parameters.FlashAttentionType = GetFlashAttention(options);
             parameters.TypeK = parameters.TypeV = GetCacheType(options.CacheType);
-            parameters.OffloadKqv = (byte)(options.IsCacheOffloadEnabled ? 1 : 0);
+            parameters.OffloadKqv = (byte)(isCacheOffloaded ? 1 : 0);
             parameters.AbortCallback = NativeApi.GetAbortCallback();
             parameters.NoPerformance = 1;
             parameters.SwaFull = 1; // Sliding window models keep the full cache so earlier turns can be reused
@@ -958,5 +1245,24 @@ namespace TensorStack.LlamaCpp.Native
         /// <param name="Positions">The number of context positions a media occupies.</param>
         /// <param name="Tokens">The text tokens.</param>
         private sealed record CachedChunk(bool IsMedia, string MediaId, int Positions, List<int> Tokens);
+
+
+        /// <summary>
+        /// The leading part of a prompt that matches the cached conversation.
+        /// </summary>
+        /// <param name="Tokens">The number of tokens that match.</param>
+        /// <param name="Positions">The number of context positions that match.</param>
+        /// <param name="ChunkIndex">The index of the first chunk that does not match completely.</param>
+        /// <param name="TokenOffset">The number of tokens of that chunk that match.</param>
+        private sealed record PromptMatch(int Tokens, int Positions, int ChunkIndex, int TokenOffset);
+
+
+        /// <summary>
+        /// The evaluated conversation copied out of a context.
+        /// </summary>
+        /// <param name="Data">The native buffer.</param>
+        /// <param name="Size">The size of the buffer in bytes.</param>
+        /// <param name="Positions">The number of context positions the state holds.</param>
+        private sealed record ContextState(nint Data, nuint Size, int Positions);
     }
 }

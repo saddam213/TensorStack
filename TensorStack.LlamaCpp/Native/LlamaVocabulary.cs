@@ -14,13 +14,13 @@ namespace TensorStack.LlamaCpp.Native
         internal const string ToolCallEnd = "\n</tool_call>\n";
         private static readonly char[] _sanitizeTrim = ['[', ']', '<', '>', '|'];
         // The Gemma string quote token is kept as text even when the model flags it as a control token, the formatter needs it to read string arguments
-        private static readonly (string Token, string Replacement)[] _replacements =
+        private static readonly TokenReplacement[] _replacements =
         [
-            ("<|tool_call>", ToolCallStart), ("<tool_call>", ToolCallStart),
-            ("<tool_call|>", ToolCallEnd), ("</tool_call>", ToolCallEnd),
-            ("<think>", ThinkStart), ("<|channel>", ThinkStart),
-            ("</think>", ThinkEnd), ("<channel|>", ThinkEnd),
-            ("<|\"|>", "<|\"|>")
+            new TokenReplacement("<|tool_call>", ToolCallStart), new TokenReplacement("<tool_call>", ToolCallStart),
+            new TokenReplacement("<tool_call|>", ToolCallEnd), new TokenReplacement("</tool_call>", ToolCallEnd),
+            new TokenReplacement("<think>", ThinkStart), new TokenReplacement("<|channel>", ThinkStart),
+            new TokenReplacement("</think>", ThinkEnd), new TokenReplacement("<channel|>", ThinkEnd),
+            new TokenReplacement("<|\"|>", "<|\"|>")
         ];
 
         private readonly nint _vocab;
@@ -147,7 +147,7 @@ namespace TensorStack.LlamaCpp.Native
 
 
         /// <summary>
-        /// Removes special tokens from message content so content can not alter the prompt structure, the token delimiters are stripped (e.g. &lt;|im_end|&gt; becomes im_end).
+        /// Removes special tokens from message content so content can not alter the prompt structure.
         /// </summary>
         /// <param name="content">The content.</param>
         public string Sanitize(string content)
@@ -246,7 +246,7 @@ namespace TensorStack.LlamaCpp.Native
 
 
         /// <summary>
-        /// Converts generated tokens to text, a character can span several tokens so incomplete characters are held until they are complete.
+        /// Converts generated tokens to text, incomplete characters are held until they are complete.
         /// </summary>
         internal sealed class TokenDecoder
         {
@@ -260,7 +260,7 @@ namespace TensorStack.LlamaCpp.Native
             /// Initializes a new instance of the <see cref="TokenDecoder"/> class.
             /// </summary>
             /// <param name="vocabulary">The vocabulary.</param>
-            /// <param name="parser">The response parser of the generation, null when the model writes the think and tool call tags.</param>
+            /// <param name="parser">The response parser of the generation, null when the model has none.</param>
             public TokenDecoder(LlamaVocabulary vocabulary, ResponseParser parser)
             {
                 _vocabulary = vocabulary;
@@ -269,7 +269,7 @@ namespace TensorStack.LlamaCpp.Native
 
 
             /// <summary>
-            /// Decodes the token, thinking and tool call tokens are normalized and all other control tokens are removed. With a response parser the marker tokens and the text are passed to the parser, which writes the normalized text.
+            /// Decodes the token to normalized text.
             /// </summary>
             /// <param name="token">The token.</param>
             /// <returns>The text, empty when the token has no visible text yet.</returns>
@@ -319,5 +319,13 @@ namespace TensorStack.LlamaCpp.Native
                 return charCount == 0 ? string.Empty : new string(_charBuffer, 0, charCount);
             }
         }
+
+
+        /// <summary>
+        /// A token and the text it is written as.
+        /// </summary>
+        /// <param name="Token">The token text.</param>
+        /// <param name="Replacement">The text that replaces it.</param>
+        private sealed record TokenReplacement(string Token, string Replacement);
     }
 }

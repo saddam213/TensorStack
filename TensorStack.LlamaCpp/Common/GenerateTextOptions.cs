@@ -9,7 +9,6 @@ namespace TensorStack.LlamaCpp.Common
         public string Prompt { get; set; }
         public List<ConversationMessage> Conversation { get; set; }
         public int MaxLength { get; set; } = 4096;
-        public int ContextSize { get; set; }
         public bool IsSamplingEnabled { get; set; } = true;
         public float Temperature { get; set; } = 0.7f;
         public int TopK { get; set; } = 20;
@@ -18,6 +17,7 @@ namespace TensorStack.LlamaCpp.Common
         public float TypicalP { get; set; } = 1f;
         public float RepetitionPenalty { get; set; } = 1f;
         public int RepetitionPenaltyRange { get; set; } = 64;
+        public float PresencePenalty { get; set; }
         public bool IsThinkingEnabled { get; set; }
         public string[] Tools { get; set; }
 

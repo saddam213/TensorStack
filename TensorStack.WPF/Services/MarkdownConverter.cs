@@ -149,8 +149,8 @@ namespace TensorStack.WPF.Services
         public static string BuildCleanHtml(string markdown)
         {
             var bodyContent = BuildBody(markdown, true);
-            if (bodyContent.Contains(ColorCodeBlockRenderer.Button))
-                bodyContent = bodyContent.Replace(ColorCodeBlockRenderer.Button, string.Empty);
+            if (bodyContent.Contains(ColorCodeBlockRenderer.Buttons))
+                bodyContent = bodyContent.Replace(ColorCodeBlockRenderer.Buttons, string.Empty);
 
             if (bodyContent.Contains(FileLinkRenderer.CardOpen))
                 bodyContent = _fileCardRegex.Replace(bodyContent, "${name}");
@@ -445,17 +445,20 @@ namespace TensorStack.WPF.Services
 
 
         /// <summary>
-        /// Gets the response text.
+        /// Gets the response text, the answer without the reasoning and tool calls before it. A response with tool calls holds a generation per round of the tool loop,
+        /// so the answer is the text after the last tool call without the reasoning of the round it was written in.
         /// </summary>
         /// <param name="content">The content.</param>
+        /// <param name="isConversation">if set to <c>true</c> the content is a conversation and the response is its last assistant message.</param>
         /// <param name="tagOpen">The tag open.</param>
         /// <param name="tagClose">The tag close.</param>
         /// <returns>System.String.</returns>
         public static string GetResponseText(string content, bool isConversation = false, string tagOpen = "<think>", string tagClose = "</think>")
         {
             if (isConversation)
-                content = StripToolCalls(GetLastMessage(content));
+                content = GetLastMessage(content);
 
+            content = StripToolCalls(content);
             if (string.IsNullOrEmpty(content))
                 return string.Empty;
 
@@ -463,9 +466,9 @@ namespace TensorStack.WPF.Services
             {
                 var start = content.IndexOf(tagClose, StringComparison.OrdinalIgnoreCase);
                 if (start > 0)
-                    return StripToolCalls(content[(start + tagClose.Length)..].Trim());
+                    return content[(start + tagClose.Length)..].Trim();
             }
-            return StripToolCalls(content);
+            return content;
         }
 
 
@@ -1008,15 +1011,16 @@ namespace TensorStack.WPF.Services
             _formatter = formatter;
         }
 
-        public const string Button = "<button class=\"copy-code\">📋</button>";
+        public static readonly string Buttons = $"<div class=\"code-actions\"><button class=\"code-action save-code\" title=\"{WebUtility.HtmlEncode(Default.SaveAs)}\">💾</button><button class=\"code-action copy-code\" title=\"{WebUtility.HtmlEncode(Default.Copy)}\">📋</button></div>";
 
         protected override void Write(HtmlRenderer renderer, CodeBlock block)
         {
             var codeContent = block.Lines.ToString();
+            var fileExtension = GetFileExtension(GetCodeBlockLanguage(block));
             var codeLanguage = IsInThinkBlock(block) ? null : GetCodeLanguage(block);
             if (codeLanguage == null)
             {
-                renderer.Write(FormatCodeSection($"<pre>{WebUtility.HtmlEncode(codeContent)}</pre>"));
+                renderer.Write(FormatCodeSection($"<pre>{WebUtility.HtmlEncode(codeContent)}</pre>", fileExtension));
                 return;
             }
 
@@ -1024,22 +1028,40 @@ namespace TensorStack.WPF.Services
             var codeSectionStart = formattedHtmlSpan.IndexOf("<pre>");
             var codeSectionEnd = formattedHtmlSpan.LastIndexOf("</pre>") + 6;
             if (codeSectionEnd > codeSectionStart)
-                formattedHtmlSpan = FormatCodeSection(formattedHtmlSpan[codeSectionStart..codeSectionEnd]);
+                formattedHtmlSpan = FormatCodeSection(formattedHtmlSpan[codeSectionStart..codeSectionEnd], fileExtension);
 
             renderer.Write(formattedHtmlSpan);
         }
 
 
-        private static string FormatCodeSection(ReadOnlySpan<char> codeContent)
+        /// <summary>
+        /// Formats a code section with its copy and save buttons.
+        /// </summary>
+        /// <param name="codeContent">The HTML of the code.</param>
+        /// <param name="fileExtension">The file extension the code is saved with.</param>
+        private static string FormatCodeSection(ReadOnlySpan<char> codeContent, string fileExtension)
         {
             return $$"""
-            <div class="copy-block">
+            <div class="copy-block" data-ext="{{fileExtension}}">
                 <div class="copy-content">
                     {{codeContent}}
                 </div>
-                {{Button}}
+                {{Buttons}}
             </div>
             """;
+        }
+
+
+        /// <summary>
+        /// Gets the file extension a code block is saved with from the language of its fence, a language that is not known is saved as text.
+        /// </summary>
+        /// <param name="language">The language of the fence.</param>
+        private static string GetFileExtension(string language)
+        {
+            if (!string.IsNullOrEmpty(language) && FileExtensions.TryGetValue(language, out var fileExtension))
+                return fileExtension;
+
+            return "txt";
         }
 
 
@@ -1105,6 +1127,69 @@ namespace TensorStack.WPF.Services
             {"bash", "powershell" },
             {"kotlin", "csharp" },
             {"rust", "cplusplus" }
+        };
+
+
+        /// <summary>
+        /// The file extension of each fence language
+        /// </summary>
+        private static readonly Dictionary<string, string> FileExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            {"bash", "sh" },
+            {"bat", "bat" },
+            {"batch", "bat" },
+            {"c", "c" },
+            {"c#", "cs" },
+            {"c++", "cpp" },
+            {"cmd", "bat" },
+            {"cpp", "cpp" },
+            {"cs", "cs" },
+            {"csharp", "cs" },
+            {"css", "css" },
+            {"csv", "csv" },
+            {"dart", "dart" },
+            {"diff", "diff" },
+            {"dockerfile", "dockerfile" },
+            {"fsharp", "fs" },
+            {"go", "go" },
+            {"haskell", "hs" },
+            {"html", "html" },
+            {"ini", "ini" },
+            {"java", "java" },
+            {"javascript", "js" },
+            {"js", "js" },
+            {"json", "json" },
+            {"jsx", "jsx" },
+            {"kotlin", "kt" },
+            {"latex", "tex" },
+            {"lua", "lua" },
+            {"markdown", "md" },
+            {"md", "md" },
+            {"perl", "pl" },
+            {"php", "php" },
+            {"powershell", "ps1" },
+            {"ps1", "ps1" },
+            {"py", "py" },
+            {"python", "py" },
+            {"r", "r" },
+            {"ruby", "rb" },
+            {"rust", "rs" },
+            {"scala", "scala" },
+            {"scss", "scss" },
+            {"sh", "sh" },
+            {"shell", "sh" },
+            {"sql", "sql" },
+            {"svg", "svg" },
+            {"swift", "swift" },
+            {"toml", "toml" },
+            {"ts", "ts" },
+            {"tsx", "tsx" },
+            {"typescript", "ts" },
+            {"vb", "vb" },
+            {"xaml", "xaml" },
+            {"xml", "xml" },
+            {"yaml", "yaml" },
+            {"yml", "yml" }
         };
     }
 

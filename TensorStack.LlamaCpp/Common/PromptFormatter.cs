@@ -12,7 +12,7 @@ using TensorStack.LlamaCpp.Native;
 namespace TensorStack.LlamaCpp.Common
 {
     /// <summary>
-    /// Formats a conversation into the prompt a model family was trained with. The prompt is rendered by the chat template of the family, a formatter turns the conversation into the messages its template reads and covers what a template does not: the stop tokens, the reserved tokens, the media markers and the tool calls the model writes.
+    /// Formats a conversation into the prompt a model family was trained with.
     /// </summary>
     internal abstract class PromptFormatter
     {
@@ -46,19 +46,19 @@ namespace TensorStack.LlamaCpp.Common
         public abstract IReadOnlyList<string> StopTokens { get; }
 
         /// <summary>
-        /// Gets the tokens of the prompt format, these are removed from message content so content can not alter the prompt structure.
+        /// Gets the tokens of the prompt format, these are removed from message content.
         /// </summary>
         public abstract IReadOnlyList<string> ReservedTokens { get; }
 
         /// <summary>
-        /// Converts a generated tool call to a JSON object with name and arguments. A generated tool call is held back until it is complete and then converted, so every model returns its tool calls in the same form.
+        /// Converts a generated tool call to a JSON object with name and arguments.
         /// </summary>
         /// <param name="toolCall">The text of the tool call as the model wrote it.</param>
         public abstract string NormalizeToolCall(string toolCall);
 
 
         /// <summary>
-        /// Creates the parser for the generated text of a model that marks its reasoning and tool calls with tokens of its own, <c>null</c> when the model writes the think and tool call tags.
+        /// Creates the parser for a model with its own reasoning and tool call tokens, <c>null</c> when it has none.
         /// </summary>
         public virtual ResponseParser CreateResponseParser()
         {
@@ -103,7 +103,7 @@ namespace TensorStack.LlamaCpp.Common
 
 
         /// <summary>
-        /// Creates the variables every chat template is rendered with: the messages, the tools and the request to end the prompt where the response starts. A formatter adds the options of its family, such as the thinking setting.
+        /// Creates the variables every chat template is rendered with.
         /// </summary>
         /// <param name="messages">The messages.</param>
         /// <param name="tools">The tools.</param>
@@ -119,7 +119,7 @@ namespace TensorStack.LlamaCpp.Common
 
 
         /// <summary>
-        /// Renders the prompt with the chat template of the family and replaces the placeholders the template wrote for the media parts with the media marker. Text of the conversation or the tools that reads like a placeholder is not media, it is kept as it is written.
+        /// Renders the prompt and replaces the media placeholders of the template with the media marker.
         /// </summary>
         /// <param name="context">The variables the template is rendered with.</param>
         /// <param name="placeholders">The placeholders of the template, the text it writes for an image or an audio part.</param>
@@ -143,7 +143,7 @@ namespace TensorStack.LlamaCpp.Common
         /// Creates the tools of the render context from their JSON schemas, none when there are no tools.
         /// </summary>
         /// <param name="tools">The tools, each an OpenAI style function JSON schema.</param>
-        /// <param name="isWrapped">if set to <c>true</c> a schema that is only the function is wrapped as a function tool, for templates that read the function of a tool.</param>
+        /// <param name="isWrapped">if set to <c>true</c> a schema that is only the function is wrapped as a function tool.</param>
         protected static JinjaValue CreateTools(IReadOnlyList<string> tools, bool isWrapped)
         {
             if (tools == null || tools.Count == 0)
@@ -184,7 +184,7 @@ namespace TensorStack.LlamaCpp.Common
 
 
         /// <summary>
-        /// Creates an assistant message: its response as the content, its reasoning (the text inside the think tags) as reasoning_content and its tool calls.
+        /// Creates an assistant message with its response, reasoning and tool calls.
         /// </summary>
         /// <param name="message">The message.</param>
         /// <param name="toolCalls">The tool calls of the conversation.</param>
@@ -204,7 +204,7 @@ namespace TensorStack.LlamaCpp.Common
 
 
         /// <summary>
-        /// Creates the content of a message with its media and records the media in prompt order, images precede the text and audios follow it. Media the template supports is passed as a content part and written by the template as a placeholder, see <see cref="Render"/>. Other media is written into the text as a media marker, so it is reported as not supported rather than left out.
+        /// Creates the content of a message with its media and records the media in prompt order.
         /// </summary>
         /// <param name="message">The message.</param>
         /// <param name="text">The text of the message.</param>
@@ -267,7 +267,7 @@ namespace TensorStack.LlamaCpp.Common
 
 
         /// <summary>
-        /// Creates the JSON object with name and arguments a generated tool call is converted to, characters are escaped only where JSON requires it.
+        /// Creates the JSON object with name and arguments a generated tool call is converted to.
         /// </summary>
         /// <param name="name">The function name.</param>
         /// <param name="arguments">The arguments.</param>
@@ -283,8 +283,7 @@ namespace TensorStack.LlamaCpp.Common
 
 
         /// <summary>
-        /// Converts a tool call written as an XML function with parameters to the JSON object with name and arguments. The parameter values are read as raw text so file content with markup or code is kept as written.
-        /// The parameters are read in the form the function tag is written in, &lt;parameter=name&gt; or &lt;parameter name="name"&gt;. Several functions in one tool call are returned as consecutive tool calls. A tool call that is already a JSON object is rewritten in the same compact form, any other text is returned as it is.
+        /// Converts a tool call written as an XML function with parameters to a JSON object.
         /// </summary>
         /// <param name="toolCall">The text of the tool call as the model wrote it.</param>
         protected static string NormalizeFunctionToolCall(string toolCall)
@@ -317,7 +316,7 @@ namespace TensorStack.LlamaCpp.Common
 
 
         /// <summary>
-        /// Rewrites a tool call written as a JSON object in the same compact form as the converted tool calls. Text that is not a JSON object with a name is returned as it is.
+        /// Rewrites a tool call written as a JSON object in the compact form of the converted tool calls.
         /// </summary>
         /// <param name="toolCall">The text of the tool call as the model wrote it.</param>
         private static string NormalizeJsonToolCall(string toolCall)
@@ -336,7 +335,7 @@ namespace TensorStack.LlamaCpp.Common
 
 
         /// <summary>
-        /// Reads a parameter value: a number, boolean, null, object or array when it is written as JSON, a string otherwise. Text in quotes is kept as it is written.
+        /// Reads a parameter value, a JSON value when it is written as one, otherwise a string.
         /// </summary>
         /// <param name="value">The value.</param>
         private static JsonNode ReadParameterValue(string value)
@@ -356,7 +355,7 @@ namespace TensorStack.LlamaCpp.Common
 
 
         /// <summary>
-        /// Marks the text in a value of the render context that reads like a media placeholder, so it is told apart from the placeholders the template writes.
+        /// Marks text in a render context value that reads like a media placeholder.
         /// </summary>
         /// <param name="value">The value, the items of a list and the values of a dictionary are marked in place.</param>
         /// <param name="placeholders">The placeholders of the template.</param>
@@ -418,7 +417,7 @@ namespace TensorStack.LlamaCpp.Common
     /// </summary>
     /// <param name="Prompt">The prompt, each media is represented by the media marker.</param>
     /// <param name="Media">The media in the order the markers appear in the prompt.</param>
-    /// <param name="ResponsePrefix">The text the response starts with when the prompt already opened it (e.g. the think tag), empty when the model generates the whole response.</param>
+    /// <param name="ResponsePrefix">The text the response starts with when the prompt already opened it.</param>
     internal sealed record PromptResult(string Prompt, IReadOnlyList<PromptMedia> Media, string ResponsePrefix = "");
 
 

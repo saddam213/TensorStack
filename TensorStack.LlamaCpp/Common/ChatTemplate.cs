@@ -6,7 +6,7 @@ using TensorStack.Common.Jinja;
 namespace TensorStack.LlamaCpp.Common
 {
     /// <summary>
-    /// The chat template of a model family, the Jinja file named after the template in the Models folder of the family. The files are built into the assembly under their file name, a template is parsed once when the model is loaded.
+    /// The chat template of a model family, a Jinja file built into the assembly.
     /// </summary>
     internal sealed class ChatTemplate
     {
@@ -45,7 +45,7 @@ namespace TensorStack.LlamaCpp.Common
         /// <summary>
         /// Renders the prompt.
         /// </summary>
-        /// <param name="context">The variables the template is rendered with: the messages, the tools and the options of the family.</param>
+        /// <param name="context">The variables the template is rendered with.</param>
         /// <exception cref="System.Exception">The template can not format the conversation.</exception>
         public string Render(IReadOnlyDictionary<string, JinjaValue> context)
         {

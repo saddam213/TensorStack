@@ -5,7 +5,7 @@ using TensorStack.LlamaCpp.Common;
 namespace TensorStack.LlamaCpp.Models
 {
     /// <summary>
-    /// Prompt formatter for the Qwen 3.x family (ChatML), the prompt is rendered by the chat template of the version: Qwen 3.0, 3.5, 3.6 or 3.8.
+    /// Prompt formatter for the Qwen 3.x family (ChatML).
     /// </summary>
     internal sealed class Qwen3Formatter : PromptFormatter
     {
@@ -31,7 +31,7 @@ namespace TensorStack.LlamaCpp.Models
         public override IReadOnlyList<string> StopTokens => _stopTokens;
 
         /// <summary>
-        /// Gets the tokens of the prompt format, these are removed from message content so content can not alter the prompt structure.
+        /// Gets the tokens of the prompt format, these are removed from message content.
         /// </summary>
         public override IReadOnlyList<string> ReservedTokens => _reservedTokens;
 
@@ -47,7 +47,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Formats the conversation. The Qwen 3.0 template reads message content as text only, its images are written as media markers in the text.
+        /// Formats the conversation.
         /// </summary>
         /// <param name="messages">The messages.</param>
         /// <param name="tools">The tools, each an OpenAI style function JSON schema.</param>

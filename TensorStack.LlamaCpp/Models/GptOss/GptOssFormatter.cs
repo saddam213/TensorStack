@@ -9,7 +9,7 @@ using TensorStack.LlamaCpp.Common;
 namespace TensorStack.LlamaCpp.Models
 {
     /// <summary>
-    /// Prompt formatter for OpenAI gpt-oss, the prompt is rendered by the gpt-oss chat template with one addition, the preamble of a tool call (the Harmony format: a system message with the reasoning effort, a developer message with the instructions and the tool functions as TypeScript types, and assistant messages on the analysis, commentary and final channels).
+    /// Prompt formatter for OpenAI gpt-oss (the Harmony format).
     /// </summary>
     internal sealed class GptOssFormatter : PromptFormatter
     {
@@ -38,14 +38,13 @@ namespace TensorStack.LlamaCpp.Models
         public override IReadOnlyList<string> StopTokens => _stopTokens;
 
         /// <summary>
-        /// Gets the tokens of the prompt format, these are removed from message content so content can not alter the prompt structure.
+        /// Gets the tokens of the prompt format, these are removed from message content.
         /// </summary>
         public override IReadOnlyList<string> ReservedTokens => _reservedTokens;
 
 
         /// <summary>
-        /// Formats the conversation, the prompt ends at the header of the assistant message so the model selects the channel.
-        /// gpt-oss is a text model and its template reads message content as text only, the media of a message is written as media markers in the text.
+        /// Formats the conversation.
         /// </summary>
         /// <param name="messages">The messages.</param>
         /// <param name="tools">The tools, each an OpenAI style function JSON schema.</param>
@@ -92,7 +91,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Converts a generated tool call, the function name on the first line and the JSON arguments after it, to a JSON object with name and arguments. Text that is not in that form is returned as it is.
+        /// Converts a generated tool call, a function name and JSON arguments, to a JSON object.
         /// </summary>
         /// <param name="toolCall">The text of the tool call as the parser wrote it.</param>
         public override string NormalizeToolCall(string toolCall)
@@ -114,13 +113,13 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Adds an assistant message in the form the template reads. The template takes one tool call per assistant message, so a message with tool calls is added as one message per call, each followed by the tool result that answers it. The first carries the reasoning as the analysis of the calls, or the response when the message has no reasoning. A response beside the reasoning is the preamble the model wrote to the user before its calls. A message without tool calls is the final answer, its reasoning is dropped.
+        /// Adds an assistant message in the form the template reads, one message for each tool call.
         /// </summary>
         /// <param name="items">The messages of the render context.</param>
         /// <param name="messages">The messages.</param>
         /// <param name="index">The index of the message.</param>
         /// <param name="toolCalls">The tool calls of the conversation.</param>
-        /// <returns>The index of the last message that was added, the tool results added with their calls are skipped.</returns>
+        /// <returns>The index of the last message that was added.</returns>
         private static int AddAssistant(List<JinjaValue> items, IReadOnlyList<ConversationMessage> messages, int index, PromptToolCalls toolCalls)
         {
             var message = messages[index];
@@ -152,7 +151,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Creates the tools of the render context, the template writes the description of every function so a function without one gets an empty description.
+        /// Creates the tools of the render context, a function without a description gets an empty one.
         /// </summary>
         /// <param name="tools">The tools, each an OpenAI style function JSON schema.</param>
         private static JinjaValue CreateFunctionTools(IReadOnlyList<string> tools)
@@ -172,7 +171,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Reads the channels of a generated response. The prompt ends at the header of the assistant message, so the response starts inside a header: the channel and the recipient up to the message token. The analysis channel is the reasoning, a message to a recipient is a tool call and every other message is the response.
+        /// Reads the channels of a generated response: reasoning, tool calls and the response.
         /// </summary>
         private sealed class Parser : ResponseParser
         {

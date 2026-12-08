@@ -5,7 +5,7 @@ using TensorStack.LlamaCpp.Common;
 namespace TensorStack.LlamaCpp.Models
 {
     /// <summary>
-    /// Prompt formatter for Qwen4, the prompt is rendered by the Qwen4 chat template (reasoning effort system turn, tool role turns, generation starts inside the think block).
+    /// Prompt formatter for Qwen4.
     /// </summary>
     internal sealed class Qwen4Formatter : PromptFormatter
     {
@@ -30,7 +30,7 @@ namespace TensorStack.LlamaCpp.Models
         public override IReadOnlyList<string> StopTokens => _stopTokens;
 
         /// <summary>
-        /// Gets the tokens of the prompt format, these are removed from message content so content can not alter the prompt structure.
+        /// Gets the tokens of the prompt format, these are removed from message content.
         /// </summary>
         public override IReadOnlyList<string> ReservedTokens => _reservedTokens;
 
@@ -46,7 +46,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Formats the conversation, the prompt ends inside the think block so the response is prefixed with the opening think tag when thinking is enabled. A system message without text is left out.
+        /// Formats the conversation.
         /// </summary>
         /// <param name="messages">The messages.</param>
         /// <param name="tools">The tools, each an OpenAI style function JSON schema.</param>

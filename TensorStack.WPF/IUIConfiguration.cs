@@ -3,7 +3,7 @@
     public interface IUIConfiguration
     {
         string DirectoryTemp { get; }
-        string DirectoryFiles { get; }
+        string DirectoryWorkspace { get; }
         double VolumeInput { get; set; }
         double VolumeOutput { get; set; }
         bool IsVolumeInputMute { get; set; }
@@ -22,7 +22,7 @@
     public record DefaultUIConfiguration : IUIConfiguration
     {
         public string DirectoryTemp { get; init; }
-        public string DirectoryFiles { get; init; }
+        public string DirectoryWorkspace { get; init; }
         public double VolumeInput { get; set; } = 0.1;
         public double VolumeOutput { get; set; } = 0.1;
         public bool IsVolumeInputMute { get; set; }

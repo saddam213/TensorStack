@@ -10,8 +10,7 @@ using System.Threading.Tasks;
 namespace TensorStack.LlamaCpp.Tools
 {
     /// <summary>
-    /// A tool the model can call. A tool gives its name, description and parameters, the schema the chat templates need is built from them, and runs a call in <see cref="ExecuteAsync"/>.
-    /// One instance takes every call, whatever a tool needs to run is given to its constructor.
+    /// A tool the model can call.
     /// </summary>
     public abstract class ToolBase
     {
@@ -47,12 +46,12 @@ namespace TensorStack.LlamaCpp.Tools
         public virtual IReadOnlyList<ToolParameter> Parameters => [];
 
         /// <summary>
-        /// Gets the other names a call of the tool is accepted by, when no tool has the name and only one tool has the alias.
+        /// Gets the other names a call of the tool is accepted by.
         /// </summary>
         public virtual IReadOnlyList<string> Aliases => [];
 
         /// <summary>
-        /// Gets the tool schema, an OpenAI style function schema built from the name, description, instructions and parameters. Override it for a tool that has its schema already.
+        /// Gets the tool schema, an OpenAI style function schema.
         /// </summary>
         public virtual string Schema => CreateSchema();
 

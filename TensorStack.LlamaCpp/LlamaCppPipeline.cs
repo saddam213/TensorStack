@@ -65,7 +65,7 @@ namespace TensorStack.LlamaCpp
         /// <summary>
         /// Gets the context size of the loaded model in tokens.
         /// </summary>
-        public int ContextSize => _llamaCppContext?.ContextSize ?? 0;
+        public int ContextSize => _llamaCppContext?.MaxContextSize ?? 0;
 
         /// <summary>
         /// Gets a value indicating whether the loaded model accepts image input.
@@ -88,7 +88,7 @@ namespace TensorStack.LlamaCpp
 
             var timestamp = Stopwatch.GetTimestamp();
             _llamaCppContext = new LlamaCppContext(options, OnNativeLogCallback);
-            _logger?.LogInformation("[llama.cpp] Model loaded, Model: {Description}, Context: {ContextSize}, Elapsed: {Elapsed:c}", _llamaCppContext.Description, _llamaCppContext.ContextSize, Stopwatch.GetElapsedTime(timestamp));
+            _logger?.LogInformation("[llama.cpp] Model loaded, Model: {Description}, Context: {ContextSize} of {MaxContextSize}, Elapsed: {Elapsed:c}", _llamaCppContext.Description, _llamaCppContext.ContextSize, _llamaCppContext.MaxContextSize, Stopwatch.GetElapsedTime(timestamp));
         }
 
 
@@ -108,7 +108,7 @@ namespace TensorStack.LlamaCpp
 
 
         /// <summary>
-        /// Generates text with the specified options, the generated tokens are reported to the progress callback as they are produced.
+        /// Generates text with the specified options.
         /// </summary>
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
@@ -125,7 +125,7 @@ namespace TensorStack.LlamaCpp
 
 
         /// <summary>
-        /// Generates text with the specified options, the generated tokens are reported to the progress callback as they are produced.
+        /// Generates text with the specified options.
         /// </summary>
         /// <param name="options">The options.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
@@ -185,7 +185,7 @@ namespace TensorStack.LlamaCpp
 
 
         /// <summary>
-        /// Called when text is generated.
+        /// Called when text is generated, reports the text and the context size as progress.
         /// </summary>
         /// <param name="text">The text.</param>
         /// <param name="tokenCount">The total token count.</param>
@@ -199,6 +199,9 @@ namespace TensorStack.LlamaCpp
                 ElapsedKey = "Token",
                 Message = text,
                 Value = tokenCount,
+                Maximum = _llamaCppContext.ContextSize,
+                BatchValue = _llamaCppContext.IsCacheOffloaded ? 0 : 1,
+                BatchMaximum = _llamaCppContext.MaxContextSize,
                 Elapsed = elapsed,
                 Timestamp = DateTime.UtcNow
             });

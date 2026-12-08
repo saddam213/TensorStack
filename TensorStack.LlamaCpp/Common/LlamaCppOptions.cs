@@ -8,7 +8,9 @@ namespace TensorStack.LlamaCpp.Common
         public int Device { get; set; }
         public string DeviceName { get; set; }
         public int GpuLayers { get; set; } = -1;
-        public int ContextSize { get; set; } = 16384;
+        public int ContextSize { get; set; }
+        public int InitialContextSize { get; set; } = 4096;
+        public int ContextGrowthSize { get; set; } = 4096;
         public int BatchSize { get; set; } = 2048;
         public int Threads { get; set; }
         public bool? IsFlashAttentionEnabled { get; set; }

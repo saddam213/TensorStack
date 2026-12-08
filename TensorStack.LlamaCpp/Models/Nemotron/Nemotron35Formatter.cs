@@ -6,7 +6,7 @@ using TensorStack.LlamaCpp.Common;
 namespace TensorStack.LlamaCpp.Models
 {
     /// <summary>
-    /// Prompt formatter for NVIDIA Nemotron 3.5 (Lightning and Bolt), the prompt is rendered by the Nemotron 3.5 Bolt chat template which renders text conversations the same as the Lightning one (ChatML with a system turn that is always written, the tool functions declared as XML, XML tool calls, generation starts inside the think block).
+    /// Prompt formatter for NVIDIA Nemotron 3.5 (Lightning and Bolt).
     /// </summary>
     internal sealed class Nemotron35Formatter : PromptFormatter
     {
@@ -29,7 +29,7 @@ namespace TensorStack.LlamaCpp.Models
         public override IReadOnlyList<string> StopTokens => _stopTokens;
 
         /// <summary>
-        /// Gets the tokens of the prompt format, these are removed from message content so content can not alter the prompt structure.
+        /// Gets the tokens of the prompt format, these are removed from message content.
         /// </summary>
         public override IReadOnlyList<string> ReservedTokens => _reservedTokens;
 
@@ -45,7 +45,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Formats the conversation, the prompt ends inside the think block so the response is prefixed with the opening think tag when thinking is enabled.
+        /// Formats the conversation.
         /// </summary>
         /// <param name="messages">The messages.</param>
         /// <param name="tools">The tools, each an OpenAI style function JSON schema.</param>
@@ -82,7 +82,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Gets the text of a user message with its media: the images before the text, numbered when there are several, and the audios after it. The media is written as media markers in the text rather than as content parts, the image placeholder of the template is plain text a message can contain.
+        /// Gets the text of a user message with its media written as media markers.
         /// </summary>
         /// <param name="message">The message.</param>
         /// <param name="media">The media.</param>

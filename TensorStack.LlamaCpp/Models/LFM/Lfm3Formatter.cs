@@ -5,7 +5,7 @@ using TensorStack.LlamaCpp.Common;
 namespace TensorStack.LlamaCpp.Models
 {
     /// <summary>
-    /// Prompt formatter for Liquid LFM3, the prompt is rendered by the LFM3 chat template (ChatML that starts with the begin token, the tool functions as JSON lines in the system turn, tool role turns, XML tool calls, generation starts inside the think block).
+    /// Prompt formatter for Liquid LFM3.
     /// </summary>
     internal sealed class Lfm3Formatter : PromptFormatter
     {
@@ -30,7 +30,7 @@ namespace TensorStack.LlamaCpp.Models
         public override IReadOnlyList<string> StopTokens => _stopTokens;
 
         /// <summary>
-        /// Gets the tokens of the prompt format, these are removed from message content so content can not alter the prompt structure.
+        /// Gets the tokens of the prompt format, these are removed from message content.
         /// </summary>
         public override IReadOnlyList<string> ReservedTokens => _reservedTokens;
 
@@ -46,7 +46,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Formats the conversation. The begin token is passed to the template as the tokenizer of the model does not add it, and the prompt ends inside the think block so the response is prefixed with the opening think tag when thinking is enabled.
+        /// Formats the conversation.
         /// </summary>
         /// <param name="messages">The messages.</param>
         /// <param name="tools">The tools, each an OpenAI style function JSON schema.</param>

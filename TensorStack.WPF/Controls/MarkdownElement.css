@@ -1,6 +1,6 @@
 html {
     background-color: #262626;
-    background-image: linear-gradient(to right, #222A31 0%, #262626 50%, #2A2E2A 100%);
+    background-image: linear-gradient(to right, #23292F 0%, #262626 50%, #2A2E2A 100%);
 }
 
 body {
@@ -198,11 +198,22 @@ pre {
     padding-right: 10px;
 }
 
-.copy-code {
+.code-actions {
     position: absolute;
     top: 4px;
     right: 4px;
     z-index: 1000;
+    display: flex;
+    gap: 4px;
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+
+    .copy-block:hover .code-actions, .copy-block:focus-within .code-actions {
+        opacity: 1;
+    }
+
+.code-action {
     background-color: rgba(255, 255, 255, 0.08);
     width: 24px;
     height: 24px;
@@ -218,7 +229,7 @@ pre {
     font-weight:700;
 }
 
-    .copy-code:hover {
+    .code-action:hover {
         background-color: rgba(255, 255, 255, 0.08);
         border-color: #2e90d7;
         opacity: 1;
@@ -578,7 +589,7 @@ plainText {
 /* Light Theme */
 html.theme-light {
     background-color: #F5F5F5;
-    background-image: linear-gradient(to right, #E8EEF1 0%, #F5F5F5 50%, #EBF1EA 100%);
+    background-image: linear-gradient(to right, #EBEFF2 0%, #F5F5F5 50%, #EBF1EA 100%);
 }
 
 html.theme-light, html.theme-light body {
@@ -644,13 +655,13 @@ html.theme-light pre code, html.theme-light pre span {
     background: none;
 }
 
-html.theme-light .copy-code, html.theme-light .copy-code:hover {
+html.theme-light .code-action, html.theme-light .code-action:hover {
     background-color: rgba(0, 0, 0, 0.04);
     border-color: #C8C8C8;
     color: #3A9A2E;
 }
 
-html.theme-light .copy-code:hover {
+html.theme-light .code-action:hover {
     border-color: #0d72ba;
 }
 

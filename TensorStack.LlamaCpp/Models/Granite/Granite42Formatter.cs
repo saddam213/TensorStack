@@ -5,7 +5,7 @@ using TensorStack.LlamaCpp.Common;
 namespace TensorStack.LlamaCpp.Models
 {
     /// <summary>
-    /// Prompt formatter for IBM Granite 4.2, the prompt is rendered by the granite-4.2 chat template (ChatML with a system turn that is always written, the tool functions as JSON lines, XML tool calls, generation starts inside the think block).
+    /// Prompt formatter for IBM Granite 4.2.
     /// </summary>
     internal sealed class Granite42Formatter : PromptFormatter
     {
@@ -28,7 +28,7 @@ namespace TensorStack.LlamaCpp.Models
         public override IReadOnlyList<string> StopTokens => _stopTokens;
 
         /// <summary>
-        /// Gets the tokens of the prompt format, these are removed from message content so content can not alter the prompt structure.
+        /// Gets the tokens of the prompt format, these are removed from message content.
         /// </summary>
         public override IReadOnlyList<string> ReservedTokens => _reservedTokens;
 
@@ -44,8 +44,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Formats the conversation, the prompt ends inside the think block so the response is prefixed with the opening think tag when thinking is enabled.
-        /// Granite is a text model and its template reads message content as text only, the media of a message is written as media markers in the text.
+        /// Formats the conversation.
         /// </summary>
         /// <param name="messages">The messages.</param>
         /// <param name="tools">The tools, each an OpenAI style function JSON schema.</param>

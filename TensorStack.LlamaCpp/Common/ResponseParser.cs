@@ -4,14 +4,14 @@ using TensorStack.LlamaCpp.Native;
 namespace TensorStack.LlamaCpp.Common
 {
     /// <summary>
-    /// Reads the generated text of a model that marks its reasoning and tool calls with tokens of its own, and writes them in the form every model is returned in: the think tags around the reasoning and the tool call tags around the text of each tool call. A parser is created for each generation.
+    /// Converts the reasoning and tool call tokens of a model to the think and tool call tags.
     /// </summary>
     internal abstract class ResponseParser
     {
         private ResponseBlock _block;
 
         /// <summary>
-        /// Gets the tokens the parser reads, a generated token in this list is passed to <see cref="OnMarker"/> and is not written as text.
+        /// Gets the tokens the parser reads, these are not written as text.
         /// </summary>
         public abstract IReadOnlyList<string> Markers { get; }
 
@@ -38,7 +38,7 @@ namespace TensorStack.LlamaCpp.Common
 
 
         /// <summary>
-        /// Closes the reasoning or the tool call that is still open when the generation ends. A tool call the model did not finish, cut off by the length limit, stays open so it is not taken for a complete call.
+        /// Closes the reasoning or the tool call that is still open when the generation ends.
         /// </summary>
         /// <param name="isStopped">if set to <c>true</c> the model ended the generation itself.</param>
         /// <returns>The text to output, empty when nothing is open.</returns>

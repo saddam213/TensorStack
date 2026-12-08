@@ -7,7 +7,7 @@ using TensorStack.LlamaCpp.Common;
 namespace TensorStack.LlamaCpp.Models
 {
     /// <summary>
-    /// Prompt formatter for Mistral Small 4, the prompt is rendered by the Mistral Small 4 chat template (a default system prompt with the date when the conversation has none, the tools and the reasoning effort in front of the first user message, instruction turns for the user and assistant turns that end with the end token). The BOS token is added by the tokenizer.
+    /// Prompt formatter for Mistral Small 4.
     /// </summary>
     internal sealed class Mistral4Formatter : PromptFormatter
     {
@@ -40,13 +40,13 @@ namespace TensorStack.LlamaCpp.Models
         public override IReadOnlyList<string> StopTokens => _stopTokens;
 
         /// <summary>
-        /// Gets the tokens of the prompt format, these are removed from message content so content can not alter the prompt structure.
+        /// Gets the tokens of the prompt format, these are removed from message content.
         /// </summary>
         public override IReadOnlyList<string> ReservedTokens => _reservedTokens;
 
 
         /// <summary>
-        /// Formats the conversation, the prompt ends after the last message so the model starts its turn. The template joins consecutive user messages and consecutive assistant messages into one turn.
+        /// Formats the conversation.
         /// </summary>
         /// <param name="messages">The messages.</param>
         /// <param name="tools">The tools, each an OpenAI style function JSON schema.</param>
@@ -94,7 +94,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Converts a generated tool call, the function name on the first line and the JSON arguments after it, to a JSON object with name and arguments. Text that is not in that form is returned as it is.
+        /// Converts a generated tool call, a function name and JSON arguments, to a JSON object.
         /// </summary>
         /// <param name="toolCall">The text of the tool call as the parser wrote it.</param>
         public override string NormalizeToolCall(string toolCall)
@@ -116,7 +116,7 @@ namespace TensorStack.LlamaCpp.Models
 
 
         /// <summary>
-        /// Reads the thinking and tool call tokens of a generated response. Text between the thinking tokens is the reasoning, each tool call token starts a tool call with the function name, the arguments token and the JSON arguments, and every other text is the response.
+        /// Reads the thinking and tool call tokens of a generated response.
         /// </summary>
         private sealed class Parser : ResponseParser
         {

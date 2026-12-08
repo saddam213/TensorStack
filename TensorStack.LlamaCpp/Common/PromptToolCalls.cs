@@ -5,7 +5,7 @@ using TensorStack.Common.Jinja;
 namespace TensorStack.LlamaCpp.Common
 {
     /// <summary>
-    /// Creates the tool calls and tool results of a conversation in the form chat templates read. Each call gets an id and each result the id and name of the call it answers, the calls of an assistant message are answered in order by the tool messages that follow it.
+    /// Creates the tool calls and tool results of a conversation in the form chat templates read.
     /// </summary>
     internal sealed class PromptToolCalls
     {
@@ -13,9 +13,9 @@ namespace TensorStack.LlamaCpp.Common
         private int _count;
 
         /// <summary>
-        /// Creates the tool calls of an assistant message, each with an id, the function type and the function with its name and its arguments as an object.
+        /// Creates the tool calls of an assistant message.
         /// </summary>
-        /// <param name="message">The message, each of its tool calls a JSON object with name and arguments or with a function that has them.</param>
+        /// <param name="message">The assistant message.</param>
         public List<JinjaValue> Create(ConversationMessage message)
         {
             var toolCalls = new List<JinjaValue>();
@@ -72,7 +72,7 @@ namespace TensorStack.LlamaCpp.Common
 
 
         /// <summary>
-        /// Gets the arguments of a tool call as an object. Arguments written as JSON text are parsed, anything that is not an object is a call without arguments.
+        /// Gets the arguments of a tool call as an object.
         /// </summary>
         /// <param name="arguments">The arguments.</param>
         private static JinjaValue GetArguments(JinjaValue arguments)
