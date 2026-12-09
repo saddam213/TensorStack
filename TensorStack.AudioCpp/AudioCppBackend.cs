@@ -267,22 +267,22 @@ namespace TensorStack.AudioCpp
                 VendorType.Nvidia => new BackendConfig
                 {
                     Name = "cuda",
-                    Version = "97",
+                    Version = "98",
                     Directory = "AudioCpp",
                     Requirements =
                     [
-                        "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.7/audio-v0.9.7-lib-windows-x64-cuda12.4.zip",
-                        "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.7/audio-v0.9.7-cudart-windows-x64-cuda12.4.zip"
+                        "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.8/audio-v0.9.8-lib-windows-x64-cuda12.4.zip",
+                        "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.8/audio-v0.9.8-cudart-windows-x64-cuda12.4.zip"
                     ]
                 },
                 _ => new BackendConfig
                 {
                     Name = "vulkan",
-                    Version = "97",
+                    Version = "98",
                     Directory = "AudioCpp",
                     Requirements =
                     [
-                        "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.7/audio-v0.9.7-lib-windows-x64-vulkan-portable.zip"
+                        "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.8/audio-v0.9.8-lib-windows-x64-vulkan-portable.zip"
                     ]
                 },
             };

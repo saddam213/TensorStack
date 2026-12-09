@@ -12,7 +12,7 @@ namespace TensorStack.AudioCpp.Native
     /// </summary>
     internal static unsafe partial class NativeApi
     {
-        internal const string LibraryVersion = "0.4.0"; // https://github.com/0xShug0/audio.cpp/blob/v0.9.7/include/audiocpp.h
+        internal const string LibraryVersion = "0.6.0"; // https://github.com/0xShug0/audio.cpp/blob/v0.9.8/include/audiocpp.h
         internal const string LibraryName = "audiocpp";
         private static nint _libraryHandle;
         private static BackendInfo _backendInfo;
