@@ -13,7 +13,7 @@ namespace TensorStack.StableDiffusionCpp.Native
 {
     public static unsafe partial class NativeApi
     {
-        public const string LibraryVersion = "c7e2aaa"; // https://github.com/leejet/stable-diffusion.cpp/blob/master-1198-c7e2aaa/include/stable-diffusion.h
+        public const string LibraryVersion = "1f84309"; // https://github.com/leejet/stable-diffusion.cpp/blob/master-1218-1f84309/include/stable-diffusion.h
         internal const string LibraryName = "stable-diffusion";
         internal const string LibraryNameGgml = "ggml";
         internal const string LibraryNameGgmlBase = "ggml-base";
@@ -660,7 +660,7 @@ namespace TensorStack.StableDiffusionCpp.Native
         // ============================================================
 
         [LibraryImport(LibraryName, EntryPoint = nameof(sd_set_log_callback))]
-        internal static partial void sd_set_log_callback(sd_log_cb_t sd_log_cb, void* data);
+        internal static partial void sd_set_log_callback(sd_log_cb_t sd_log_cb, void* data, [MarshalAs(UnmanagedType.I1)] bool use_output_thread);
 
         [LibraryImport(LibraryName, EntryPoint = nameof(sd_ctx_set_progress_callback))]
         internal static partial sd_status_t sd_ctx_set_progress_callback(sd_ctx_t* ctx, sd_generation_progress_cb_t callback, void* userdata, sd_progress_options_t* options);

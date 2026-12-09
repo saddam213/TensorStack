@@ -157,8 +157,8 @@ namespace TensorStack.StableDiffusionCpp.Native
             return managed switch
             {
                 LoraApplyType.Auto => "auto",
-                LoraApplyType.Immediately => "immediately",
-                LoraApplyType.AtRuntime => "at_runtime",
+                LoraApplyType.Immediately => "merge",
+                LoraApplyType.AtRuntime => "forward",
                 _ => null
             };
         }

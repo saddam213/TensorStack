@@ -377,7 +377,7 @@ namespace TensorStack.StableDiffusionCpp.Native
         /// </summary>
         private void InitializeCallbacks()
         {
-            NativeApi.sd_set_log_callback(_unmanagedLogCallback, null);
+            NativeApi.sd_set_log_callback(_unmanagedLogCallback, null, false);
         }
 
 
@@ -417,7 +417,7 @@ namespace TensorStack.StableDiffusionCpp.Native
         /// </summary>
         private void DisposeCallbacks()
         {
-            NativeApi.sd_set_log_callback(null, null);
+            NativeApi.sd_set_log_callback(null, null, false);
             if (_unmanagedGenerationCallback != null && _stableDiffusionHandle != null)
                 NativeApi.sd_ctx_set_progress_callback(_stableDiffusionHandle.GetContext(), null, null, null);
         }
