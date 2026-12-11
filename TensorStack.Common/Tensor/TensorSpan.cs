@@ -5,7 +5,7 @@ using System;
 namespace TensorStack.Common.Tensor
 {
     /// <summary>
-    /// TensorSpan for short lifespan operations (stack allocated)
+    /// TensorSpan for short lifespan operations, a view over a span of data and its dimensions
     /// </summary>
     /// <typeparam name="T"></typeparam>
     public readonly ref struct TensorSpan<T>
@@ -19,7 +19,6 @@ namespace TensorStack.Common.Tensor
         {
             Span = dataSpan;
             Dimensions = dimensions;
-            Strides = dimensions.GetStrides();
         }
 
         public TensorSpan(ReadOnlySpan<int> dimensions)
@@ -42,9 +41,9 @@ namespace TensorStack.Common.Tensor
         public long Length => Span.Length;
 
         /// <summary>
-        /// Gets the strides.
+        /// Gets the strides, computed from the dimensions on each call.
         /// </summary>
-        public ReadOnlySpan<int> Strides { get; }
+        public ReadOnlySpan<int> Strides => Dimensions.GetStrides();
 
         /// <summary>
         /// Gets the dimensions.
@@ -59,8 +58,8 @@ namespace TensorStack.Common.Tensor
         /// <returns>T.</returns>
         public T this[params ReadOnlySpan<int> indices]
         {
-            get { return GetValue(indices.GetIndex(Strides)); }
-            set { SetValue(indices.GetIndex(Strides), value); }
+            get { return Span[GetIndex(indices)]; }
+            set { Span[GetIndex(indices)] = value; }
         }
 
 
@@ -83,6 +82,38 @@ namespace TensorStack.Common.Tensor
         public void SetValue(int index, T value)
         {
             Span[index] = value;
+        }
+
+
+        /// <summary>
+        /// Gets the data index of the specified indices.
+        /// </summary>
+        /// <param name="indices">The indices.</param>
+        private int GetIndex(ReadOnlySpan<int> indices)
+        {
+            var index = 0;
+            var dimensions = Dimensions;
+            if (indices.Length == dimensions.Length)
+            {
+                for (int i = 0; i < indices.Length; i++)
+                {
+                    index = index * dimensions[i] + indices[i];
+                }
+                return index;
+            }
+
+            var stride = 1;
+            for (int i = dimensions.Length - 1; i >= indices.Length; i--)
+            {
+                stride *= dimensions[i];
+            }
+
+            for (int i = indices.Length - 1; i >= 0; i--)
+            {
+                index += stride * indices[i];
+                stride *= dimensions[i];
+            }
+            return index;
         }
 
     }

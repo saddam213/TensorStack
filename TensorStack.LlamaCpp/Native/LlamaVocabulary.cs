@@ -180,14 +180,14 @@ namespace TensorStack.LlamaCpp.Native
         /// <param name="index">The index.</param>
         private string FindSanitizeToken(string content, int index)
         {
+            var lookup = _sanitizeTokens.GetAlternateLookup<ReadOnlySpan<char>>();
             foreach (var length in _sanitizeLengths)
             {
                 if (index + length > content.Length)
                     continue;
 
-                var candidate = content.Substring(index, length);
-                if (_sanitizeTokens.Contains(candidate))
-                    return candidate;
+                if (lookup.TryGetValue(content.AsSpan(index, length), out var token))
+                    return token;
             }
             return null;
         }

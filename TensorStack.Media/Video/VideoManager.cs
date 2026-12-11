@@ -294,7 +294,9 @@ namespace TensorStack.Media.Video
                 var videoCropSize = GetCropVideoSize(widthOverride, heightOverride, videoNewSize, resizeMode);
                 var currentOutputIndex = startFrameIndex;
                 var lastReadRawFrame = -1;
+                var isResized = videoSize != videoNewSize;
                 using (var frame = new Mat())
+                using (var resized = new Mat())
                 {
                     while (true)
                     {
@@ -319,14 +321,14 @@ namespace TensorStack.Media.Video
                             if (frame.Empty())
                                 break;
 
-                            if (videoSize != videoNewSize)
-                                Cv2.Resize(frame, frame, videoNewSize);
+                            if (isResized)
+                                Cv2.Resize(frame, resized, videoNewSize);
                         }
 
                         if (frame.Empty())
                             break;
 
-                        yield return new VideoFrame(currentOutputIndex, frame.ToTensor(videoCropSize), targetFps);
+                        yield return new VideoFrame(currentOutputIndex, (isResized ? resized : frame).ToTensor(videoCropSize), targetFps);
                         currentOutputIndex++;
                     }
                 }
@@ -374,9 +376,15 @@ namespace TensorStack.Media.Video
                         if (frameCount >= (int)Math.Round(nextFrame))
                         {
                             if (videoSize != videoNewSize)
-                                Cv2.Resize(frame, frame, videoNewSize);
-
-                            frames.Add(frame.Clone());
+                            {
+                                var resized = new Mat();
+                                Cv2.Resize(frame, resized, videoNewSize);
+                                frames.Add(resized);
+                            }
+                            else
+                            {
+                                frames.Add(frame.Clone());
+                            }
                             nextFrame += frameStep;
                         }
                         frameCount++;
@@ -587,27 +595,29 @@ namespace TensorStack.Media.Video
                 height = cropHeight;
             }
 
-            var scale = 2.0f / 255.0f;
             var srcStride = matrix.Step();
-            var source = matrix.DataPointer;
-            var imageTensor = new ImageTensor(height, width);
-            var r = imageTensor.GetChannel(1);
-            var g = imageTensor.GetChannel(2);
-            var b = imageTensor.GetChannel(3);
-            var a = imageTensor.GetChannel(4);
-            for (int y = 0; y < height; y++)
+            var source = (nint)matrix.DataPointer;
+            var pixelCount = width * height;
+            var imageTensor = new ImageTensor(height, width, uninitialized: true);
+            var data = imageTensor.Memory;
+            Parallel.For(0, height, y =>
             {
+                var span = data.Span;
+                var r = span.Slice(0, pixelCount);
+                var g = span.Slice(pixelCount, pixelCount);
+                var b = span.Slice(pixelCount * 2, pixelCount);
+                var a = span.Slice(pixelCount * 3, pixelCount);
                 var dst = y * width;
-                var src = source + ((y + cropY) * srcStride) + (cropX * 3);
+                var src = (byte*)source + ((y + cropY) * srcStride) + (cropX * 3);
                 for (int x = 0; x < width; x++, dst++)
                 {
-                    b[dst] = src[0] * scale - 1.0f;
-                    g[dst] = src[1] * scale - 1.0f;
-                    r[dst] = src[2] * scale - 1.0f;
+                    b[dst] = src[0].NormalizeToFloat();
+                    g[dst] = src[1].NormalizeToFloat();
+                    r[dst] = src[2].NormalizeToFloat();
                     a[dst] = 1.0f;
                     src += 3;
                 }
-            }
+            });
             return imageTensor;
         }
 

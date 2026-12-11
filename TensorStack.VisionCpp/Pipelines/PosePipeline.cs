@@ -563,18 +563,19 @@ namespace TensorStack.VisionCpp.Pipelines
         /// </summary>
         /// <param name="bitmap">The bitmap.</param>
         /// <returns>ImageTensor.</returns>
-        private static ImageTensor CreateTensor(SKBitmap bitmap)
+        private static unsafe ImageTensor CreateTensor(SKBitmap bitmap)
         {
             var width = bitmap.Width;
             var height = bitmap.Height;
             var pixelCount = width * height;
             var rowBytes = bitmap.RowBytes;
-            var pixels = bitmap.GetPixelSpan();
-            var tensor = new ImageTensor(height, width);
-            var destination = tensor.Memory.Span;
-            for (int y = 0; y < height; y++)
+            var pixels = bitmap.GetPixels();
+            var tensor = new ImageTensor(height, width, uninitialized: true);
+            var data = tensor.Memory;
+            Parallel.For(0, height, y =>
             {
-                var row = pixels.Slice(y * rowBytes, width * 4);
+                var destination = data.Span;
+                var row = new ReadOnlySpan<byte>((byte*)pixels + (long)y * rowBytes, width * 4);
                 for (int x = 0; x < width; x++)
                 {
                     var alpha = row[x * 4 + 3];
@@ -582,11 +583,11 @@ namespace TensorStack.VisionCpp.Pipelines
                     for (int c = 0; c < 3; c++)
                     {
                         var value = alpha == 0 || alpha == 255 ? row[x * 4 + c] : Math.Min(255, row[x * 4 + c] * 255 / alpha);
-                        destination[c * pixelCount + index] = value / 255f * 2f - 1f;
+                        destination[c * pixelCount + index] = ((byte)value).NormalizeToFloat();
                     }
-                    destination[3 * pixelCount + index] = alpha / 255f * 2f - 1f;
+                    destination[3 * pixelCount + index] = alpha.NormalizeToFloat();
                 }
-            }
+            });
             return tensor;
         }
 

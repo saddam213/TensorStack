@@ -540,34 +540,43 @@ namespace TensorStack.StableDiffusionCpp.Native
 
             // StableDiffusion.cpp can injest 1,3 and 4 channel tensors depending on input type
             // images can be 3 or 4, masks are 1
-            var r = tensor.GetChannel(1);
-            var g = tensor.GetChannel(2);
-            var b = tensor.GetChannel(3);
-            var a = tensor.GetChannel(4);
-            if (channels == 1)
+            var source = tensor.Memory;
+            var destination = (nint)data;
+            Parallel.For(0, height, y =>
             {
-                for (int i = 0; i < channelSize; i++)
-                    data[i] = r[i].DenormalizeToByte();
-            }
-            else if (channels == 3)
-            {
-                for (int i = 0, dst = 0; i < channelSize; i++)
+                var span = source.Span;
+                var r = span.Slice(0, channelSize);
+                var g = span.Slice(channelSize, channelSize);
+                var b = span.Slice(channelSize * 2, channelSize);
+                var a = span.Slice(channelSize * 3, channelSize);
+                var rowStart = y * width;
+                var rowEnd = rowStart + width;
+                var dst = (byte*)destination + (long)rowStart * channels;
+                if (channels == 1)
                 {
-                    data[dst++] = r[i].DenormalizeToByte();
-                    data[dst++] = g[i].DenormalizeToByte();
-                    data[dst++] = b[i].DenormalizeToByte();
+                    for (int i = rowStart; i < rowEnd; i++)
+                        *dst++ = r[i].DenormalizeToByte();
                 }
-            }
-            else
-            {
-                for (int i = 0, dst = 0; i < channelSize; i++)
+                else if (channels == 3)
                 {
-                    data[dst++] = r[i].DenormalizeToByte();
-                    data[dst++] = g[i].DenormalizeToByte();
-                    data[dst++] = b[i].DenormalizeToByte();
-                    data[dst++] = a[i].DenormalizeToByte();
+                    for (int i = rowStart; i < rowEnd; i++)
+                    {
+                        *dst++ = r[i].DenormalizeToByte();
+                        *dst++ = g[i].DenormalizeToByte();
+                        *dst++ = b[i].DenormalizeToByte();
+                    }
                 }
-            }
+                else
+                {
+                    for (int i = rowStart; i < rowEnd; i++)
+                    {
+                        *dst++ = r[i].DenormalizeToByte();
+                        *dst++ = g[i].DenormalizeToByte();
+                        *dst++ = b[i].DenormalizeToByte();
+                        *dst++ = a[i].DenormalizeToByte();
+                    }
+                }
+            });
         }
 
 
@@ -583,44 +592,55 @@ namespace TensorStack.StableDiffusionCpp.Native
             var channelSize = checked(width * height);
 
             // TensorStack image tensors are strictly 4 channle RGBA
-            var tensor = new ImageTensor(height, width, 1f);
-            var r = tensor.GetChannel(1);
-            var g = tensor.GetChannel(2);
-            var b = tensor.GetChannel(3);
-            var a = tensor.GetChannel(4);
-            if (channels == 1)
-            {
-                for (int i = 0; i < channelSize; i++)
-                {
-                    var value = data[i].NormalizeToFloat();
-                    r[i] = value;
-                    g[i] = value;
-                    b[i] = value;
-                }
-            }
-            else if (channels == 3)
-            {
-                for (int i = 0, src = 0; i < channelSize; i++)
-                {
-                    r[i] = data[src++].NormalizeToFloat();
-                    g[i] = data[src++].NormalizeToFloat();
-                    b[i] = data[src++].NormalizeToFloat();
-                }
-            }
-            else if (channels == 4)
-            {
-                for (int i = 0, src = 0; i < channelSize; i++)
-                {
-                    r[i] = data[src++].NormalizeToFloat();
-                    g[i] = data[src++].NormalizeToFloat();
-                    b[i] = data[src++].NormalizeToFloat();
-                    a[i] = data[src++].NormalizeToFloat();
-                }
-            }
-            else
-            {
+            if (channels != 1 && channels != 3 && channels != 4)
                 throw new ArgumentOutOfRangeException(nameof(channels));
-            }
+
+            var tensor = new ImageTensor(height, width, uninitialized: true);
+            if (channels != 4)
+                tensor.GetChannel(4).Fill(1f);
+
+            var destination = tensor.Memory;
+            var source = (nint)data;
+            Parallel.For(0, height, y =>
+            {
+                var span = destination.Span;
+                var r = span.Slice(0, channelSize);
+                var g = span.Slice(channelSize, channelSize);
+                var b = span.Slice(channelSize * 2, channelSize);
+                var a = span.Slice(channelSize * 3, channelSize);
+                var rowStart = y * width;
+                var rowEnd = rowStart + width;
+                var src = (byte*)source + (long)rowStart * channels;
+                if (channels == 1)
+                {
+                    for (int i = rowStart; i < rowEnd; i++)
+                    {
+                        var value = (*src++).NormalizeToFloat();
+                        r[i] = value;
+                        g[i] = value;
+                        b[i] = value;
+                    }
+                }
+                else if (channels == 3)
+                {
+                    for (int i = rowStart; i < rowEnd; i++)
+                    {
+                        r[i] = (*src++).NormalizeToFloat();
+                        g[i] = (*src++).NormalizeToFloat();
+                        b[i] = (*src++).NormalizeToFloat();
+                    }
+                }
+                else
+                {
+                    for (int i = rowStart; i < rowEnd; i++)
+                    {
+                        r[i] = (*src++).NormalizeToFloat();
+                        g[i] = (*src++).NormalizeToFloat();
+                        b[i] = (*src++).NormalizeToFloat();
+                        a[i] = (*src++).NormalizeToFloat();
+                    }
+                }
+            });
             return tensor;
         }
 

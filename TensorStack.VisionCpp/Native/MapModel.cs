@@ -1,5 +1,6 @@
 ﻿using OpenCvSharp;
 using System;
+using System.Threading.Tasks;
 using TensorStack.Common;
 using TensorStack.Common.Tensor;
 using TensorStack.VisionCpp.Common;
@@ -99,35 +100,41 @@ namespace TensorStack.VisionCpp.Native
         {
             var width = image.Width;
             var height = image.Height;
-            var pixelCount = width * height;
-            var source = image.Span;
-            var gray = new byte[pixelCount];
-            for (int i = 0; i < pixelCount; i++)
-            {
-                var luminance = 0.299f * source[i] + 0.587f * source[pixelCount + i] + 0.114f * source[2 * pixelCount + i];
-                gray[i] = (byte)Math.Clamp((luminance + 1f) * 127.5f + 0.5f, 0f, 255f);
-            }
-
-            var result = new Tensor<float>([1, 1, height, width]);
-            var destination = result.Memory.Span;
+            var gray = GetGray(image);
             fixed (byte* grayPtr = gray)
             {
                 using (var input = Mat.FromPixelData(height, width, MatType.CV_8UC1, (nint)grayPtr, width))
                 using (var edges = new Mat())
                 {
                     Cv2.Canny(input, edges, _config.CannyLowThreshold, _config.CannyHighThreshold);
-                    for (int y = 0; y < height; y++)
-                    {
-                        var row = new ReadOnlySpan<byte>((byte*)edges.Ptr(y), width);
-                        var offset = y * width;
-                        for (int x = 0; x < width; x++)
-                        {
-                            destination[offset + x] = row[x] / 255f;
-                        }
-                    }
+                    return TensorHelper.ReadMap(edges.Data, edges.Step(), width, height);
                 }
             }
-            return result;
+        }
+
+
+        /// <summary>
+        /// Converts the image to 8 bit greyscale.
+        /// </summary>
+        /// <param name="image">The image.</param>
+        /// <returns>System.Byte[].</returns>
+        private static byte[] GetGray(ImageTensor image)
+        {
+            var width = image.Width;
+            var height = image.Height;
+            var pixelCount = width * height;
+            var data = image.Memory;
+            var gray = new byte[pixelCount];
+            Parallel.For(0, height, y =>
+            {
+                var source = data.Span;
+                for (int i = y * width; i < (y + 1) * width; i++)
+                {
+                    var luminance = 0.299f * source[i] + 0.587f * source[pixelCount + i] + 0.114f * source[2 * pixelCount + i];
+                    gray[i] = luminance.DenormalizeToByte();
+                }
+            });
+            return gray;
         }
     }
 }

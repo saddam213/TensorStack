@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Adam Clark. All rights reserved.
 // Licensed under the Apache 2.0 License.
 using TensorStack.Common.Tensor;
+using TensorPrimitives = System.Numerics.Tensors.TensorPrimitives;
 
 namespace TensorStack.Common.Vision
 {
@@ -32,14 +33,11 @@ namespace TensorStack.Common.Vision
         {
             options ??= new CLIPImageOptions();
             var resultTensor = input.ResizeImage(options.Width, options.Height, options.ResizeMode, options.ResizeMethod);
-            for (int x = 0; x < resultTensor.Width; x++)
+            for (int channel = 0; channel < 3; channel++)
             {
-                for (int y = 0; y < resultTensor.Height; y++)
-                {
-                    resultTensor[0, 0, y, x] = (resultTensor[0, 0, y, x] - options.Mean[0]) / options.StdDev[0];
-                    resultTensor[0, 1, y, x] = (resultTensor[0, 1, y, x] - options.Mean[1]) / options.StdDev[1];
-                    resultTensor[0, 2, y, x] = (resultTensor[0, 2, y, x] - options.Mean[2]) / options.StdDev[2];
-                }
+                var channelSpan = resultTensor.GetChannel(channel + 1);
+                TensorPrimitives.Subtract(channelSpan, options.Mean[channel], channelSpan);
+                TensorPrimitives.Divide(channelSpan, options.StdDev[channel], channelSpan);
             }
             return resultTensor;
         }

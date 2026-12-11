@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Adam Clark. All rights reserved.
 // Licensed under the Apache 2.0 License.
 using System;
+using System.Collections.Generic;
 
 namespace TensorStack.Common.Tensor
 {
@@ -43,7 +44,8 @@ namespace TensorStack.Common.Tensor
         public Tensor(ReadOnlySpan<int> dimensions, T fillWith)
             : this(dimensions)
         {
-            Fill(fillWith);
+            if (!EqualityComparer<T>.Default.Equals(fillWith, default))
+                Fill(fillWith);
         }
 
         /// <summary>
@@ -101,7 +103,7 @@ namespace TensorStack.Common.Tensor
         /// <returns>T.</returns>
         public T GetValue(int index)
         {
-            return Memory.Span[index];
+            return _memory.Span[index];
         }
 
 
@@ -112,7 +114,7 @@ namespace TensorStack.Common.Tensor
         /// <param name="value">The value.</param>
         public void SetValue(int index, T value)
         {
-            Memory.Span[index] = value;
+            _memory.Span[index] = value;
         }
 
 
@@ -122,10 +124,7 @@ namespace TensorStack.Common.Tensor
         /// <param name="value">The value.</param>
         public void Fill(T value)
         {
-            for (int i = 0; i < Length; i++)
-            {
-                SetValue(i, value);
-            }
+            _memory.Span.Fill(value);
         }
 
 
@@ -135,7 +134,9 @@ namespace TensorStack.Common.Tensor
         /// <returns>Tensor&lt;T&gt;.</returns>
         public Tensor<T> Clone()
         {
-            return new Tensor<T>(Memory.ToArray(), Dimensions.ToArray());
+            var buffer = GC.AllocateUninitializedArray<T>(_memory.Length);
+            _memory.Span.CopyTo(buffer);
+            return new Tensor<T>(buffer, _dimensions);
         }
 
 

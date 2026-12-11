@@ -108,16 +108,20 @@ namespace TensorStack.Common.Image
             int width = imageTensor.Dimensions[3];
             var tileShape = new[] { 1, channels, tileSize, tileSize };
             var tileSpan = new TensorSpan<float>(tileShape);
+            var source = imageTensor.Span;
+            var target = tileSpan.Span;
+            var copyWidth = Math.Clamp(width - posX, 0, tileSize);
             for (int c = 0; c < channels; c++)
             {
                 for (int y = 0; y < tileSize; y++)
                 {
                     int srcY = Math.Min(posY + y, height - 1);
-                    for (int x = 0; x < tileSize; x++)
-                    {
-                        int srcX = Math.Min(posX + x, width - 1);
-                        tileSpan[0, c, y, x] = imageTensor[0, c, srcY, srcX];
-                    }
+                    var sourceRow = source.Slice((c * height + srcY) * width, width);
+                    var targetRow = target.Slice((c * tileSize + y) * tileSize, tileSize);
+                    if (copyWidth > 0)
+                        sourceRow.Slice(posX, copyWidth).CopyTo(targetRow);
+
+                    targetRow.Slice(copyWidth).Fill(sourceRow[width - 1]);
                 }
             }
             return tileSpan;

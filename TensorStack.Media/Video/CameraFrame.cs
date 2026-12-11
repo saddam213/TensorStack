@@ -4,6 +4,7 @@ using OpenCvSharp;
 using System;
 using System.Buffers;
 using System.Threading;
+using System.Threading.Tasks;
 using TensorStack.Common;
 using TensorStack.Common.Tensor;
 
@@ -158,26 +159,27 @@ namespace TensorStack.Media.Video
         {
             var width = Width;
             var height = Height;
-            var source = Pixels;
-            var scale = 2.0f / 255.0f;
-            var imageTensor = new ImageTensor(height, width);
-            var r = imageTensor.GetChannel(1);
-            var g = imageTensor.GetChannel(2);
-            var b = imageTensor.GetChannel(3);
-            var a = imageTensor.GetChannel(4);
-            for (int y = 0; y < height; y++)
+            var pixelCount = width * height;
+            var imageTensor = new ImageTensor(height, width, uninitialized: true);
+            var data = imageTensor.Memory;
+            Parallel.For(0, height, y =>
             {
-                var row = source.Slice(y * width * BytesPerPixel, width * BytesPerPixel);
+                var span = data.Span;
+                var r = span.Slice(0, pixelCount);
+                var g = span.Slice(pixelCount, pixelCount);
+                var b = span.Slice(pixelCount * 2, pixelCount);
+                var a = span.Slice(pixelCount * 3, pixelCount);
+                var row = Pixels.Slice(y * width * BytesPerPixel, width * BytesPerPixel);
                 var destination = y * width;
                 for (int x = 0; x < width; x++, destination++)
                 {
                     var pixel = (isMirrored ? width - 1 - x : x) * BytesPerPixel;
-                    b[destination] = row[pixel] * scale - 1.0f;
-                    g[destination] = row[pixel + 1] * scale - 1.0f;
-                    r[destination] = row[pixel + 2] * scale - 1.0f;
+                    b[destination] = row[pixel].NormalizeToFloat();
+                    g[destination] = row[pixel + 1].NormalizeToFloat();
+                    r[destination] = row[pixel + 2].NormalizeToFloat();
                     a[destination] = 1.0f;
                 }
-            }
+            });
             return imageTensor;
         }
 

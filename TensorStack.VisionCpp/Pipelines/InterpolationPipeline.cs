@@ -21,6 +21,7 @@ namespace TensorStack.VisionCpp.Pipelines
           IPipelineStream<VideoFrame, InterpolationStreamOptions>
     {
         private readonly InterpolationConfig _config;
+        private readonly Dictionary<float, Tensor<float>> _timesteps = new Dictionary<float, Tensor<float>>();
         private NcnnNet _model;
         private SampleGrid _sampleGrid;
 
@@ -72,6 +73,7 @@ namespace TensorStack.VisionCpp.Pipelines
 
             var results = new ImageTensor[totalFrames];
             var previousFrame = default(ImageTensor);
+            var previousInput = default(Tensor<float>);
             var extraFramePositions = GetFlowEstimationKeyFrames(options.Video.FrameCount, options.Multiplier);
             await LoadAsync(cancellationToken);
             for (int i = 0; i < options.Video.Frames.Length; i++)
@@ -82,13 +84,15 @@ namespace TensorStack.VisionCpp.Pipelines
                     break;
 
                 long timestamp;
+                var currentInput = await CreatePaddedInputAsync(currentFrame, cancellationToken);
                 if (previousFrame != null)
                 {
+                    previousInput = await MatchPaddedInputAsync(previousInput, previousFrame, currentInput, cancellationToken);
                     var timesteps = GetTimesteps(i, options.Multiplier, extraFramePositions);
                     foreach (var timestep in timesteps)
                     {
                         timestamp = Stopwatch.GetTimestamp();
-                        var newFrame = await RunInterpolationAsync(currentFrame, previousFrame, timestep, cancellationToken);
+                        var newFrame = await RunInterpolationAsync(currentInput, previousInput, currentFrame.Width, currentFrame.Height, timestep, cancellationToken);
                         results[frameIndex] = newFrame;
                         frameIndex++;
 
@@ -97,7 +101,8 @@ namespace TensorStack.VisionCpp.Pipelines
                 }
 
                 timestamp = Stopwatch.GetTimestamp();
-                previousFrame = currentFrame.CloneAs();
+                previousFrame = currentFrame;
+                previousInput = currentInput;
                 results[frameIndex] = currentFrame;
                 frameIndex++;
 
@@ -121,6 +126,7 @@ namespace TensorStack.VisionCpp.Pipelines
             var totalFrames = options.FrameCount * options.Multiplier;
             var newFrameRate = options.FrameRate * options.Multiplier;
             var previousFrame = default(ImageTensor);
+            var previousInput = default(Tensor<float>);
             var extraFramePositions = GetFlowEstimationKeyFrames(options.FrameCount, options.Multiplier);
             await LoadAsync(cancellationToken);
             await foreach (var frame in options.Stream)
@@ -130,13 +136,15 @@ namespace TensorStack.VisionCpp.Pipelines
                     yield break;
 
                 long timestamp;
+                var currentInput = await CreatePaddedInputAsync(currentFrame, cancellationToken);
                 if (previousFrame != null)
                 {
+                    previousInput = await MatchPaddedInputAsync(previousInput, previousFrame, currentInput, cancellationToken);
                     var timesteps = GetTimesteps(sourceIndex, options.Multiplier, extraFramePositions);
                     foreach (var timestep in timesteps)
                     {
                         timestamp = Stopwatch.GetTimestamp();
-                        var newFrame = await RunInterpolationAsync(currentFrame, previousFrame, timestep, cancellationToken);
+                        var newFrame = await RunInterpolationAsync(currentInput, previousInput, currentFrame.Width, currentFrame.Height, timestep, cancellationToken);
                         yield return new VideoFrame(frameIndex, newFrame, newFrameRate);
                         frameIndex++;
 
@@ -145,7 +153,8 @@ namespace TensorStack.VisionCpp.Pipelines
                 }
 
                 timestamp = Stopwatch.GetTimestamp();
-                previousFrame = currentFrame.CloneAs();
+                previousFrame = currentFrame;
+                previousInput = currentInput;
                 yield return new VideoFrame(frameIndex, currentFrame, newFrameRate);
                 frameIndex++;
                 sourceIndex++;
@@ -163,6 +172,7 @@ namespace TensorStack.VisionCpp.Pipelines
             _model?.Dispose();
             _model = null;
             _sampleGrid = null;
+            _timesteps.Clear();
         }
 
 
@@ -173,58 +183,100 @@ namespace TensorStack.VisionCpp.Pipelines
         /// <param name="previousFrameTensor">The previous frame tensor.</param>
         /// <param name="timestep">The timestep.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        private Task<ImageTensor> RunInterpolationAsync(ImageTensor frameTensor, ImageTensor previousFrameTensor, float timestep, CancellationToken cancellationToken = default)
+        private Task<ImageTensor> RunInterpolationAsync(Tensor<float> currentInput, Tensor<float> previousInput, int width, int height, float timestep, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Task.Run(() => RunInterpolation(frameTensor, previousFrameTensor, timestep), cancellationToken);
+            return Task.Run(() => RunInterpolation(currentInput, previousInput, width, height, timestep), cancellationToken);
         }
 
 
         /// <summary>
         /// Run interpolation.
         /// </summary>
-        /// <param name="frameTensor">The frame tensor.</param>
-        /// <param name="previousFrameTensor">The previous frame tensor.</param>
+        /// <param name="currentInput">The padded input of the current frame.</param>
+        /// <param name="previousInput">The padded input of the previous frame.</param>
+        /// <param name="width">The frame width.</param>
+        /// <param name="height">The frame height.</param>
         /// <param name="timestep">The timestep.</param>
         /// <returns>ImageTensor.</returns>
-        private ImageTensor RunInterpolation(ImageTensor frameTensor, ImageTensor previousFrameTensor, float timestep)
+        private ImageTensor RunInterpolation(Tensor<float> currentInput, Tensor<float> previousInput, int width, int height, float timestep)
         {
-            var width = frameTensor.Width;
-            var height = frameTensor.Height;
-            var multiple = Math.Max(1, _config.SizeMultiple);
-            var paddedWidth = (width + multiple - 1) / multiple * multiple;
-            var paddedHeight = (height + multiple - 1) / multiple * multiple;
+            var paddedHeight = currentInput.Dimensions[2];
+            var paddedWidth = currentInput.Dimensions[3];
             if (_sampleGrid == null || _sampleGrid.Width != paddedWidth || _sampleGrid.Height != paddedHeight)
+            {
                 _sampleGrid = CreateSampleGrid(paddedWidth, paddedHeight);
+                _timesteps.Clear();
+            }
 
-            var timestepTensor = new Tensor<float>([1, 1, paddedHeight, paddedWidth], timestep);
+            if (!_timesteps.TryGetValue(timestep, out var timestepTensor))
+            {
+                timestepTensor = new Tensor<float>([1, 1, paddedHeight, paddedWidth], timestep);
+                _timesteps[timestep] = timestepTensor;
+            }
+
             var results = _model.Run(
             [
-                new NcnnInput("in0", CreatePaddedInput(previousFrameTensor, paddedWidth, paddedHeight)),
-                new NcnnInput("in1", CreatePaddedInput(frameTensor, paddedWidth, paddedHeight)),
+                new NcnnInput("in0", previousInput),
+                new NcnnInput("in1", currentInput),
                 new NcnnInput("in2", timestepTensor),
                 new NcnnInput("in3", _sampleGrid.Base),
                 new NcnnInput("in4", _sampleGrid.Scale)
             ], "out0");
 
-            var output = results[0].Span;
+            var output = results[0].Memory;
             var paddedSize = paddedWidth * paddedHeight;
             var pixelCount = width * height;
-            var resultTensor = new ImageTensor(height, width, 1f);
-            var destination = resultTensor.Memory.Span;
-            for (int c = 0; c < 3; c++)
+            var resultTensor = new ImageTensor(height, width, uninitialized: true);
+            resultTensor.GetChannel(4).Fill(1f);
+            var result = resultTensor.Memory;
+            Parallel.For(0, height, y =>
             {
-                for (int y = 0; y < height; y++)
+                var source = output.Span;
+                var destination = result.Span;
+                for (int c = 0; c < 3; c++)
                 {
-                    var sourceRow = output.Slice(c * paddedSize + y * paddedWidth, width);
+                    var sourceRow = source.Slice(c * paddedSize + y * paddedWidth, width);
                     var destinationRow = destination.Slice(c * pixelCount + y * width, width);
                     for (int x = 0; x < width; x++)
                     {
                         destinationRow[x] = Math.Clamp(sourceRow[x], 0f, 1f) * 2f - 1f;
                     }
                 }
-            }
+            });
             return resultTensor;
+        }
+
+
+        /// <summary>
+        /// Creates the padded model input of a frame on the thread pool.
+        /// </summary>
+        /// <param name="image">The image.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        private Task<Tensor<float>> CreatePaddedInputAsync(ImageTensor image, CancellationToken cancellationToken)
+        {
+            var multiple = Math.Max(1, _config.SizeMultiple);
+            var paddedWidth = (image.Width + multiple - 1) / multiple * multiple;
+            var paddedHeight = (image.Height + multiple - 1) / multiple * multiple;
+            return Task.Run(() => CreatePaddedInput(image, paddedWidth, paddedHeight), cancellationToken);
+        }
+
+
+        /// <summary>
+        /// Gets the previous frame input at the padded size of the current frame, rebuilt only when the frame size changed.
+        /// </summary>
+        /// <param name="previousInput">The padded input of the previous frame.</param>
+        /// <param name="previousFrame">The previous frame.</param>
+        /// <param name="currentInput">The padded input of the current frame.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        private static Task<Tensor<float>> MatchPaddedInputAsync(Tensor<float> previousInput, ImageTensor previousFrame, Tensor<float> currentInput, CancellationToken cancellationToken)
+        {
+            var paddedHeight = currentInput.Dimensions[2];
+            var paddedWidth = currentInput.Dimensions[3];
+            if (previousInput.Dimensions[2] == paddedHeight && previousInput.Dimensions[3] == paddedWidth)
+                return Task.FromResult(previousInput);
+
+            return Task.Run(() => CreatePaddedInput(previousFrame, paddedWidth, paddedHeight), cancellationToken);
         }
 
 
@@ -241,21 +293,23 @@ namespace TensorStack.VisionCpp.Pipelines
             var height = image.Height;
             var pixelCount = width * height;
             var paddedSize = paddedWidth * paddedHeight;
-            var source = image.Span;
-            var result = new Tensor<float>([1, 3, paddedHeight, paddedWidth]);
-            var destination = result.Memory.Span;
-            for (int c = 0; c < 3; c++)
+            var source = image.Memory;
+            var result = new Tensor<float>(GC.AllocateUninitializedArray<float>(paddedSize * 3), [1, 3, paddedHeight, paddedWidth]);
+            var destination = result.Memory;
+            Parallel.For(0, paddedHeight, y =>
             {
-                for (int y = 0; y < paddedHeight; y++)
+                var sourceSpan = source.Span;
+                var destinationSpan = destination.Span;
+                for (int c = 0; c < 3; c++)
                 {
-                    var sourceRow = source.Slice(c * pixelCount + Math.Min(y, height - 1) * width, width);
-                    var destinationRow = destination.Slice(c * paddedSize + y * paddedWidth, paddedWidth);
+                    var sourceRow = sourceSpan.Slice(c * pixelCount + Math.Min(y, height - 1) * width, width);
+                    var destinationRow = destinationSpan.Slice(c * paddedSize + y * paddedWidth, paddedWidth);
                     for (int x = 0; x < paddedWidth; x++)
                     {
                         destinationRow[x] = (sourceRow[Math.Min(x, width - 1)] + 1f) * 0.5f;
                     }
                 }
-            }
+            });
             return result;
         }
 

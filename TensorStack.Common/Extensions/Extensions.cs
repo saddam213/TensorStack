@@ -11,6 +11,8 @@ namespace TensorStack.Common
 {
     public static class Extensions
     {
+        private static readonly float[] _normalizedBytes = CreateNormalizedBytes();
+
         /// <summary>
         /// Converts to long.
         /// </summary>
@@ -199,7 +201,22 @@ namespace TensorStack.Common
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static float NormalizeToFloat(this byte value)
         {
-            return (value / 255.0f) * 2.0f - 1.0f;
+            return _normalizedBytes[value];
+        }
+
+
+        /// <summary>
+        /// Creates the normalized float value of every byte.
+        /// </summary>
+        /// <returns>System.Single[].</returns>
+        private static float[] CreateNormalizedBytes()
+        {
+            var values = new float[256];
+            for (int i = 0; i < values.Length; i++)
+            {
+                values[i] = (i / 255.0f) * 2.0f - 1.0f;
+            }
+            return values;
         }
 
 
@@ -211,7 +228,7 @@ namespace TensorStack.Common
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static byte DenormalizeToByte(this float value)
         {
-            return (byte)Math.Round(Math.Clamp((value / 2.0 + 0.5) * 255.0, 0.0, 255.0));
+            return (byte)Math.Round(Math.Clamp((value * 0.5 + 0.5) * 255.0, 0.0, 255.0));
         }
     }
 }

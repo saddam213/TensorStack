@@ -320,11 +320,11 @@ namespace TensorStack.Common
         /// <param name="maxValue">The maximum value.</param>
         public static Tensor<float> ClipTo(this Tensor<float> tensor, float minValue, float maxValue)
         {
+            if (minValue > maxValue)
+                throw new ArgumentException("Minimum value cannot be greater than the maximum value", nameof(minValue));
+
             var clipTensor = new Tensor<float>(tensor.Dimensions);
-            for (int i = 0; i < tensor.Length; i++)
-            {
-                clipTensor.SetValue(i, Math.Clamp(tensor.Memory.Span[i], minValue, maxValue));
-            }
+            TensorPrimitives.Clamp(tensor.Span, minValue, maxValue, clipTensor.Memory.Span);
             return clipTensor;
         }
 
@@ -496,32 +496,29 @@ namespace TensorStack.Common
             var dimensions = tensor.Dimensions.ToArray();
             var newDimensions = permutation.Select(i => dimensions[i]).ToArray();
             var resultTensor = new Tensor<T>(newDimensions);
-            var originalIndex = new int[dimensions.Length];
-            var permutedIndex = new int[newDimensions.Length];
-
-            for (int i = 0; i < tensor.Length; i++)
+            var newStrides = resultTensor.Strides;
+            var steps = new int[dimensions.Length];
+            for (int j = 0; j < permutation.Length; j++)
             {
-                int remaining = i;
-                for (int j = dimensions.Length - 1; j >= 0; j--)
-                {
-                    originalIndex[j] = remaining % dimensions[j];
-                    remaining /= dimensions[j];
-                }
+                steps[permutation[j]] += newStrides[j];
+            }
 
-                for (int j = 0; j < newDimensions.Length; j++)
+            var source = tensor.Memory.Span;
+            var target = resultTensor.Memory.Span;
+            var index = new int[dimensions.Length];
+            var targetIndex = 0;
+            for (int i = 0; i < source.Length; i++)
+            {
+                target[targetIndex] = source[i];
+                for (int axis = dimensions.Length - 1; axis >= 0; axis--)
                 {
-                    permutedIndex[j] = originalIndex[permutation[j]];
-                }
+                    targetIndex += steps[axis];
+                    if (++index[axis] < dimensions[axis])
+                        break;
 
-                var multiplier = 1;
-                var permutedFlatIndex = 0;
-                for (int j = newDimensions.Length - 1; j >= 0; j--)
-                {
-                    permutedFlatIndex += permutedIndex[j] * multiplier;
-                    multiplier *= newDimensions[j];
+                    targetIndex -= steps[axis] * dimensions[axis];
+                    index[axis] = 0;
                 }
-
-                resultTensor.Memory.Span[permutedFlatIndex] = tensor.Memory.Span[i];
             }
             return resultTensor;
         }
@@ -594,25 +591,18 @@ namespace TensorStack.Common
             var dimensions = tensor1.Dimensions.ToArray();
             dimensions[^1] += padLength;
             var concatenatedTensor = new Tensor<float>(dimensions);
-
-            if (tensor1.Dimensions.Length == 2)
-            {
-                for (int i = 0; i < tensor1.Dimensions[0]; i++)
-                    for (int j = 0; j < tensor1.Dimensions[1]; j++)
-                        concatenatedTensor[i, j] = tensor1[i, j];
-            }
-            else if (tensor1.Dimensions.Length == 3)
-            {
-                for (int i = 0; i < tensor1.Dimensions[0]; i++)
-                    for (int j = 0; j < tensor1.Dimensions[1]; j++)
-                        for (int k = 0; k < tensor1.Dimensions[2]; k++)
-                            concatenatedTensor[i, j, k] = tensor1[i, j, k];
-            }
-            else
-            {
+            if (tensor1.Dimensions.Length != 2 && tensor1.Dimensions.Length != 3)
                 throw new ArgumentException("Rank 2 or 3 currently supported");
-            }
 
+            var rowLength = tensor1.Dimensions[^1];
+            var paddedLength = dimensions[^1];
+            var rows = (int)tensor1.Dimensions[..^1].GetProduct();
+            var source = tensor1.Span;
+            var target = concatenatedTensor.Memory.Span;
+            for (int row = 0; row < rows; row++)
+            {
+                source.Slice(row * rowLength, rowLength).CopyTo(target.Slice(row * paddedLength, paddedLength));
+            }
             return concatenatedTensor;
         }
 
@@ -627,14 +617,15 @@ namespace TensorStack.Common
         public static Tensor<float> NextTensor(this Random random, ReadOnlySpan<int> dimensions, float initialvalue = 1f)
         {
             var latents = new Tensor<float>(dimensions);
-            for (int i = 0; i < latents.Length; i++)
+            var values = latents.Memory.Span;
+            for (int i = 0; i < values.Length; i++)
             {
                 var u1 = 1f - random.NextSingle(); // (0, 1], Log(0) would be infinite
                 var u2 = random.NextSingle();
                 var radius = MathF.Sqrt(-2.0f * MathF.Log(u1));
                 var theta = 2.0f * MathF.PI * u2;
                 var standardNormalRand = radius * MathF.Cos(theta);
-                latents.SetValue(i, standardNormalRand * initialvalue);
+                values[i] = standardNormalRand * initialvalue;
             }
             return latents;
         }
@@ -747,10 +738,9 @@ namespace TensorStack.Common
         /// <param name="span">The span.</param>
         private static void NormalizeZeroOne(this Span<float> span)
         {
-            for (int i = 0; i < span.Length; i++)
-            {
-                span[i] = Math.Clamp(span[i] / 2f + 0.5f, 0f, 1f);
-            }
+            TensorPrimitives.Divide(span, 2f, span);
+            TensorPrimitives.Add(span, 0.5f, span);
+            TensorPrimitives.Clamp(span, 0f, 1f, span);
         }
 
 
@@ -760,10 +750,9 @@ namespace TensorStack.Common
         /// <param name="span">The span.</param>
         private static void NormalizeOneOne(this Span<float> span)
         {
-            for (int i = 0; i < span.Length; i++)
-            {
-                span[i] = Math.Clamp(2f * span[i] - 1f, -1f, 1f);
-            }
+            TensorPrimitives.Multiply(span, 2f, span);
+            TensorPrimitives.Subtract(span, 1f, span);
+            TensorPrimitives.Clamp(span, -1f, 1f, span);
         }
 
 
@@ -790,10 +779,9 @@ namespace TensorStack.Common
                 return values;
             }
 
-            for (int i = 0; i < values.Length; i++)
-            {
-                values[i] = Math.Clamp((values[i] - min) / range, 0f, 1f);
-            }
+            TensorPrimitives.Subtract(values, min, values);
+            TensorPrimitives.Divide(values, range, values);
+            TensorPrimitives.Clamp(values, 0f, 1f, values);
             return values;
         }
 
@@ -886,47 +874,10 @@ namespace TensorStack.Common
             var dimensions = tensor1.Dimensions.ToArray();
             dimensions[1] += tensor2.Dimensions[1];
             var concatenatedTensor = new Tensor<T>(dimensions);
-
-            if (tensor1.Dimensions.Length == 2)
-            {
-                for (int i = 0; i < tensor1.Dimensions[0]; i++)
-                    for (int j = 0; j < tensor1.Dimensions[1]; j++)
-                        concatenatedTensor[i, j] = tensor1[i, j];
-
-                for (int i = 0; i < tensor1.Dimensions[0]; i++)
-                    for (int j = 0; j < tensor2.Dimensions[1]; j++)
-                        concatenatedTensor[i, j + tensor1.Dimensions[1]] = tensor2[i, j];
-            }
-            else if (tensor1.Dimensions.Length == 3)
-            {
-                for (int i = 0; i < tensor1.Dimensions[0]; i++)
-                    for (int j = 0; j < tensor1.Dimensions[1]; j++)
-                        for (int k = 0; k < tensor1.Dimensions[2]; k++)
-                            concatenatedTensor[i, j, k] = tensor1[i, j, k];
-
-                for (int i = 0; i < tensor2.Dimensions[0]; i++)
-                    for (int j = 0; j < tensor2.Dimensions[1]; j++)
-                        for (int k = 0; k < tensor2.Dimensions[2]; k++)
-                            concatenatedTensor[i, j + tensor1.Dimensions[1], k] = tensor2[i, j, k];
-            }
-            else if (tensor1.Dimensions.Length == 4)
-            {
-                for (int i = 0; i < tensor1.Dimensions[0]; i++)
-                    for (int j = 0; j < tensor1.Dimensions[1]; j++)
-                        for (int k = 0; k < tensor1.Dimensions[2]; k++)
-                            for (int l = 0; l < tensor1.Dimensions[3]; l++)
-                                concatenatedTensor[i, j, k, l] = tensor1[i, j, k, l];
-
-                for (int i = 0; i < tensor2.Dimensions[0]; i++)
-                    for (int j = 0; j < tensor2.Dimensions[1]; j++)
-                        for (int k = 0; k < tensor2.Dimensions[2]; k++)
-                            for (int l = 0; l < tensor2.Dimensions[3]; l++)
-                                concatenatedTensor[i, j + tensor1.Dimensions[1], k, l] = tensor2[i, j, k, l];
-            }
-            else
-            {
+            if (tensor1.Dimensions.Length < 2 || tensor1.Dimensions.Length > 4)
                 throw new ArgumentException("Length 2, 3 or 4 currently supported");
-            }
+
+            CopyBlocks(tensor1, tensor2, concatenatedTensor, 1);
             return concatenatedTensor;
         }
 
@@ -943,18 +894,33 @@ namespace TensorStack.Common
             var dimensions = tensor1.Dimensions.ToArray();
             dimensions[2] += tensor2.Dimensions[2];
             var concatenatedTensor = new Tensor<T>(dimensions);
-
-            for (int i = 0; i < dimensions[0]; i++)
-                for (int j = 0; j < dimensions[1]; j++)
-                    for (int k = 0; k < tensor1.Dimensions[2]; k++)
-                        concatenatedTensor[i, j, k] = tensor1[i, j, k];
-
-            for (int i = 0; i < dimensions[0]; i++)
-                for (int j = 0; j < dimensions[1]; j++)
-                    for (int k = 0; k < tensor2.Dimensions[2]; k++)
-                        concatenatedTensor[i, j, k + tensor1.Dimensions[2]] = tensor2[i, j, k];
-
+            CopyBlocks(tensor1, tensor2, concatenatedTensor, 2);
             return concatenatedTensor;
+        }
+
+
+        /// <summary>
+        /// Copies the blocks of both tensors along the axis into the concatenated tensor.
+        /// </summary>
+        /// <typeparam name="T"></typeparam>
+        /// <param name="tensor1">The tensor1.</param>
+        /// <param name="tensor2">The tensor2.</param>
+        /// <param name="concatenatedTensor">The concatenated tensor.</param>
+        /// <param name="axis">The axis.</param>
+        private static void CopyBlocks<T>(Tensor<T> tensor1, Tensor<T> tensor2, Tensor<T> concatenatedTensor, int axis)
+        {
+            var blocks = (int)tensor1.Dimensions[..axis].GetProduct();
+            var length1 = (int)tensor1.Dimensions.GetProduct(axis);
+            var length2 = (int)tensor2.Dimensions.GetProduct(axis);
+            var source1 = tensor1.Span;
+            var source2 = tensor2.Span;
+            var target = concatenatedTensor.Memory.Span;
+            for (int i = 0; i < blocks; i++)
+            {
+                var block = target.Slice(i * (length1 + length2), length1 + length2);
+                source1.Slice(i * length1, length1).CopyTo(block);
+                source2.Slice(i * length2, length2).CopyTo(block.Slice(length1));
+            }
         }
 
 
@@ -987,8 +953,7 @@ namespace TensorStack.Common
         /// <param name="tensor">The tensor.</param>
         public static Tensor<float> Invert(this Tensor<float> tensor)
         {
-            for (int j = 0; j < tensor.Length; j++)
-                tensor.SetValue(j, -tensor.GetValue(j));
+            TensorPrimitives.Negate(tensor.Span, tensor.Memory.Span);
             return tensor;
         }
 
@@ -1144,43 +1109,54 @@ namespace TensorStack.Common
             var sourceWidth = sourceImage.Dimensions[3];
             var cropSize = GetCropCoordinates(sourceHeight, sourceWidth, targetHeight, targetWidth, resizeMode);
             var destination = new Tensor<float>([1, channels, targetHeight, targetWidth]);
-            if (resizeMode == ResizeMode.LetterBox)
-                destination.Fill(0f);
 
             // Align corners, a single row/column samples the first source pixel
             var scaleY = cropSize.MaxY > 1 ? (float)(sourceHeight - 1) / (cropSize.MaxY - 1) : 0f;
-            var sclaeX = cropSize.MaxX > 1 ? (float)(sourceWidth - 1) / (cropSize.MaxX - 1) : 0f;
-            Parallel.For(0, cropSize.MaxY, h =>
+            var scaleX = cropSize.MaxX > 1 ? (float)(sourceWidth - 1) / (cropSize.MaxX - 1) : 0f;
+
+            var startX = Math.Max(cropSize.MinX, 0);
+            var startY = Math.Max(cropSize.MinY, 0);
+            var columns = Math.Max(Math.Min(cropSize.MaxX, cropSize.MinX + targetWidth) - startX, 0);
+            var rows = Math.Max(Math.Min(cropSize.MaxY, cropSize.MinY + targetHeight) - startY, 0);
+            var x0 = new int[columns];
+            var x1 = new int[columns];
+            var dx = new float[columns];
+            var dxInverse = new float[columns];
+            for (int i = 0; i < columns; i++)
             {
+                var x = (startX + i) * scaleX;
+                x0[i] = (int)Math.Floor(x);
+                x1[i] = Math.Min(x0[i] + 1, sourceWidth - 1);
+                dx[i] = x - x0[i];
+                dxInverse[i] = 1 - dx[i];
+            }
+
+            var sourceMemory = sourceImage.Memory;
+            var targetMemory = destination.Memory;
+            var sourcePlane = sourceHeight * sourceWidth;
+            var targetPlane = targetHeight * targetWidth;
+            var targetStart = (startY - cropSize.MinY) * targetWidth + (startX - cropSize.MinX);
+            Parallel.For(0, rows, row =>
+            {
+                var y = (startY + row) * scaleY;
+                var y0 = (int)Math.Floor(y);
+                var y1 = Math.Min(y0 + 1, sourceHeight - 1);
+                var dy = y - y0;
+                var dyInverse = 1 - dy;
+                var source = sourceMemory.Span;
+                var target = targetMemory.Span;
                 for (var c = 0; c < channels; c++)
                 {
-                    for (int w = 0; w < cropSize.MaxX; w++)
+                    var top = source.Slice(c * sourcePlane + y0 * sourceWidth, sourceWidth);
+                    var bottom = source.Slice(c * sourcePlane + y1 * sourceWidth, sourceWidth);
+                    var output = target.Slice(c * targetPlane + targetStart + row * targetWidth, columns);
+                    for (int i = 0; i < output.Length; i++)
                     {
-                        var y = h * scaleY;
-                        var x = w * sclaeX;
-
-                        var y0 = (int)Math.Floor(y);
-                        var x0 = (int)Math.Floor(x);
-                        var y1 = Math.Min(y0 + 1, sourceHeight - 1);
-                        var x1 = Math.Min(x0 + 1, sourceWidth - 1);
-
-                        var dy = y - y0;
-                        var dx = x - x0;
-                        var topLeft = sourceImage[0, c, y0, x0];
-                        var topRight = sourceImage[0, c, y0, x1];
-                        var bottomLeft = sourceImage[0, c, y1, x0];
-                        var bottomRight = sourceImage[0, c, y1, x1];
-
-                        var targetY = h - cropSize.MinY;
-                        var targetX = w - cropSize.MinX;
-                        if (targetX >= 0 && targetY >= 0 && targetY < targetHeight && targetX < targetWidth)
-                        {
-                            destination[0, c, targetY, targetX] =
-                                    topLeft * (1 - dx) * (1 - dy) +
-                                    topRight * dx * (1 - dy) +
-                                    bottomLeft * (1 - dx) * dy +
-                                    bottomRight * dx * dy;
-                        }
+                        output[i] =
+                                top[x0[i]] * dxInverse[i] * dyInverse +
+                                top[x1[i]] * dx[i] * dyInverse +
+                                bottom[x0[i]] * dxInverse[i] * dy +
+                                bottom[x1[i]] * dx[i] * dy;
                     }
                 }
             });
@@ -1201,51 +1177,81 @@ namespace TensorStack.Common
             var sourceWidth = sourceImage.Dimensions[3];
             var cropSize = GetCropCoordinates(sourceHeight, sourceWidth, targetHeight, targetWidth, resizeMode);
             var destination = new Tensor<float>([1, channels, targetHeight, targetWidth]);
-            if (resizeMode == ResizeMode.LetterBox)
-                destination.Fill(0f);
 
             var scaleX = (float)sourceWidth / cropSize.MaxX;
             var scaleY = (float)sourceHeight / cropSize.MaxY;
-            Parallel.For(0, cropSize.MaxY, h =>
+
+            var startX = Math.Max(cropSize.MinX, 0);
+            var startY = Math.Max(cropSize.MinY, 0);
+            var columns = Math.Max(Math.Min(cropSize.MaxX, cropSize.MinX + targetWidth) - startX, 0);
+            var rows = Math.Max(Math.Min(cropSize.MaxY, cropSize.MinY + targetHeight) - startY, 0);
+            var columnIndex = new int[columns * 4];
+            var columnWeight = new float[columns * 4];
+            var rowIndex = new int[rows * 4];
+            var rowWeight = new float[rows * 4];
+            CreateBicubicTable(startX, scaleX, sourceWidth, columnIndex, columnWeight);
+            CreateBicubicTable(startY, scaleY, sourceHeight, rowIndex, rowWeight);
+
+            var sourceMemory = sourceImage.Memory;
+            var targetMemory = destination.Memory;
+            var sourcePlane = sourceHeight * sourceWidth;
+            var targetPlane = targetHeight * targetWidth;
+            var targetStart = (startY - cropSize.MinY) * targetWidth + (startX - cropSize.MinX);
+            Parallel.For(0, rows, row =>
             {
+                var source = sourceMemory.Span;
+                var target = targetMemory.Span;
+                var lines = rowIndex.AsSpan(row * 4, 4);
+                var lineWeights = rowWeight.AsSpan(row * 4, 4);
                 for (var c = 0; c < channels; c++)
                 {
-                    for (int w = 0; w < cropSize.MaxX; w++)
+                    var plane = source.Slice(c * sourcePlane, sourcePlane);
+                    var output = target.Slice(c * targetPlane + targetStart + row * targetWidth, columns);
+                    for (int i = 0; i < output.Length; i++)
                     {
-                        float srcY = (h + 0.5f) * scaleY - 0.5f;
-                        float srcX = (w + 0.5f) * scaleX - 0.5f;
-
-                        int yInt = (int)Math.Floor(srcY);
-                        int xInt = (int)Math.Floor(srcX);
-                        float yFrac = srcY - yInt;
-                        float xFrac = srcX - xInt;
+                        var indices = columnIndex.AsSpan(i * 4, 4);
+                        var weights = columnWeight.AsSpan(i * 4, 4);
                         float pixelValue = 0f;
 
                         // 2D bicubic: sum over 16 neighbors
-                        for (int m = -1; m <= 2; m++)
+                        for (int m = 0; m < 4; m++)
                         {
-                            int yi = MirrorIndex(yInt + m, sourceHeight);
-                            float wY = MitchellNetravali(m - yFrac);
-
-                            for (int n = -1; n <= 2; n++)
+                            var line = plane.Slice(lines[m] * sourceWidth, sourceWidth);
+                            for (int n = 0; n < 4; n++)
                             {
-                                int xi = MirrorIndex(xInt + n, sourceWidth);
-                                float wX = MitchellNetravali(n - xFrac);
-                                pixelValue += sourceImage[0, c, yi, xi] * wX * wY;
+                                pixelValue += line[indices[n]] * weights[n] * lineWeights[m];
                             }
                         }
-
-                        int targetY = h - cropSize.MinY;
-                        int targetX = w - cropSize.MinX;
-                        if (targetX >= 0 && targetY >= 0 && targetY < targetHeight && targetX < targetWidth)
-                        {
-                            destination[0, c, targetY, targetX] = pixelValue;
-                        }
+                        output[i] = pixelValue;
                     }
                 }
             });
 
             return destination;
+        }
+
+
+        /// <summary>
+        /// Creates the bicubic source indices and weights of each target position, 4 per position.
+        /// </summary>
+        /// <param name="start">The first target position.</param>
+        /// <param name="scale">The source to target scale.</param>
+        /// <param name="sourceSize">The source size.</param>
+        /// <param name="indices">The source indices.</param>
+        /// <param name="weights">The weights.</param>
+        private static void CreateBicubicTable(int start, float scale, int sourceSize, int[] indices, float[] weights)
+        {
+            for (int i = 0; i < indices.Length; i += 4)
+            {
+                float source = (start + i / 4 + 0.5f) * scale - 0.5f;
+                int whole = (int)Math.Floor(source);
+                float fraction = source - whole;
+                for (int n = -1; n <= 2; n++)
+                {
+                    indices[i + n + 1] = MirrorIndex(whole + n, sourceSize);
+                    weights[i + n + 1] = MitchellNetravali(n - fraction);
+                }
+            }
         }
 
 

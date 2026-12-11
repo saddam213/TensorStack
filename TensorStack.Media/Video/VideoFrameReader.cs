@@ -4,6 +4,7 @@ using OpenCvSharp;
 using System;
 using System.IO;
 using System.Threading.Tasks;
+using TensorStack.Common;
 using TensorStack.Common.Tensor;
 
 namespace TensorStack.Media.Video
@@ -420,21 +421,11 @@ namespace TensorStack.Media.Video
                     for (int x = 0; x < width; x++)
                     {
                         var i = rowStart + x;
-                        row[x * BytesPerPixel + 0] = ToByte(span[pixels * 2 + i]);
-                        row[x * BytesPerPixel + 1] = ToByte(span[pixels + i]);
-                        row[x * BytesPerPixel + 2] = ToByte(span[i]);
+                        row[x * BytesPerPixel + 0] = span[pixels * 2 + i].DenormalizeToByte();
+                        row[x * BytesPerPixel + 1] = span[pixels + i].DenormalizeToByte();
+                        row[x * BytesPerPixel + 2] = span[i].DenormalizeToByte();
                     }
                 });
-            }
-
-
-            /// <summary>
-            /// Converts a [-1, 1] value to a byte.
-            /// </summary>
-            /// <param name="value">The value.</param>
-            private static byte ToByte(float value)
-            {
-                return (byte)MathF.Round((Math.Clamp(value, -1f, 1f) + 1f) * 127.5f);
             }
         }
     }

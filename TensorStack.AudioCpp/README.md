@@ -152,8 +152,8 @@ using (var backend = new AudioCppBackend(VendorType.Nvidia))
 |---|---|
 | Music | `ace_step`, `minimax_music3`, `stable_audio`, `yue2`, `heartmula` |
 | Sound effects | `stable_audio`, `moss_soundeffect` |
-| Speech | `kokoro_tts`, `supertonic`, `qwen3_tts`, `voxtral_tts`, `chatterbox_turbo`, `omnivoice`, `fish_audio`, `voxcpm2`, `higgs_audio_tts`, `magpie_tts`, `neutts` |
-| Speech recognition | `parakeet_tdt`, `qwen3_asr`, `canary_asr`, `cohere_asr`, `crisperwhisper`, `granite5asr`, `vibevoice_asr`, `voxtral_realtime` (live) |
+| Speech | `kokoro_tts`, `supertonic`, `qwen3_tts`, `voxtral_tts`, `chatterbox_turbo`, `omnivoice`, `fish_audio`, `voxcpm2`, `higgs_audio_tts`, `magpie_tts`, `neutts`, `reverb`, `libra_tts`, `gigaedge_tts` |
+| Speech recognition | `parakeet_tdt`, `qwen3_asr`, `canary_asr`, `cohere_asr`, `cohere_asr2`, `crisperwhisper` (also plain Whisper), `granite5asr`, `vibevoice_asr`, `gigaam_asr` (live), `voxtral_realtime` (live) |
 
 `IsTaskSupported` checks the tasks of the loaded model (`gen`, `tts`, `clon`, `asr` etc).
 

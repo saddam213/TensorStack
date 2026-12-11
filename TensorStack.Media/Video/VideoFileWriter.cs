@@ -7,6 +7,7 @@ using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using TensorStack.Common;
 using TensorStack.Common.Common;
 using TensorStack.Common.Tensor;
 using TensorStack.Common.Video;
@@ -274,22 +275,12 @@ namespace TensorStack.Media.Video
                 for (int i = rowStart; i < rowStart + width; i++)
                 {
                     var offset = i * 4;
-                    buffer[offset + 0] = ToByte(span[i]);
-                    buffer[offset + 1] = ToByte(span[pixels + i]);
-                    buffer[offset + 2] = ToByte(span[pixels * 2 + i]);
-                    buffer[offset + 3] = ToByte(span[pixels * 3 + i]);
+                    buffer[offset + 0] = span[i].DenormalizeToByte();
+                    buffer[offset + 1] = span[pixels + i].DenormalizeToByte();
+                    buffer[offset + 2] = span[pixels * 2 + i].DenormalizeToByte();
+                    buffer[offset + 3] = span[pixels * 3 + i].DenormalizeToByte();
                 }
             });
-        }
-
-
-        /// <summary>
-        /// Converts a [-1, 1] value to a byte.
-        /// </summary>
-        /// <param name="value">The value.</param>
-        private static byte ToByte(float value)
-        {
-            return (byte)MathF.Round((Math.Clamp(value, -1f, 1f) + 1f) * 127.5f);
         }
 
 

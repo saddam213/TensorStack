@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 
 namespace TensorStack.Media.Audio
 {
@@ -8,6 +9,7 @@ namespace TensorStack.Media.Audio
     public static class AudioResampler
     {
         private const int ZeroCrossings = 16;
+        private const int BlockSize = 1024;
 
         /// <summary>
         /// Resamples the samples of one channel.
@@ -16,7 +18,7 @@ namespace TensorStack.Media.Audio
         /// <param name="sourceRate">The source sample rate.</param>
         /// <param name="targetRate">The target sample rate.</param>
         /// <returns>The resampled samples, a copy of the input when the rates match.</returns>
-        public static float[] Resample(ReadOnlySpan<float> samples, int sourceRate, int targetRate)
+        public static unsafe float[] Resample(ReadOnlySpan<float> samples, int sourceRate, int targetRate)
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sourceRate);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(targetRate);
@@ -30,21 +32,31 @@ namespace TensorStack.Media.Audio
 
             // Resample
             var result = new float[GetSampleCount(samples.Length, sourceRate, targetRate)];
-            for (int i = 0; i < result.Length; i++)
+            var sampleCount = samples.Length;
+            fixed (float* samplesPointer = samples)
             {
-                var center = i * ratio;
-                var first = Math.Max(0, (int)Math.Ceiling(center - halfWidth));
-                var last = Math.Min(samples.Length - 1, (int)Math.Floor(center + halfWidth));
-                var sum = 0.0;
-                var weightSum = 0.0;
-                for (int j = first; j <= last; j++)
+                var source = (nint)samplesPointer;
+                Parallel.For(0, (result.Length + BlockSize - 1) / BlockSize, block =>
                 {
-                    var distance = j - center;
-                    var weight = cutoff * Sinc(cutoff * distance) * BlackmanWindow(distance / halfWidth);
-                    sum += samples[j] * weight;
-                    weightSum += weight;
-                }
-                result[i] = weightSum > 0 ? (float)(sum / weightSum) : 0f;
+                    var input = new ReadOnlySpan<float>((float*)source, sampleCount);
+                    var end = Math.Min(result.Length, (block + 1) * BlockSize);
+                    for (int i = block * BlockSize; i < end; i++)
+                    {
+                        var center = i * ratio;
+                        var first = Math.Max(0, (int)Math.Ceiling(center - halfWidth));
+                        var last = Math.Min(sampleCount - 1, (int)Math.Floor(center + halfWidth));
+                        var sum = 0.0;
+                        var weightSum = 0.0;
+                        for (int j = first; j <= last; j++)
+                        {
+                            var distance = j - center;
+                            var weight = cutoff * Sinc(cutoff * distance) * BlackmanWindow(distance / halfWidth);
+                            sum += input[j] * weight;
+                            weightSum += weight;
+                        }
+                        result[i] = weightSum > 0 ? (float)(sum / weightSum) : 0f;
+                    }
+                });
             }
             return result;
         }

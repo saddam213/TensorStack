@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using TensorStack.Common;
 using TensorStack.Common.Tensor;
 using TensorStack.LlamaCpp.Common;
@@ -933,21 +934,10 @@ namespace TensorStack.LlamaCpp.Native
             if (!IsVisionSupported)
                 throw new NotSupportedException("The model does not support image input.");
 
-            var width = image.Width;
-            var height = image.Height;
-            var channelSize = width * height;
-            var source = image.Memory.Span;
-            var pixels = new byte[channelSize * 3];
-            for (int i = 0; i < channelSize; i++)
-            {
-                pixels[i * 3 + 0] = source[i].DenormalizeToByte();
-                pixels[i * 3 + 1] = source[channelSize + i].DenormalizeToByte();
-                pixels[i * 3 + 2] = source[channelSize * 2 + i].DenormalizeToByte();
-            }
-
+            var pixels = GetImagePixels(image);
             fixed (byte* pixelsPtr = pixels)
             {
-                var bitmap = NativeApi.mtmd_bitmap_init((uint)width, (uint)height, pixelsPtr);
+                var bitmap = NativeApi.mtmd_bitmap_init((uint)image.Width, (uint)image.Height, pixelsPtr);
                 if (bitmap == nint.Zero)
                     throw new Exception("Failed to create llama.cpp image input.");
 
@@ -955,6 +945,31 @@ namespace TensorStack.LlamaCpp.Native
                 NativeApi.mtmd_bitmap_set_id(bitmap, Convert.ToHexString(SHA256.HashData(pixels)));
                 return bitmap;
             }
+        }
+
+
+        /// <summary>
+        /// Gets the interleaved RGB bytes of an image, the tensor is RGBA planar in the range -1 to 1.
+        /// </summary>
+        /// <param name="image">The image.</param>
+        private static byte[] GetImagePixels(ImageTensor image)
+        {
+            var width = image.Width;
+            var height = image.Height;
+            var channelSize = width * height;
+            var data = image.Memory;
+            var pixels = new byte[channelSize * 3];
+            Parallel.For(0, height, y =>
+            {
+                var source = data.Span;
+                for (int i = y * width; i < (y + 1) * width; i++)
+                {
+                    pixels[i * 3 + 0] = source[i].DenormalizeToByte();
+                    pixels[i * 3 + 1] = source[channelSize + i].DenormalizeToByte();
+                    pixels[i * 3 + 2] = source[channelSize * 2 + i].DenormalizeToByte();
+                }
+            });
+            return pixels;
         }
 
 

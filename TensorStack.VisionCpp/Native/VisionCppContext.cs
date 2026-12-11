@@ -1,6 +1,8 @@
 ﻿using System;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
+using TensorStack.Common;
 using TensorStack.Common.Tensor;
 
 namespace TensorStack.VisionCpp.Native
@@ -98,17 +100,21 @@ namespace TensorStack.VisionCpp.Native
         /// <returns>System.Byte[].</returns>
         private static byte[] GetPixels(ImageTensor image)
         {
-            var pixelCount = image.Width * image.Height;
-            var source = image.Span;
+            var width = image.Width;
+            var height = image.Height;
+            var pixelCount = width * height;
+            var data = image.Memory;
             var pixels = new byte[pixelCount * 3];
-            for (int c = 0; c < 3; c++)
+            Parallel.For(0, height, y =>
             {
-                var channel = source.Slice(c * pixelCount, pixelCount);
-                for (int i = 0; i < pixelCount; i++)
+                var source = data.Span;
+                for (int i = y * width; i < (y + 1) * width; i++)
                 {
-                    pixels[i * 3 + c] = (byte)Math.Clamp((channel[i] + 1f) * 127.5f + 0.5f, 0f, 255f);
+                    pixels[i * 3 + 0] = source[i].DenormalizeToByte();
+                    pixels[i * 3 + 1] = source[pixelCount + i].DenormalizeToByte();
+                    pixels[i * 3 + 2] = source[pixelCount * 2 + i].DenormalizeToByte();
                 }
-            }
+            });
             return pixels;
         }
 
@@ -120,18 +126,7 @@ namespace TensorStack.VisionCpp.Native
         /// <returns>Tensor&lt;System.Single&gt;.</returns>
         private static Tensor<float> ReadOutput(VisionCppApi.visp_image_view output)
         {
-            var result = new Tensor<float>([1, 1, output.height, output.width]);
-            var destination = result.Memory.Span;
-            for (int y = 0; y < output.height; y++)
-            {
-                var row = new ReadOnlySpan<byte>((byte*)output.data + (long)y * output.stride, output.width);
-                var offset = y * output.width;
-                for (int x = 0; x < output.width; x++)
-                {
-                    destination[offset + x] = row[x] / 255f;
-                }
-            }
-            return result;
+            return TensorHelper.ReadMap((nint)output.data, output.stride, output.width, output.height);
         }
     }
 }

@@ -86,14 +86,22 @@ namespace TensorStack.Media.Image
 
             int width = bitmap.Width;
             int height = bitmap.Height;
-            var tensor = new ImageTensor(height, width);
-            unsafe
+            int rowBytes = bitmap.RowBytes;
+            int pixelCount = width * height;
+            var tensor = new ImageTensor(height, width, uninitialized: true);
+            var data = tensor.Memory;
+            var pixels = bitmap.GetPixels();
+            Parallel.For(0, height, y =>
             {
-                byte* ptr = (byte*)bitmap.GetPixels();
-
-                for (int y = 0; y < height; y++)
+                var destination = data.Span;
+                var red = destination.Slice(0, pixelCount);
+                var green = destination.Slice(pixelCount, pixelCount);
+                var blue = destination.Slice(pixelCount * 2, pixelCount);
+                var alpha = destination.Slice(pixelCount * 3, pixelCount);
+                unsafe
                 {
-                    byte* row = ptr + (y * bitmap.RowBytes);
+                    byte* row = (byte*)pixels + (long)y * rowBytes;
+                    int offset = y * width;
 
                     for (int x = 0; x < width; x++)
                     {
@@ -102,13 +110,13 @@ namespace TensorStack.Media.Image
                         byte r = row[x * 4 + 2];
                         byte a = row[x * 4 + 3];
 
-                        tensor[0, 3, y, x] = a.NormalizeToFloat();
-                        tensor[0, 0, y, x] = r.NormalizeToFloat();
-                        tensor[0, 1, y, x] = g.NormalizeToFloat();
-                        tensor[0, 2, y, x] = b.NormalizeToFloat();
+                        alpha[offset + x] = a.NormalizeToFloat();
+                        red[offset + x] = r.NormalizeToFloat();
+                        green[offset + x] = g.NormalizeToFloat();
+                        blue[offset + x] = b.NormalizeToFloat();
                     }
                 }
-            }
+            });
 
             return tensor;
         }
@@ -123,19 +131,28 @@ namespace TensorStack.Media.Image
         {
             var height = tensor.Dimensions[2];
             var width = tensor.Dimensions[3];
+            var pixelCount = width * height;
             var bitmap = new SKBitmap(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
-            unsafe
+            var rowBytes = bitmap.RowBytes;
+            var data = tensor.Memory;
+            var pixels = bitmap.GetPixels();
+            Parallel.For(0, height, y =>
             {
-                byte* ptr = (byte*)bitmap.GetPixels();
-                for (int y = 0; y < height; y++)
+                var source = data.Span;
+                var red = source.Slice(0, pixelCount);
+                var green = source.Slice(pixelCount, pixelCount);
+                var blue = source.Slice(pixelCount * 2, pixelCount);
+                var alpha = source.Slice(pixelCount * 3, pixelCount);
+                unsafe
                 {
-                    byte* row = ptr + (y * bitmap.RowBytes);
+                    byte* row = (byte*)pixels + (long)y * rowBytes;
+                    int offset = y * width;
                     for (int x = 0; x < width; x++)
                     {
-                        byte r = tensor[0, 0, y, x].DenormalizeToByte();
-                        byte g = tensor[0, 1, y, x].DenormalizeToByte();
-                        byte b = tensor[0, 2, y, x].DenormalizeToByte();
-                        byte a = tensor[0, 3, y, x].DenormalizeToByte();
+                        byte r = red[offset + x].DenormalizeToByte();
+                        byte g = green[offset + x].DenormalizeToByte();
+                        byte b = blue[offset + x].DenormalizeToByte();
+                        byte a = alpha[offset + x].DenormalizeToByte();
 
                         row[x * 4 + 0] = r;
                         row[x * 4 + 1] = g;
@@ -143,7 +160,7 @@ namespace TensorStack.Media.Image
                         row[x * 4 + 3] = a;
                     }
                 }
-            }
+            });
             return bitmap;
         }
 

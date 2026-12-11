@@ -1,5 +1,7 @@
 ﻿using System;
+using System.Threading.Tasks;
 using TensorStack.Common.Tensor;
+using TensorPrimitives = System.Numerics.Tensors.TensorPrimitives;
 
 namespace TensorStack.VisionCpp.Native
 {
@@ -8,6 +10,9 @@ namespace TensorStack.VisionCpp.Native
     /// </summary>
     internal static class TensorHelper
     {
+        private static readonly float[] _unitBytes = CreateUnitBytes();
+
+
         /// <summary>
         /// Creates a [1, 3, H, W] model input from an image, value = (pixel in 0 to 1) * scale - mean.
         /// </summary>
@@ -44,11 +49,52 @@ namespace TensorStack.VisionCpp.Native
         /// <param name="isInverted">if set to <c>true</c> invert the map.</param>
         public static void ToImageRange(Span<float> map, bool isInverted)
         {
-            for (int i = 0; i < map.Length; i++)
+            TensorPrimitives.Clamp(map, 0f, 1f, map);
+            TensorPrimitives.Multiply(map, 2f, map);
+            if (isInverted)
+                TensorPrimitives.Subtract(1f, map, map);
+            else
+                TensorPrimitives.Subtract(map, 1f, map);
+        }
+
+
+        /// <summary>
+        /// Reads an 8 bit single channel map into a [1, 1, H, W] tensor in the range 0 to 1.
+        /// </summary>
+        /// <param name="data">The first row.</param>
+        /// <param name="stride">The bytes between rows.</param>
+        /// <param name="width">The width.</param>
+        /// <param name="height">The height.</param>
+        /// <returns>Tensor&lt;System.Single&gt;.</returns>
+        public static unsafe Tensor<float> ReadMap(nint data, long stride, int width, int height)
+        {
+            var result = new Tensor<float>(GC.AllocateUninitializedArray<float>(width * height), [1, 1, height, width]);
+            var destination = result.Memory;
+            Parallel.For(0, height, y =>
             {
-                var value = Math.Clamp(map[i], 0f, 1f);
-                map[i] = isInverted ? 1f - value * 2f : value * 2f - 1f;
+                var row = new ReadOnlySpan<byte>((byte*)data + y * stride, width);
+                var output = destination.Span.Slice(y * width, width);
+                for (int x = 0; x < width; x++)
+                {
+                    output[x] = _unitBytes[row[x]];
+                }
+            });
+            return result;
+        }
+
+
+        /// <summary>
+        /// Creates the 0 to 1 float value of every byte.
+        /// </summary>
+        /// <returns>System.Single[].</returns>
+        private static float[] CreateUnitBytes()
+        {
+            var values = new float[256];
+            for (int i = 0; i < values.Length; i++)
+            {
+                values[i] = i / 255f;
             }
+            return values;
         }
     }
 }

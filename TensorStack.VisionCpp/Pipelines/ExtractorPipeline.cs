@@ -173,11 +173,10 @@ namespace TensorStack.VisionCpp.Pipelines
                 outputSpan.Normalize(Normalization.MinMaxZeroToOne);
 
             TensorHelper.ToImageRange(outputSpan, options.IsInverted);
-            var outputImage = outputTensor.AsImageTensor();
-            if (outputImage.Width != imageInput.Width || outputImage.Height != imageInput.Height)
-                outputImage = outputImage.ResizeImage(imageInput.Width, imageInput.Height, ResizeMode.Stretch);
+            if (outputTensor.Dimensions[3] != imageInput.Width || outputTensor.Dimensions[2] != imageInput.Height)
+                outputTensor = outputTensor.ResizeTensor(imageInput.Width, imageInput.Height, ResizeMode.Stretch);
 
-            return outputImage;
+            return outputTensor.AsImageTensor();
         }
 
 

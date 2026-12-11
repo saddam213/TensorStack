@@ -2,6 +2,7 @@
 // Licensed under the Apache 2.0 License.
 
 using System;
+using System.Collections.Concurrent;
 using System.ComponentModel.DataAnnotations;
 
 namespace TensorStack.Common
@@ -80,6 +81,8 @@ namespace TensorStack.Common
 
     public static class EnumExtensions
     {
+        private static readonly ConcurrentDictionary<Enum, DisplayAttribute> _displayAttributes = new ConcurrentDictionary<Enum, DisplayAttribute>();
+
         public static string GetDisplayName(this Enum enumObj)
         {
             return enumObj.GetDisplayAttribute()?.GetName() ?? enumObj.ToString();
@@ -99,6 +102,16 @@ namespace TensorStack.Common
 
 
         private static DisplayAttribute GetDisplayAttribute(this Enum enumObj)
+        {
+            return _displayAttributes.GetOrAdd(enumObj, FindDisplayAttribute);
+        }
+
+
+        /// <summary>
+        /// Finds the display attribute of the enum value by reflection.
+        /// </summary>
+        /// <param name="enumObj">The enum value.</param>
+        private static DisplayAttribute FindDisplayAttribute(Enum enumObj)
         {
             var fieldInfo = enumObj.GetType().GetField(enumObj.ToString());
             var attribArray = fieldInfo.GetCustomAttributes(false);

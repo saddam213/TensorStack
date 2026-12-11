@@ -104,11 +104,12 @@ namespace TensorStack.WPF.Image
             writeableBitmap.CopyPixels(buffer, stride, 0);
 
             var hw = height * width;
-            var tensor = new ImageTensor(height, width);
-            var dataSpan = tensor.Memory.Span;
-            var bufferSpan = buffer.AsSpan();
-            for (int y = 0; y < height; y++)
+            var tensor = new ImageTensor(height, width, uninitialized: true);
+            var data = tensor.Memory;
+            Parallel.For(0, height, y =>
             {
+                var dataSpan = data.Span;
+                var bufferSpan = buffer.AsSpan();
                 int rowStart = y * stride;
                 for (int x = 0; x < width; x++)
                 {
@@ -119,7 +120,7 @@ namespace TensorStack.WPF.Image
                     dataSpan[2 * hw + offset] = bufferSpan[pixelIndex + 0].NormalizeToFloat(); // B
                     dataSpan[3 * hw + offset] = bufferSpan[pixelIndex + 3].NormalizeToFloat(); // A
                 }
-            }
+            });
             return tensor;
         }
 
@@ -134,24 +135,30 @@ namespace TensorStack.WPF.Image
             var width = imageTensor.Width;
             var height = imageTensor.Height;
             var pixelCount = width * height;
-            var r = imageTensor.GetChannel(1);
-            var g = imageTensor.GetChannel(2);
-            var b = imageTensor.GetChannel(3);
-            var a = imageTensor.GetChannel(4);
+            var data = imageTensor.Memory;
             var bitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
             bitmap.Lock();
-            unsafe
+            var backBuffer = bitmap.BackBuffer;
+            Parallel.For(0, height, y =>
             {
-                int p = 0;
-                byte* pixelBuffer = (byte*)bitmap.BackBuffer;
-                for (int i = 0; i < pixelCount; i++)
+                var source = data.Span;
+                var r = source.Slice(0, pixelCount);
+                var g = source.Slice(pixelCount, pixelCount);
+                var b = source.Slice(pixelCount * 2, pixelCount);
+                var a = source.Slice(pixelCount * 3, pixelCount);
+                unsafe
                 {
-                    pixelBuffer[p++] = b[i].DenormalizeToByte();
-                    pixelBuffer[p++] = g[i].DenormalizeToByte();
-                    pixelBuffer[p++] = r[i].DenormalizeToByte();
-                    pixelBuffer[p++] = a[i].DenormalizeToByte();
+                    int p = 0;
+                    byte* pixelBuffer = (byte*)backBuffer + (long)y * width * 4;
+                    for (int i = y * width; i < (y + 1) * width; i++)
+                    {
+                        pixelBuffer[p++] = b[i].DenormalizeToByte();
+                        pixelBuffer[p++] = g[i].DenormalizeToByte();
+                        pixelBuffer[p++] = r[i].DenormalizeToByte();
+                        pixelBuffer[p++] = a[i].DenormalizeToByte();
+                    }
                 }
-            }
+            });
             bitmap.AddDirtyRect(new Int32Rect(0, 0, width, height));
             bitmap.Unlock();
             bitmap.Freeze();

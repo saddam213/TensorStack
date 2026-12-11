@@ -1,7 +1,9 @@
 ﻿// Copyright (c) Adam Clark. All rights reserved.
 // Licensed under the Apache 2.0 License.
 using System;
+using System.Buffers;
 using TensorStack.Common.Image;
+using TensorPrimitives = System.Numerics.Tensors.TensorPrimitives;
 
 namespace TensorStack.Common.Tensor
 {
@@ -28,6 +30,18 @@ namespace TensorStack.Common.Tensor
         /// <param name="dimensions">The dimensions.</param>
         public ImageTensor(int height, int width, float fill = 0)
             : base([1, 4, height, width], fill)
+        {
+            ThrowIfInvalid();
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="ImageTensor"/> class, uninitialized for callers that write every value.
+        /// </summary>
+        /// <param name="height">The height.</param>
+        /// <param name="width">The width.</param>
+        /// <param name="uninitialized">if set to <c>true</c> the buffer is not cleared, the values are undefined until written.</param>
+        public ImageTensor(int height, int width, bool uninitialized)
+            : base(CreateBuffer(height, width, uninitialized), [1, 4, height, width])
         {
             ThrowIfInvalid();
         }
@@ -86,10 +100,7 @@ namespace TensorStack.Common.Tensor
         public void UpdateChannel(int channel, ReadOnlySpan<float> channelData)
         {
             var channelSpan = GetChannel(channel);
-            for (int i = 0; i < channelSpan.Length; i++)
-            {
-                channelSpan[i] = channelData[i];
-            }
+            channelData.Slice(0, channelSpan.Length).CopyTo(channelSpan);
             OnTensorDataChanged();
         }
 
@@ -115,16 +126,28 @@ namespace TensorStack.Common.Tensor
 
 
         /// <summary>
-        /// Flattens the alpha channel.
+        /// Flattens the image onto white using its own alpha channel.
         /// </summary>
         public void FlattenAlphaChannel()
         {
-            FlattenAlphaChannel(GetChannel(4));
+            var pixelCount = Height * Width;
+            var buffer = ArrayPool<float>.Shared.Rent(pixelCount);
+            try
+            {
+                var alpha = buffer.AsSpan(0, pixelCount);
+                TensorPrimitives.Add(GetChannel(4), 1f, alpha);
+                TensorPrimitives.Multiply(alpha, 0.5f, alpha);
+                FlattenAlphaChannel(alpha);
+            }
+            finally
+            {
+                ArrayPool<float>.Shared.Return(buffer);
+            }
         }
 
 
         /// <summary>
-        /// Flattens the alpha channel.
+        /// Flattens the image onto white using an alpha channel in the range 0 to 1.
         /// </summary>
         /// <param name="alphaChannel">The alpha channel.</param>
         public void FlattenAlphaChannel(ReadOnlySpan<float> alphaChannel)
@@ -241,6 +264,7 @@ namespace TensorStack.Common.Tensor
                 b[i] = px.B;
                 a[i] = px.A;
             }
+            OnTensorDataChanged();
         }
 
 
@@ -252,6 +276,19 @@ namespace TensorStack.Common.Tensor
         {
             ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(Height, 0, nameof(Height));
             ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(Width, 0, nameof(Width));
+        }
+
+
+        /// <summary>
+        /// Creates the RGBA buffer of an image, an invalid size gets an empty buffer for ThrowIfInvalid to reject.
+        /// </summary>
+        /// <param name="height">The height.</param>
+        /// <param name="width">The width.</param>
+        /// <param name="uninitialized">if set to <c>true</c> the buffer is not cleared.</param>
+        private static float[] CreateBuffer(int height, int width, bool uninitialized)
+        {
+            var length = height > 0 && width > 0 ? checked(4 * height * width) : 0;
+            return uninitialized ? GC.AllocateUninitializedArray<float>(length) : new float[length];
         }
 
 
