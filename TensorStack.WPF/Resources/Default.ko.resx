@@ -414,6 +414,9 @@
   <data name="Thinking" xml:space="preserve">
     <value>사고 과정</value>
   </data>
+  <data name="ThoughtFor" xml:space="preserve">
+    <value>{0}초 동안 생각함</value>
+  </data>
   <data name="ToolCall" xml:space="preserve">
     <value>도구 호출</value>
   </data>

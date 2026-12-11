@@ -1189,6 +1189,15 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Thought for {0}s.
+        /// </summary>
+        public static string ThoughtFor {
+            get {
+                return ResourceManager.GetString("ThoughtFor", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Tile Overlap.
         /// </summary>
         public static string TileOverlap {

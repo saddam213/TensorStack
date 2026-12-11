@@ -1,11 +1,8 @@
 ﻿<CommonControls:BaseControl x:Class="TensorStack.WPF.Controls.MarkdownElement"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:i="http://schemas.microsoft.com/xaml/behaviors"
              xmlns:local="clr-namespace:TensorStack.WPF.Controls"
-             xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
              xmlns:Behaviors="clr-namespace:TensorStack.WPF.Behaviors"
              xmlns:CommonControls="clr-namespace:TensorStack.WPF.Controls"
              Background="{StaticResource TransparentBrush}" Focusable="True">
@@ -18,13 +15,13 @@
         <KeyBinding Modifiers="Ctrl+Shift" Key="R" Command="{Binding CopyResponseCommand, Mode=OneTime, RelativeSource={RelativeSource AncestorType={x:Type local:MarkdownElement}}}" CommandParameter="{StaticResource True}"/>
         <KeyBinding Modifiers="Ctrl+Shift" Key="T" Command="{Binding CopyThinkingCommand, Mode=OneTime, RelativeSource={RelativeSource AncestorType={x:Type local:MarkdownElement}}}" CommandParameter="{StaticResource True}"/>
     </CommonControls:BaseControl.InputBindings>
-    <ScrollViewer x:Name="ScrollViewerHost" DataContext="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:MarkdownElement}}, Mode=OneTime}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" ScrollChanged="ScrollViewerHost_ScrollChanged" >
-        <i:Interaction.Behaviors>
-            <Behaviors:AutoScrollBehavior IsEnabled="{Binding IsScrollToBottomEnabled, Mode=OneWay}"/>
-        </i:Interaction.Behaviors>
-        <Grid>
-            <Grid x:Name="WebViewerContainer" >
-            </Grid>
+    <Grid DataContext="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:MarkdownElement}}, Mode=OneTime}">
+        <Grid x:Name="WebViewerContainer" >
+        </Grid>
+        <ScrollViewer x:Name="ScrollViewerHost" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" >
+            <i:Interaction.Behaviors>
+                <Behaviors:AutoScrollBehavior IsEnabled="{Binding IsScrollToBottomEnabled, Mode=OneWay}"/>
+            </i:Interaction.Behaviors>
             <TextBox x:Name="TextViewer"
                 TextWrapping="Wrap" 
                 IsReadOnly="True" 
@@ -80,6 +77,6 @@
                     </ContextMenu>
                 </TextBox.ContextMenu>
             </TextBox>
-        </Grid>
-    </ScrollViewer>
+        </ScrollViewer>
+    </Grid>
 </CommonControls:BaseControl>

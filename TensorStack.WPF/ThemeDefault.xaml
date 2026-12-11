@@ -2203,7 +2203,11 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
-                            <UniformGrid Columns="3" x:Name="WindowTitlePanel" Height="{Binding Path=(SystemParameters.WindowNonClientFrameThickness).Top}" Background="{Binding TitleBackground, RelativeSource={RelativeSource TemplatedParent}}" Margin="0,-1,0,2">
+                            <Grid x:Name="WindowTitlePanel" Height="{Binding Path=(SystemParameters.WindowNonClientFrameThickness).Top}" Background="{Binding TitleBackground, RelativeSource={RelativeSource TemplatedParent}}" Margin="0,-1,0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
 
                                 <!--Title-->
                                 <DockPanel>
@@ -2217,22 +2221,17 @@
                                          WindowChrome.IsHitTestVisibleInChrome="True">
                                     </Image>
                                     <ContentControl  IsTabStop="False" Margin="5,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center">
-                                        <TextBlock Text="{TemplateBinding Title}" Foreground="{TemplateBinding Foreground}" FontSize="13" FontWeight="SemiBold"  />
+                                        <TextBlock Text="{TemplateBinding Title}" Foreground="{TemplateBinding Foreground}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                     </ContentControl>
                                 </DockPanel>
 
-                                <!--Center-->
-                                <Grid>
-
-                                </Grid>
-
                                 <!--Window Actions-->
-                                <DockPanel x:Name="WindowCommandButtonsPanel" HorizontalAlignment="Right" VerticalAlignment="Stretch" Margin="1" DataContext="{Binding RelativeSource={RelativeSource FindAncestor,AncestorType={x:Type CommonControls:DialogControl}}}" WindowChrome.IsHitTestVisibleInChrome="True" >
+                                <DockPanel x:Name="WindowCommandButtonsPanel" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Stretch" Margin="1" DataContext="{Binding RelativeSource={RelativeSource FindAncestor,AncestorType={x:Type CommonControls:DialogControl}}}" WindowChrome.IsHitTestVisibleInChrome="True" >
                                     <Button x:Name="CloseButton" Command="{Binding CloseCommand}" Padding="12,0" >
                                         <CommonControls:FontAwesome Icon="f00d" />
                                     </Button>
                                 </DockPanel>
-                            </UniformGrid>
+                            </Grid>
 
                             <AdornerDecorator Grid.Row="1" KeyboardNavigation.IsTabStop="False">
                                 <ContentPresenter Content="{TemplateBinding Content}" KeyboardNavigation.TabNavigation="Cycle" />

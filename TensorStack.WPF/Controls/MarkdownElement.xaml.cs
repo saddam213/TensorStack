@@ -7,11 +7,11 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using TensorStack.Common;
@@ -24,10 +24,10 @@ namespace TensorStack.WPF.Controls
     {
         private static readonly SemaphoreSlim _environmentLock = new(1, 1);
         private static CoreWebView2Environment _environment;
-        private readonly SemaphoreSlim _createLock = new(1, 1);
         private readonly SemaphoreSlim _updateLock = new(1, 1);
         private readonly SemaphoreSlim _switchLock = new(1, 1);
         private readonly SemaphoreSlim _contentLock = new(1, 1);
+        private readonly StringBuilder _text = new();
         private WebView2 WebViewer;
         private TaskCompletionSource<bool> _pageReady;
         private bool _isInitialized;
@@ -36,6 +36,7 @@ namespace TensorStack.WPF.Controls
         private bool _isUpdatePending;
         private bool _isContentReady;
         private int _cacheLength;
+        private int _checkpointLength;
         private int _textVersion;
 
         // The browser context menu items that are kept, everything else is removed
@@ -57,19 +58,15 @@ namespace TensorStack.WPF.Controls
             CopyResponseCommand = new AsyncRelayCommand<bool>(CopyResponseAsync, (s) => IsInputEnabled);
             CopyThinkingCommand = new AsyncRelayCommand<bool>(CopyThinkingAsync, (s) => IsInputEnabled);
             InitializeComponent();
-            TextViewer.TextChanged += (s, e) =>
-            {
-                NotifyPropertyChanged(nameof(Length));
-                IsContentReady = Length > 0;
-            };
         }
 
         public static readonly DependencyProperty SettingsProperty = DependencyProperty.Register(nameof(Settings), typeof(IUIConfiguration), typeof(MarkdownElement));
         public static readonly DependencyProperty MarkdownProperty = DependencyProperty.Register(nameof(Markdown), typeof(string), typeof(MarkdownElement), new PropertyMetadata<MarkdownElement, string>((c, e) => c.SetTextAsync(e)));
         public static readonly DependencyProperty IsMarkdownEnabledProperty = DependencyProperty.Register(nameof(IsMarkdownEnabled), typeof(bool), typeof(MarkdownElement), new PropertyMetadata<MarkdownElement>((c) => c.SwitchViewAsync()));
-        public static readonly DependencyProperty IsScrollToBottomEnabledProperty = DependencyProperty.Register(nameof(IsScrollToBottomEnabled), typeof(bool), typeof(MarkdownElement));
+        public static readonly DependencyProperty IsScrollToBottomEnabledProperty = DependencyProperty.Register(nameof(IsScrollToBottomEnabled), typeof(bool), typeof(MarkdownElement), new PropertyMetadata<MarkdownElement>((c) => c.UpdateAutoScroll()));
         public static readonly DependencyProperty IsThinkingVisibleProperty = DependencyProperty.Register(nameof(IsThinkingVisible), typeof(bool), typeof(MarkdownElement), new PropertyMetadata<MarkdownElement>((c) => c.UpdateThinking()) { DefaultValue = true });
         public static readonly DependencyProperty IsThinkingPanelVisibleProperty = DependencyProperty.Register(nameof(IsThinkingPanelVisible), typeof(bool), typeof(MarkdownElement), new PropertyMetadata<MarkdownElement>((c) => c.UpdateThinkingPanel()) { DefaultValue = true });
+        public static readonly DependencyProperty IsMessageActionsEnabledProperty = DependencyProperty.Register(nameof(IsMessageActionsEnabled), typeof(bool), typeof(MarkdownElement), new PropertyMetadata<MarkdownElement>((c) => c.UpdateMessageActions()));
         public static readonly DependencyProperty IsInputEnabledProperty = DependencyProperty.Register(nameof(IsInputEnabled), typeof(bool), typeof(MarkdownElement), new PropertyMetadata(true));
         public static readonly DependencyProperty IsContextMenuEnabledProperty = DependencyProperty.Register(nameof(IsContextMenuEnabled), typeof(bool), typeof(MarkdownElement), new PropertyMetadata(true));
         public AsyncRelayCommand<bool> SaveCommand { get; }
@@ -77,6 +74,7 @@ namespace TensorStack.WPF.Controls
         public AsyncRelayCommand<bool> CopyResponseCommand { get; }
         public AsyncRelayCommand<bool> CopyThinkingCommand { get; }
         public bool IsConversationMode { get; set; }
+        public event EventHandler<MarkdownMessageAction> MessageAction;
         /// <summary>
         /// Gets or sets the settings.
         /// </summary>
@@ -132,7 +130,16 @@ namespace TensorStack.WPF.Controls
         }
 
         /// <summary>
-        /// Gets or sets if input actiona are enabled.
+        /// Gets or sets a value indicating whether the buttons on the messages of a conversation are shown.
+        /// </summary>
+        public bool IsMessageActionsEnabled
+        {
+            get { return (bool)GetValue(IsMessageActionsEnabledProperty); }
+            set { SetValue(IsMessageActionsEnabledProperty, value); }
+        }
+
+        /// <summary>
+        /// Gets or sets if input actions are enabled.
         /// </summary>
         public bool IsInputEnabled
         {
@@ -152,7 +159,7 @@ namespace TensorStack.WPF.Controls
         /// <summary>
         /// Gets the markup length.
         /// </summary>
-        public int Length => TextViewer?.Text?.Length ?? 0;
+        public int Length => _text.Length;
 
         /// <summary>
         /// Gets a value indicating whether this instance is content ready.
@@ -179,12 +186,12 @@ namespace TensorStack.WPF.Controls
                     return;
 
                 await ClearContentAsync();
-                TextViewer.AppendText(content);
+                AppendContent(content);
                 await UpdateWebView(true);
                 await CommitHtmlBody();
                 _cacheLength = Length;
                 if (IsScrollToBottomEnabled)
-                    ScrollViewerHost.ScrollToBottom();
+                    await ScrollToEnd();
             }
             finally
             {
@@ -199,7 +206,7 @@ namespace TensorStack.WPF.Controls
         /// <param name="content">The content.</param>
         public Task AppendStreamAsync(string content)
         {
-            TextViewer.AppendText(content);
+            AppendContent(content);
             _ = UpdateWebView();
             return Task.CompletedTask;
         }
@@ -214,7 +221,7 @@ namespace TensorStack.WPF.Controls
             await _contentLock.WaitAsync();
             try
             {
-                TextViewer.AppendText(content);
+                AppendContent(content);
                 await UpdateWebView(true);
                 await CommitHtmlBody();
                 _cacheLength = Length;
@@ -280,7 +287,8 @@ namespace TensorStack.WPF.Controls
             try
             {
                 _cacheLength = 0;
-                TextViewer.Clear();
+                _checkpointLength = 0;
+                ClearContent();
 
                 // Wait for any update in progress before the WebView is destroyed
                 await _updateLock.WaitAsync();
@@ -306,7 +314,7 @@ namespace TensorStack.WPF.Controls
         /// </summary>
         public string GetPlainText()
         {
-            return TextViewer?.Text;
+            return _text.ToString();
         }
 
 
@@ -315,7 +323,7 @@ namespace TensorStack.WPF.Controls
         /// </summary>
         public string GetThinkingText()
         {
-            return MarkdownConverter.GetThinkingText(TextViewer?.Text, IsConversationMode);
+            return MarkdownConverter.GetThinkingText(_text.ToString(), IsConversationMode);
         }
 
 
@@ -324,7 +332,7 @@ namespace TensorStack.WPF.Controls
         /// </summary>
         public string GetResponseText()
         {
-            return MarkdownConverter.GetResponseText(TextViewer?.Text, IsConversationMode);
+            return MarkdownConverter.GetResponseText(_text.ToString(), IsConversationMode);
         }
 
 
@@ -333,7 +341,7 @@ namespace TensorStack.WPF.Controls
         /// </summary>
         public string GetHtmlPage()
         {
-            return MarkdownConverter.BuildCleanHtml(TextViewer?.Text);
+            return MarkdownConverter.BuildCleanHtml(_text.ToString());
         }
 
 
@@ -353,7 +361,7 @@ namespace TensorStack.WPF.Controls
                     var saveFilename = await DialogService.SaveFileAsync(Default.SaveHtml, "ModelOutput", filter: $"{string.Format(Default.FilesFormat, "HTML")} (*.html)|*.html", defualtExt: "html");
                     if (!string.IsNullOrEmpty(saveFilename))
                     {
-                        await File.WriteAllTextAsync(saveFilename, MarkdownConverter.BuildCleanHtml(TextViewer.Text));
+                        await File.WriteAllTextAsync(saveFilename, MarkdownConverter.BuildCleanHtml(_text.ToString()));
                     }
                 }
                 else
@@ -362,8 +370,8 @@ namespace TensorStack.WPF.Controls
                     if (!string.IsNullOrEmpty(saveFilename))
                     {
                         var content = !Path.GetExtension(saveFilename).Equals(".html", StringComparison.OrdinalIgnoreCase)
-                            ? TextViewer.Text
-                            : MarkdownConverter.BuildCleanHtml(TextViewer.Text);
+                            ? _text.ToString()
+                            : MarkdownConverter.BuildCleanHtml(_text.ToString());
                         await File.WriteAllTextAsync(saveFilename, content);
                     }
                 }
@@ -415,7 +423,7 @@ namespace TensorStack.WPF.Controls
             if (!IsInputEnabled)
                 return;
 
-            var content = isFormatted ? GetHtmlPage() : TextViewer.Text;
+            var content = isFormatted ? GetHtmlPage() : _text.ToString();
             await ClipboardManager.SetTextAsync(content);
         }
 
@@ -496,11 +504,8 @@ namespace TensorStack.WPF.Controls
         private void UpdateViewVisibility()
         {
             var isWebView = IsMarkdownEnabled && !_isWebViewFailed;
-            if (!isWebView)
-                TextViewer.Height = double.NaN;
-
             WebViewerContainer.Visibility = isWebView ? Visibility.Visible : Visibility.Collapsed;
-            TextViewer.Visibility = isWebView ? Visibility.Collapsed : Visibility.Visible;
+            ScrollViewerHost.Visibility = isWebView ? Visibility.Collapsed : Visibility.Visible;
         }
 
 
@@ -510,8 +515,42 @@ namespace TensorStack.WPF.Controls
         private async Task ClearContentAsync()
         {
             _cacheLength = 0;
-            TextViewer.Clear();
+            _checkpointLength = 0;
+            ClearContent();
             await ClearHtmlBody();
+        }
+
+
+        /// <summary>
+        /// Appends content to the text.
+        /// </summary>
+        /// <param name="content">The content.</param>
+        private void AppendContent(string content)
+        {
+            _text.Append(content);
+            TextViewer.AppendText(content);
+            NotifyContentChanged();
+        }
+
+
+        /// <summary>
+        /// Clears the text.
+        /// </summary>
+        private void ClearContent()
+        {
+            _text.Clear();
+            TextViewer.Clear();
+            NotifyContentChanged();
+        }
+
+
+        /// <summary>
+        /// Notifies that the length of the text changed.
+        /// </summary>
+        private void NotifyContentChanged()
+        {
+            NotifyPropertyChanged(nameof(Length));
+            IsContentReady = Length > 0;
         }
 
 
@@ -539,10 +578,13 @@ namespace TensorStack.WPF.Controls
                     await CreateWebViewAsync();
                 }
 
+                if (wait)
+                    _isUpdatePending = true;
+
                 while (_isUpdatePending)
                 {
                     _isUpdatePending = false;
-                    await UpdateHtmlBody(length);
+                    await UpdateHtmlBody(length, wait);
                 }
             }
             catch (Exception ex)
@@ -560,24 +602,43 @@ namespace TensorStack.WPF.Controls
         /// Updates the HTML body.
         /// </summary>
         /// <param name="length">The length of the text to render, the full text if negative.</param>
-        private async Task UpdateHtmlBody(int length = -1)
+        /// <param name="isReset">if set to <c>true</c> everything after the committed content is rendered again, otherwise only the content after the last checkpoint.</param>
+        private async Task UpdateHtmlBody(int length = -1, bool isReset = false)
         {
             if (!_isInitialized)
                 return;
 
             try
             {
-                var text = TextViewer.Text;
-                var end = length < 0 ? text.Length : Math.Min(length, text.Length);
+                var end = length < 0 ? _text.Length : Math.Min(length, _text.Length);
                 if (end <= _cacheLength)
                     return;
 
-                var bodyHtml = MarkdownConverter.BuildBody(text[_cacheLength..end], IsThinkingVisible);
-                await WebViewer.CoreWebView2.ExecuteScriptAsync($"updateStreamContent({JsonSerializer.Serialize(bodyHtml)});");
+                if (isReset)
+                {
+                    _checkpointLength = _cacheLength;
+                    var resetHtml = MarkdownConverter.BuildBody(_text.ToString(_cacheLength, end - _cacheLength), IsThinkingVisible);
+                    await WebViewer.CoreWebView2.ExecuteScriptAsync($"updateStreamContent({JsonSerializer.Serialize(resetHtml)}, true);");
+                    return;
+                }
+
+                var start = Math.Max(_cacheLength, _checkpointLength);
+                if (end <= start)
+                    return;
+
+                var streamBody = MarkdownConverter.BuildStreamBody(_text.ToString(start, end - start), IsThinkingVisible);
+                if (streamBody.Checkpoint == 0)
+                {
+                    await WebViewer.CoreWebView2.ExecuteScriptAsync($"updateStreamContent({JsonSerializer.Serialize(streamBody.StreamHtml)}, false);");
+                    return;
+                }
+
+                await WebViewer.CoreWebView2.ExecuteScriptAsync($"checkpointStreamContent({JsonSerializer.Serialize(streamBody.CheckpointHtml)});updateStreamContent({JsonSerializer.Serialize(streamBody.StreamHtml)}, false);");
+                _checkpointLength = start + streamBody.Checkpoint;
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"[WebView] [Exception] UpdateMainContent: {ex.Message}");
+                Debug.WriteLine($"[WebView] [Exception] UpdateHtmlBody: {ex.Message}");
             }
         }
 
@@ -659,6 +720,64 @@ namespace TensorStack.WPF.Controls
 
 
         /// <summary>
+        /// Shows or hides the buttons on the messages of the page.
+        /// </summary>
+        private async Task UpdateMessageActions()
+        {
+            if (!_isInitialized)
+                return;
+
+            try
+            {
+                await WebViewer.CoreWebView2.ExecuteScriptAsync($"setMessageActionsEnabled({JsonSerializer.Serialize(IsMessageActionsEnabled)});");
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[WebView] [Exception] UpdateMessageActions: {ex.Message}");
+            }
+        }
+
+
+        /// <summary>
+        /// Sets whether the page follows new content to the end.
+        /// </summary>
+        private async Task UpdateAutoScroll()
+        {
+            if (!_isInitialized)
+                return;
+
+            try
+            {
+                await WebViewer.CoreWebView2.ExecuteScriptAsync($"setAutoScroll({JsonSerializer.Serialize(IsScrollToBottomEnabled)});");
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[WebView] [Exception] UpdateAutoScroll: {ex.Message}");
+            }
+        }
+
+
+        /// <summary>
+        /// Scrolls the text and the page to the end.
+        /// </summary>
+        private async Task ScrollToEnd()
+        {
+            ScrollViewerHost.ScrollToBottom();
+            if (!_isInitialized)
+                return;
+
+            try
+            {
+                await WebViewer.CoreWebView2.ExecuteScriptAsync("scrollToEnd();");
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[WebView] [Exception] ScrollToEnd: {ex.Message}");
+            }
+        }
+
+
+        /// <summary>
         /// Loads the HTML page in the WebView and waits for its script to report ready.
         /// </summary>
         /// <returns><c>true</c> if the page is ready; otherwise, <c>false</c>.</returns>
@@ -687,11 +806,10 @@ namespace TensorStack.WPF.Controls
 
 
         /// <summary>
-        /// Create WebView
+        /// Creates the WebView and loads the page, called inside the update lock.
         /// </summary>
         private async Task CreateWebViewAsync()
         {
-            await _createLock.WaitAsync();
             try
             {
                 if (_isInitialized || _isWebViewFailed || Settings == null)
@@ -705,7 +823,6 @@ namespace TensorStack.WPF.Controls
                 await WebViewer.EnsureCoreWebView2Async(environment, options);
                 WebViewer.AllowDrop = false;
                 WebViewer.AllowExternalDrop = false;
-                WebViewer.Height = (int)ScrollViewerHost.ActualHeight;
                 WebViewer.CoreWebView2.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
                 WebViewer.CoreWebView2.Settings.IsScriptEnabled = true;
                 WebViewer.CoreWebView2.Settings.IsWebMessageEnabled = true;
@@ -742,6 +859,8 @@ namespace TensorStack.WPF.Controls
 
                 _isInitialized = true;
                 await UpdateThinkingPanel();
+                await UpdateMessageActions();
+                await UpdateAutoScroll();
             }
             catch (Exception ex)
             {
@@ -750,10 +869,6 @@ namespace TensorStack.WPF.Controls
                 _isWebViewFailed = true;
                 DestroyWebView();
                 UpdateViewVisibility();
-            }
-            finally
-            {
-                _createLock.Release();
             }
         }
 
@@ -847,7 +962,7 @@ namespace TensorStack.WPF.Controls
                     IsCustomCrashReportingEnabled = true,
                     ExclusiveUserDataFolderAccess = true,
                     AllowSingleSignOnUsingOSPrimaryAccount = false,
-                    AdditionalBrowserArguments = "--disable-gpu --proxy-server=127.0.0.1:1 --proxy-bypass-list=<-loopback>"
+                    AdditionalBrowserArguments = "--proxy-server=127.0.0.1:1 --proxy-bypass-list=<-loopback>"
                 };
                 _environment = await CoreWebView2Environment.CreateAsync(userDataFolder: configuration.DirectoryTemp, options: options);
                 return _environment;
@@ -1087,22 +1202,12 @@ namespace TensorStack.WPF.Controls
                 {
                     IsThinkingVisible = !IsThinkingVisible;
                 }
-                else if (webMessage.Type == WebMessageType.Resize)
-                {
-                    if (double.IsFinite(webMessage.Y))
-                        WebViewer.Height = (int)Math.Max(ScrollViewerHost.ActualHeight - 0.5, webMessage.Y);
-                }
                 else if (webMessage.Type == WebMessageType.Clipboard)
                 {
                     if (!string.IsNullOrEmpty(webMessage.Clipboard))
                     {
                         await ClipboardManager.SetTextAsync(webMessage.Clipboard.Trim());
                     }
-                }
-                else if (webMessage.Type == WebMessageType.Wheel)
-                {
-                    if (double.IsFinite(webMessage.Y))
-                        ScrollViewerHost.ScrollToVerticalOffset(Math.Clamp(ScrollViewerHost.VerticalOffset + webMessage.Y, 0, ScrollViewerHost.ScrollableHeight));
                 }
                 else if (webMessage.Type == WebMessageType.FileCopy)
                 {
@@ -1116,6 +1221,11 @@ namespace TensorStack.WPF.Controls
                 else if (webMessage.Type == WebMessageType.CodeSave)
                 {
                     await SaveCodeAsync(webMessage.Content, webMessage.Extension);
+                }
+                else if (webMessage.Type == WebMessageType.MessageAction)
+                {
+                    if (IsMessageActionsEnabled && IsInputEnabled && !string.IsNullOrEmpty(webMessage.Action))
+                        MessageAction?.Invoke(this, new MarkdownMessageAction(webMessage.Action, webMessage.Index));
                 }
             }
             catch (Exception ex)
@@ -1226,56 +1336,24 @@ namespace TensorStack.WPF.Controls
             return formattedText.WidthIncludingTrailingWhitespace;
         }
 
-
-        /// <summary>
-        /// Handles the ScrollChanged event of the ScrollViewerHost control.
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The <see cref="ScrollChangedEventArgs"/> instance containing the event data.</param>
-        private void ScrollViewerHost_ScrollChanged(object sender, ScrollChangedEventArgs e)
-        {
-            if (!_isInitialized || WebViewer.Handle == nint.Zero || Settings == null)
-                return;
-
-            var scrollViewerRect = new Rect(0, 0, ScrollViewerHost.ActualWidth, ScrollViewerHost.ActualHeight);
-            var transform = ScrollViewerHost.TransformToDescendant(WebViewer);
-            if (transform == null)
-                return;
-
-            // This calculates exactly what part of the WebView is inside the ScrollViewer view port
-            // and Intersect it with the actual dimension limits of the WebView2 control itself
-            var visibleRect = transform.TransformBounds(scrollViewerRect);
-            var webViewBounds = new Rect(0, 0, WebViewer.ActualWidth, WebViewer.ActualHeight);
-            visibleRect.Intersect(webViewBounds);
-            if (visibleRect.IsEmpty || visibleRect.Width <= 0 || visibleRect.Height <= 0)
-            {
-                _ = Native.SetWindowRgn(WebViewer.Handle, Native.CreateRectRgn(0, 0, 0, 0), true);
-            }
-            else
-            {
-                // The DPI is read each time, it changes when the window moves to another monitor
-                var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(WebViewer);
-                var scale = Settings.UIScale;
-                var left = (int)(visibleRect.Left * dpi.DpiScaleX * scale);
-                var top = (int)(visibleRect.Top * dpi.DpiScaleY * scale);
-                var right = (int)(visibleRect.Right * dpi.DpiScaleX * scale);
-                var bottom = (int)(visibleRect.Bottom * dpi.DpiScaleY * scale);
-                _ = Native.SetWindowRgn(WebViewer.Handle, Native.CreateRectRgn(left, top, right, bottom), true);
-            }
-        }
-
-        private record WebMessage(WebMessageType Type, double X, double Y, string Clipboard, string File, string Content, string Extension);
+        private record WebMessage(WebMessageType Type, string Clipboard, string File, string Content, string Extension, string Action, int Index);
         public enum WebMessageType
         {
-            Click = 0,
-            Resize = 1,
-            Clipboard = 2,
-            Thinking = 3,
-            Wheel = 4,
-            Ready = 5,
-            FileCopy = 6,
-            FileOpen = 7,
-            CodeSave = 8
+            Clipboard = 0,
+            Thinking = 1,
+            Ready = 2,
+            FileCopy = 3,
+            FileOpen = 4,
+            CodeSave = 5,
+            MessageAction = 6
         }
     }
+
+
+    /// <summary>
+    /// A button pressed on a message of a conversation.
+    /// </summary>
+    /// <param name="Action">The action: copy, retry or edit.</param>
+    /// <param name="Index">The index of the message among the messages of its role, retry and copy count answers and edit counts user messages.</param>
+    public sealed record MarkdownMessageAction(string Action, int Index);
 }

@@ -414,6 +414,9 @@ El contenido generado puede contener enlaces incorrectos o no fiables.
   <data name="Thinking" xml:space="preserve">
     <value>Razonamiento</value>
   </data>
+  <data name="ThoughtFor" xml:space="preserve">
+    <value>Pensó durante {0} s</value>
+  </data>
   <data name="ToolCall" xml:space="preserve">
     <value>Llamada a herramienta</value>
   </data>

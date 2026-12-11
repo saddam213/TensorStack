@@ -414,6 +414,9 @@
   <data name="Thinking" xml:space="preserve">
     <value>思考</value>
   </data>
+  <data name="ThoughtFor" xml:space="preserve">
+    <value>思考了 {0} 秒</value>
+  </data>
   <data name="ToolCall" xml:space="preserve">
     <value>工具调用</value>
   </data>

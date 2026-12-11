@@ -414,6 +414,9 @@
   <data name="Thinking" xml:space="preserve">
     <value>Размышления</value>
   </data>
+  <data name="ThoughtFor" xml:space="preserve">
+    <value>Размышление: {0} с</value>
+  </data>
   <data name="ToolCall" xml:space="preserve">
     <value>Вызов инструмента</value>
   </data>

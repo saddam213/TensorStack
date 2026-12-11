@@ -414,6 +414,9 @@ Voulez-vous continuer ?</value>
   <data name="Thinking" xml:space="preserve">
     <value>Réflexion</value>
   </data>
+  <data name="ThoughtFor" xml:space="preserve">
+    <value>Réflexion de {0} s</value>
+  </data>
   <data name="ToolCall" xml:space="preserve">
     <value>Appel d'outil</value>
   </data>

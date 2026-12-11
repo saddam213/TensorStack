@@ -1,4 +1,10 @@
 html {
+    --scrollbar-track: #343434;
+    --scrollbar-thumb: #707070;
+    --scrollbar-thumb-hover: #A6A6A6;
+    --scrollbar-thumb-active: #606060;
+    --scrollbar-glyph: #707070;
+    --scrollbar-button-hover: #464646;
     background-color: #262626;
     background-image: linear-gradient(to right, #23292F 0%, #262626 50%, #2A2E2A 100%);
 }
@@ -9,11 +15,62 @@ body {
 
 html, body {
     color: #C8C8C8;
-    height: fit-content;
-    min-height: 0;
     overflow: hidden;
     padding: 0em 0.1em 1em 0.1em;
     box-sizing: border-box;
+}
+
+html {
+    height: 100%;
+    overflow-y: auto;
+}
+
+::-webkit-scrollbar {
+    width: 17px;
+}
+
+::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border: 1px solid var(--scrollbar-track);
+    min-height: 40px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover);
+}
+
+::-webkit-scrollbar-thumb:active {
+    background: var(--scrollbar-thumb-active);
+}
+
+::-webkit-scrollbar-button {
+    display: none;
+}
+
+/* The arrows are drawn with gradients, the content security policy does not allow inline images */
+::-webkit-scrollbar-button:vertical:start:decrement, ::-webkit-scrollbar-button:vertical:end:increment {
+    display: block;
+    height: 17px;
+    background-color: var(--scrollbar-track);
+    background-repeat: no-repeat;
+    background-size: 10px 5px;
+    background-position: center;
+}
+
+::-webkit-scrollbar-button:vertical:start:decrement {
+    background-image: conic-gradient(from 135deg at 50% 0%, var(--scrollbar-glyph) 90deg, transparent 0);
+}
+
+::-webkit-scrollbar-button:vertical:end:increment {
+    background-image: conic-gradient(from 315deg at 50% 100%, var(--scrollbar-glyph) 90deg, transparent 0);
+}
+
+::-webkit-scrollbar-button:vertical:start:decrement:hover, ::-webkit-scrollbar-button:vertical:end:increment:hover {
+    background-color: var(--scrollbar-button-hover);
 }
 
 h1, h2, h3, h4, h5, h6 {
@@ -194,13 +251,32 @@ pre {
     border-radius: 4px;
 }
 
+.copy-block::before {
+    content: attr(data-lang);
+    position: absolute;
+    top: 4px;
+    right: 8px;
+    font-family: Consolas,sans-serif;
+    font-size: 0.75em;
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+.svg-preview {
+    display: block;
+    max-width: 100%;
+    max-height: 360px;
+    margin-bottom: 6px;
+    background-color: #E8E8E8;
+}
+
 .copy-content {
     padding-right: 10px;
 }
 
 .code-actions {
     position: absolute;
-    top: 4px;
+    bottom: 4px;
     right: 4px;
     z-index: 1000;
     display: flex;
@@ -209,9 +285,18 @@ pre {
     transition: opacity 0.15s;
 }
 
-    .copy-block:hover .code-actions, .copy-block:focus-within .code-actions {
+    .copy-block:hover .code-actions, .copy-block:focus-within .code-actions, .table-block:hover .code-actions, .table-block:focus-within .code-actions {
         opacity: 1;
     }
+
+/* Button icons are drawn from the icon font of the UI */
+.icon {
+    width: 1em;
+    height: 1em;
+    fill: currentColor;
+    vertical-align: -0.125em;
+    pointer-events: none;
+}
 
 .code-action {
     background-color: rgba(255, 255, 255, 0.08);
@@ -224,9 +309,8 @@ pre {
     padding: 0;
     cursor: pointer;
     opacity: .8;
-    color: #8ed781;
-    font-size: 1.2em;
-    font-weight:700;
+    color: #B4B4B4;
+    font-size: 1.1em;
 }
 
     .code-action:hover {
@@ -234,6 +318,101 @@ pre {
         border-color: #2e90d7;
         opacity: 1;
     }
+
+/* Message buttons are shown only where the host handles them, at the bottom right of the message the pointer is over: edit on a user message, copy and retry on an answer */
+.message-actions {
+    display: none;
+    gap: 4px;
+}
+
+html.message-actions-enabled .message-actions {
+    display: flex;
+}
+
+.message-user > .message-actions {
+    position: absolute;
+    bottom: 4px;
+    right: 4px;
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+
+    .message-user:hover > .message-actions {
+        opacity: 1;
+    }
+
+.message-end {
+    position: absolute;
+    right: 14px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s;
+}
+
+    .message-end.message-hover {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+.message-action {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid #666666;
+    border-radius: 0px;
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #B4B4B4;
+    font-size: 1.1em;
+    cursor: pointer;
+}
+
+    .message-action:hover {
+        border-color: #2e90d7;
+    }
+
+html.theme-light .message-action {
+    background-color: rgba(0, 0, 0, 0.04);
+    border-color: #C8C8C8;
+    color: #505050;
+}
+
+html.theme-light .message-action:hover {
+    border-color: #0d72ba;
+}
+
+.table-block {
+    position: relative;
+    margin-bottom: 1em;
+}
+
+    .table-block table {
+        margin-bottom: 0;
+    }
+
+.table-content {
+    overflow-x: auto;
+}
+
+.tool-argument {
+    display: flex;
+    gap: 8px;
+    font-style: normal;
+    font-size: 0.9em;
+    line-height: 1.6;
+}
+
+.tool-argument-name {
+    flex: none;
+    font-weight: 600;
+}
+
+.tool-argument-value {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-family: Consolas,sans-serif;
+}
 
 blockquote {
     border-left: 4px solid #C8C8C8;
@@ -335,6 +514,7 @@ html.thinking-hidden .thinking-panel {
 }
 
 .message-user {
+    position: relative;
     display: block;
     padding: 0px 15px 0px 15px;
     margin: 20px 10px 20px 10px;
@@ -585,9 +765,23 @@ plainText {
     color: #d7ba7d;
 }
 
+.diffAdded {
+    color: #7fba6a;
+}
+
+.diffRemoved {
+    color: #d16969;
+}
+
 
 /* Light Theme */
 html.theme-light {
+    --scrollbar-track: #F0F0F0;
+    --scrollbar-thumb: #B4B4B4;
+    --scrollbar-thumb-hover: #8A8A8A;
+    --scrollbar-thumb-active: #707070;
+    --scrollbar-glyph: #505050;
+    --scrollbar-button-hover: #E0E0E0;
     background-color: #F5F5F5;
     background-image: linear-gradient(to right, #EBEFF2 0%, #F5F5F5 50%, #EBF1EA 100%);
 }
@@ -658,7 +852,7 @@ html.theme-light pre code, html.theme-light pre span {
 html.theme-light .code-action, html.theme-light .code-action:hover {
     background-color: rgba(0, 0, 0, 0.04);
     border-color: #C8C8C8;
-    color: #3A9A2E;
+    color: #505050;
 }
 
 html.theme-light .code-action:hover {
@@ -912,3 +1106,30 @@ html.theme-light .specialChar {
     color: #800000;
 }
 
+html.theme-light .diffAdded {
+    color: #098658;
+}
+
+html.theme-light .diffRemoved {
+    color: #A31515;
+}
+
+math {
+    font-family: "Cambria Math", math;
+    font-size: 1.15em;
+}
+
+div.math {
+    margin: 0.8em 0;
+    padding: 0.2em 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+span.math-block + br {
+    display: none;
+}
+
+.math-pending {
+    white-space: pre-wrap;
+}

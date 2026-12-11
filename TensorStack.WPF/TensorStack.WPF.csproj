@@ -19,6 +19,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Controls\MarkdownElement.css" />
     <EmbeddedResource Include="Controls\MarkdownElement.js" />
+    <EmbeddedResource Include="Controls\katex.min.js" />
   </ItemGroup>
 
   <!--Common Packages-->
