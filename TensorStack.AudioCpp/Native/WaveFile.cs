@@ -1,7 +1,6 @@
 using System;
 using System.IO;
-using System.Runtime.InteropServices;
-using System.Text;
+using TensorStack.Common.Audio;
 using TensorStack.Common.Tensor;
 
 namespace TensorStack.AudioCpp.Native
@@ -11,10 +10,6 @@ namespace TensorStack.AudioCpp.Native
     /// </summary>
     internal static class WaveFile
     {
-        private const short FormatFloat = 3;
-        private const short BitsPerSample = 32;
-        private const int HeaderSize = 44;
-
         /// <summary>
         /// Writes the audio to a 32-bit float WAV file in the temporary directory.
         /// </summary>
@@ -28,7 +23,7 @@ namespace TensorStack.AudioCpp.Native
             var fileName = Path.Combine(Path.GetTempPath(), $"audiocpp_{Guid.NewGuid():N}.wav");
             try
             {
-                WriteFloat32(fileName, audio);
+                WaveEncoder.Write(fileName, audio, WaveFormat.Float32);
                 return fileName;
             }
             catch (Exception)
@@ -62,37 +57,5 @@ namespace TensorStack.AudioCpp.Native
             }
         }
 
-
-        /// <summary>
-        /// Writes the audio to a 32-bit float WAV file.
-        /// </summary>
-        /// <param name="fileName">The file name.</param>
-        /// <param name="audio">The audio, interleaved samples.</param>
-        internal static void WriteFloat32(string fileName, AudioTensor audio)
-        {
-            var channels = (short)audio.Channels;
-            var blockAlign = (short)(channels * BitsPerSample / 8);
-            var dataSize = audio.Samples * blockAlign;
-            using (var stream = new FileStream(fileName, FileMode.Create, FileAccess.Write, FileShare.None))
-            {
-                using (var writer = new BinaryWriter(stream, Encoding.ASCII))
-                {
-                    writer.Write(Encoding.ASCII.GetBytes("RIFF"));
-                    writer.Write(HeaderSize - 8 + dataSize);
-                    writer.Write(Encoding.ASCII.GetBytes("WAVE"));
-                    writer.Write(Encoding.ASCII.GetBytes("fmt "));
-                    writer.Write(16);
-                    writer.Write(FormatFloat);
-                    writer.Write(channels);
-                    writer.Write(audio.SampleRate);
-                    writer.Write(audio.SampleRate * blockAlign);
-                    writer.Write(blockAlign);
-                    writer.Write(BitsPerSample);
-                    writer.Write(Encoding.ASCII.GetBytes("data"));
-                    writer.Write(dataSize);
-                    writer.Write(MemoryMarshal.AsBytes(audio.Span[..(audio.Samples * channels)]));
-                }
-            }
-        }
     }
 }

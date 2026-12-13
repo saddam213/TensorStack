@@ -251,6 +251,17 @@ namespace TensorStack.WPF.Dialogs
 
 
         /// <summary>
+        /// Moves the clip to the history folder, a clip is a new creation that is kept when the temporary folder is cleared.
+        /// </summary>
+        /// <returns>The file of the clip, null if there is no clip.</returns>
+        public string MoveResultToHistory()
+        {
+            _resultFile = Settings.MoveToHistory(_resultFile, "Crop");
+            return _resultFile;
+        }
+
+
+        /// <summary>
         /// Gets the clip as an audio file in the temporary directory, null if the dialog was cancelled or only the section was chosen.
         /// </summary>
         public AudioInputStream GetAudioStreamResult()

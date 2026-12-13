@@ -179,8 +179,9 @@ namespace TensorStack.WPF.Services
         /// </summary>
         /// <param name="mediaType">The media to capture: an image, a video or audio.</param>
         /// <param name="options">The capture options, null for the defaults.</param>
-        /// <returns>The file in the temporary directory (png, mp4 or wav), null if the dialog was cancelled.</returns>
-        public static async Task<string> CaptureFileAsync(MediaType mediaType, CaptureOptions options = default)
+        /// <param name="isHistoryEnabled">if set to <c>true</c> the capture is moved to the history folder, so it is kept when the temporary directory is cleared.</param>
+        /// <returns>The file (png, mp4 or wav), null if the dialog was cancelled.</returns>
+        public static async Task<string> CaptureFileAsync(MediaType mediaType, CaptureOptions options = default, bool isHistoryEnabled = false)
         {
             var dialog = GetDialogInstance<CaptureDialog>();
             if (!await dialog.ShowDialogAsync(mediaType, options))
@@ -189,7 +190,8 @@ namespace TensorStack.WPF.Services
             // An image is only kept as the file
             using (dialog.GetImageResult())
             {
-                return await dialog.GetResultFileAsync();
+                var filename = await dialog.GetResultFileAsync();
+                return isHistoryEnabled ? dialog.MoveResultToHistory() : filename;
             }
         }
 
@@ -215,12 +217,16 @@ namespace TensorStack.WPF.Services
         /// </summary>
         /// <param name="video">The video.</param>
         /// <param name="options">The crop options (size, frame rate, frame count), null for the defaults.</param>
-        /// <returns>The clip, a video file in the temporary directory, null if the dialog was cancelled.</returns>
-        public static async Task<VideoInputStream> CropVideoAsync(VideoInputStream video, CropVideoOptions options = default)
+        /// <param name="isHistoryEnabled">if set to <c>true</c> the clip is moved to the history folder, so it is kept when the temporary directory is cleared.</param>
+        /// <returns>The clip, a video file, null if the dialog was cancelled.</returns>
+        public static async Task<VideoInputStream> CropVideoAsync(VideoInputStream video, CropVideoOptions options = default, bool isHistoryEnabled = false)
         {
             var dialog = GetDialogInstance<CropVideoDialog>();
             if (!await dialog.ShowDialogAsync(video, options))
                 return null;
+
+            if (isHistoryEnabled)
+                return await VideoInputStream.CreateAsync(dialog.MoveResultToHistory());
 
             return dialog.GetVideoStreamResult();
         }
@@ -247,12 +253,16 @@ namespace TensorStack.WPF.Services
         /// </summary>
         /// <param name="audio">The audio.</param>
         /// <param name="options">The crop options (sample rate, channels, length), null for the defaults.</param>
-        /// <returns>The clip, an audio file in the temporary directory, null if the dialog was cancelled.</returns>
-        public static async Task<AudioInputStream> CropAudioAsync(AudioInputStream audio, CropAudioOptions options = default)
+        /// <param name="isHistoryEnabled">if set to <c>true</c> the clip is moved to the history folder, so it is kept when the temporary directory is cleared.</param>
+        /// <returns>The clip, an audio file, null if the dialog was cancelled.</returns>
+        public static async Task<AudioInputStream> CropAudioAsync(AudioInputStream audio, CropAudioOptions options = default, bool isHistoryEnabled = false)
         {
             var dialog = GetDialogInstance<CropAudioDialog>();
             if (!await dialog.ShowDialogAsync(audio, GetCropAudioOptions(options, false)))
                 return null;
+
+            if (isHistoryEnabled)
+                return await AudioInputStream.CreateAsync(dialog.MoveResultToHistory());
 
             return dialog.GetAudioStreamResult();
         }

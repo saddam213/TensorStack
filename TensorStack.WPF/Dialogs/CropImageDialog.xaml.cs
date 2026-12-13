@@ -2,11 +2,13 @@
 // Licensed under the Apache 2.0 License.
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using TensorStack.Common.Common;
 using TensorStack.WPF.Controls;
 using TensorStack.WPF.Image;
 using TensorStack.WPF.Resources;
@@ -23,6 +25,7 @@ namespace TensorStack.WPF.Dialogs
         private const double MaxPreviewHeight = 420;
         private const double MaxPreviewScale = 4;
 
+        private readonly IUIConfiguration _configuration;
         private CropImageOptions _options = new CropImageOptions();
         private BitmapSource _internalImage;
         private WriteableBitmap _resultImage;
@@ -32,12 +35,15 @@ namespace TensorStack.WPF.Dialogs
         private double _previewWidth = MaxPreviewWidth;
         private double _previewHeight = MaxPreviewWidth * 9 / 16;
         private bool _hasInitialImage;
+        private bool _isResultUnchanged;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="CropImageDialog"/> class.
         /// </summary>
-        public CropImageDialog()
+        /// <param name="configuration">The configuration.</param>
+        public CropImageDialog(IUIConfiguration configuration)
         {
+            _configuration = configuration;
             SaveCommand = new AsyncRelayCommand(SaveAsync, CanExecuteSave);
             ResetCommand = new AsyncRelayCommand(ResetAsync, CanReset);
             InitializeComponent();
@@ -140,6 +146,36 @@ namespace TensorStack.WPF.Dialogs
         public WriteableBitmap GetImageResult()
         {
             return _resultImage?.Clone();
+        }
+
+
+        /// <summary>
+        /// Saves the cropped image to the history folder, or gives the chosen file when the crop left it unchanged.
+        /// </summary>
+        /// <returns>The file, null if there is no cropped image or it could not be saved.</returns>
+        public async Task<string> SaveImageResultAsync()
+        {
+            if (_resultImage is null)
+                return null;
+
+            if (_isResultUnchanged && !string.IsNullOrEmpty(_imageFile))
+                return _imageFile;
+
+            if (string.IsNullOrEmpty(_configuration?.DirectoryHistory))
+                return null;
+
+            try
+            {
+                Directory.CreateDirectory(_configuration.DirectoryHistory);
+                var imageFile = Path.Combine(_configuration.DirectoryHistory, $"Crop_{FileHelper.RandomFileName("png")}");
+                await new ImageInput(_resultImage.Clone()).SaveAsync(imageFile);
+                return imageFile;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[CropImageDialog] Failed to save cropped image: {ex.Message}");
+                return null;
+            }
         }
 
 
@@ -276,7 +312,9 @@ namespace TensorStack.WPF.Dialogs
 
             // Size
             var resultSize = GetResultSize();
-            if (resultSize.Width <= 0 || resultSize.Height <= 0 || (resultSize.Width == width && resultSize.Height == height))
+            var isUnscaled = resultSize.Width <= 0 || resultSize.Height <= 0 || (resultSize.Width == width && resultSize.Height == height);
+            _isResultUnchanged = isUnscaled && width == SourceWidth && height == SourceHeight;
+            if (isUnscaled)
                 return new WriteableBitmap(croppedBitmap);
 
             var scaleTransform = new ScaleTransform((double)resultSize.Width / width, (double)resultSize.Height / height);

@@ -373,6 +373,17 @@ namespace TensorStack.WPF.Dialogs
 
 
         /// <summary>
+        /// Moves the capture to the history folder, a capture is a new creation that is kept when the temporary folder is cleared.
+        /// </summary>
+        /// <returns>The file of the capture, null if there is no capture.</returns>
+        public string MoveResultToHistory()
+        {
+            _resultFile = Settings.MoveToHistory(_resultFile, "Capture");
+            return _resultFile;
+        }
+
+
+        /// <summary>
         /// Gets the captured media as a file in the temporary directory, null if the dialog was cancelled.
         /// Audio and video are the recording, an image has no file until it is saved here as a PNG.
         /// </summary>

@@ -5,12 +5,13 @@ using System.Runtime.InteropServices;
 using System.Text;
 using TensorStack.Common.Hardware;
 using TensorStack.LlamaCpp.Common;
+using TensorStack.LLM;
 
 namespace TensorStack.LlamaCpp.Native
 {
     internal static unsafe partial class NativeApi
     {
-        internal const string LibraryVersion = "b13120"; // https://github.com/ggml-org/llama.cpp/blob/b13120/include/llama.h
+        internal const string LibraryVersion = "b13171"; // https://github.com/ggml-org/llama.cpp/blob/b13171/include/llama.h
         internal const string LibraryApiVersion = "1.1.1"; // llama_version() of the pinned release (v1.1.1)
         internal const string LibraryName = "llama";
         internal const string LibraryNameMtmd = "mtmd";

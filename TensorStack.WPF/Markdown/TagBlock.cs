@@ -3,6 +3,7 @@ using Markdig.Renderers;
 using Markdig.Renderers.Html;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using System.Collections.Generic;
 using System.Net;
 using TensorStack.WPF.Resources;
 
@@ -55,8 +56,9 @@ namespace TensorStack.WPF.Services
                         renderer.EnsureLine();
 
                     lastProcessedBlock = subBlock;
-                    foreach (var line in codeBlock.Lines.Lines)
+                    for (int i = 0; i < codeBlock.Lines.Count; i++)
                     {
+                        var line = codeBlock.Lines.Lines[i];
                         if (line.Slice.Length > 0)
                         {
                             renderer.WriteEscape(line.Slice);
@@ -73,12 +75,7 @@ namespace TensorStack.WPF.Services
                         renderer.EnsureLine();
 
                     lastProcessedBlock = subBlock;
-                    Inline inline = leafBlock.Inline;
-                    while (inline != null)
-                    {
-                        RenderInlineFiltered(renderer, inline);
-                        inline = inline.NextSibling;
-                    }
+                    WriteLines(renderer, leafBlock.Inline);
                 }
             }
             renderer.WriteLine();
@@ -89,59 +86,60 @@ namespace TensorStack.WPF.Services
         }
 
 
-        private static void RenderInlineFiltered(HtmlRenderer renderer, Inline inline)
+        /// <summary>
+        /// Writes the text of a block, a paragraph for each line.
+        /// </summary>
+        /// <param name="renderer">The renderer.</param>
+        /// <param name="container">The inlines of the block.</param>
+        private static void WriteLines(HtmlRenderer renderer, ContainerInline container)
         {
-            switch (inline)
+            var isOpen = false;
+            foreach (var inline in GetTextInlines(container))
             {
-                case LiteralInline:
-                    renderer.Write(inline);
-                    break;
-                case LinkInline:
-                case AutolinkInline:
-                    renderer.Write(inline);
-                    break;
-                case CodeInline codeInline:
-                    renderer.WriteEscape(codeInline.Content);
-                    break;
-                case LineBreakInline:
+                if (inline is LineBreakInline)
+                {
+                    if (isOpen)
+                        renderer.Write("</p>");
+
+                    isOpen = false;
                     renderer.EnsureLine();
-                    break;
-                case ContainerInline container:
-                    var child = container.FirstChild;
-                    bool isOpen = false;
-                    while (child != null)
-                    {
-                        if (IsTextInline(child) && !isOpen)
-                        {
-                            isOpen = true;
-                            renderer.Write("<p>");
-                        }
-                        RenderInlineFiltered(renderer, child);
-                        child = child.NextSibling;
-                        if (!IsTextInline(child) && isOpen)
-                        {
-                            isOpen = false;
-                            renderer.Write("</p>");
-                        }
-                    }
-                    break;
-                default:
+                    continue;
+                }
+
+                if (!isOpen)
+                    renderer.Write("<p>");
+
+                isOpen = true;
+                if (inline is CodeInline codeInline)
+                    renderer.WriteEscape(codeInline.Content);
+                else
                     renderer.Write(inline);
-                    break;
             }
+
+            if (isOpen)
+                renderer.Write("</p>");
         }
 
 
         /// <summary>
-        /// Determines whether the inline is text that belongs in the current paragraph, such as a literal, typographic quote or entity.
+        /// Gets the inlines without the formatting around them, a link is kept as it is.
         /// </summary>
-        /// <param name="inline">The inline.</param>
-        private static bool IsTextInline(Inline inline)
+        /// <param name="container">The inlines.</param>
+        private static IEnumerable<Inline> GetTextInlines(ContainerInline container)
         {
-            return inline is LeafInline
-                && inline is not CodeInline
-                && inline is not LineBreakInline
-                && inline is not AutolinkInline;
+            foreach (var inline in container)
+            {
+                if (inline is not ContainerInline formatting || inline is LinkInline)
+                {
+                    yield return inline;
+                    continue;
+                }
+
+                foreach (var child in GetTextInlines(formatting))
+                {
+                    yield return child;
+                }
+            }
         }
     }
 }

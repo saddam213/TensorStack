@@ -160,6 +160,15 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Select Object.
+        /// </summary>
+        public static string ImageEditMode5 {
+            get {
+                return ResourceManager.GetString("ImageEditMode5", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to None.
         /// </summary>
         public static string MessageBoxIconType0 {

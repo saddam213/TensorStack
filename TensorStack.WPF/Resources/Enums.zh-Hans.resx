@@ -210,4 +210,7 @@
   <data name="ThemeType1" xml:space="preserve">
     <value>浅色</value>
   </data>
+  <data name="ImageEditMode5" xml:space="preserve">
+    <value>选择对象</value>
+  </data>
 </root>

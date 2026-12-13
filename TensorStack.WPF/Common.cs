@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -41,6 +42,33 @@ namespace TensorStack.WPF
         public static string VideoFileFilter
         {
             get { return $"{Default.VideoFiles} |*.mp4;*.gif;|{Default.AllFiles}|*.*;"; }
+        }
+
+
+        /// <summary>
+        /// Moves a file the app made, a crop or a capture, to the history folder so it is kept when the temporary folder is cleared.
+        /// </summary>
+        /// <param name="configuration">The configuration.</param>
+        /// <param name="filename">The filename.</param>
+        /// <param name="prefix">The prefix of the file name in the history folder.</param>
+        /// <returns>The file in the history folder, the file itself if it could not be moved.</returns>
+        internal static string MoveToHistory(this IUIConfiguration configuration, string filename, string prefix)
+        {
+            if (string.IsNullOrEmpty(filename) || string.IsNullOrEmpty(configuration?.DirectoryHistory) || !File.Exists(filename))
+                return filename;
+
+            try
+            {
+                Directory.CreateDirectory(configuration.DirectoryHistory);
+                var historyFile = Path.Combine(configuration.DirectoryHistory, $"{prefix}_{FileHelper.RandomFileName(Path.GetExtension(filename))}");
+                File.Move(filename, historyFile);
+                return historyFile;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[Common] Failed to move file to history: {ex.Message}");
+                return filename;
+            }
         }
 
 

@@ -12,7 +12,8 @@
         <KeyBinding Modifiers="Ctrl" Key="C"  Command="{Binding CopySourceCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageEditElement}}, Mode=OneTime}" />
         <KeyBinding Modifiers="Ctrl" Key="S" Command="{Binding SaveSourceCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageEditElement}}, Mode=OneTime}" />
         <KeyBinding Modifiers="Ctrl" Key="V"  Command="{Binding PasteSourceCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageEditElement}}, Mode=OneTime}" />
-        <KeyBinding Modifiers="Ctrl" Key="Z"  Command="{Binding ClearCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageEditElement}}, Mode=OneTime}" />
+        <KeyBinding Modifiers="Ctrl" Key="Z"  Command="{Binding UndoCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageEditElement}}, Mode=OneTime}" />
+        <KeyBinding Modifiers="Ctrl" Key="Y"  Command="{Binding MaskRedoCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageEditElement}}, Mode=OneTime}" />
         <KeyBinding Modifiers="Ctrl" Key="R" Command="{Binding CaptureSourceCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageEditElement}}, Mode=OneTime}" />
         <KeyBinding Modifiers="Ctrl" Key="F" Command="{Binding LoadMaskCommand , RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageEditElement}}, Mode=OneTime}" />
         <KeyBinding Modifiers="Ctrl" Key="G"  Command="{Binding CopyMaskCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageEditElement}}, Mode=OneTime}" />
@@ -199,6 +200,28 @@
                                 </Button>
         
                             </Grid>
+
+                            <!--Segment-->
+                            <Grid ToolTip="{CommonControls:Localize Tooltip_EditSegmentMode}"
+                                ToolTipService.InitialShowDelay="500"
+                                ToolTipService.ShowOnDisabled="True"
+                                Width="{Binding ActualHeight, Mode=OneWay, RelativeSource={RelativeSource Self}}"
+                                Visibility="{Binding IsSegmentEnabled, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                IsEnabled="{Binding SelectedEditMode, Mode=OneWay, Converter={StaticResource InverseEnumToBooleanConverter}, ConverterParameter=Segment}">
+                                <Button Command="{Binding ChangeModeCommand, Mode=OneWay}"  CommandParameter="{x:Static CommonControls:ImageEditMode.Segment}" >
+                                    <CommonControls:FontAwesome Icon="f247" IconStyle="SharpLight" >
+                                        <CommonControls:FontAwesome.Style>
+                                            <Style TargetType="{x:Type CommonControls:FontAwesome}" BasedOn="{StaticResource {x:Type CommonControls:FontAwesome}}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SelectedEditMode, Mode=OneWay}" Value="Segment">
+                                                        <Setter Property="Color" Value="{StaticResource InfoColour}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </CommonControls:FontAwesome.Style>
+                                    </CommonControls:FontAwesome>
+                                </Button>
+                            </Grid>
                         </StackPanel>
 
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -220,12 +243,12 @@
                                     <CommonControls:FontAwesome  IconStyle="Solid" Padding="2" >
                                         <CommonControls:FontAwesome.Style>
                                             <Style TargetType="{x:Type CommonControls:FontAwesome}" BasedOn="{StaticResource {x:Type CommonControls:FontAwesome}}">
-                                                <Setter Property="Icon" Value="f004" />
+                                                <Setter Property="Icon" Value="f042" />
                                                 <Setter Property="Color" Value="{StaticResource  ButtonForeground}" />
                                                 <Setter Property="Background" Value="{StaticResource ButtonBackground}" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsMaskInvertEnabled, Mode=OneWay}" Value="True">
-                                                        <Setter Property="Icon" Value="f004" />
+                                                        <Setter Property="Icon" Value="f042" />
                                                         <Setter Property="Color" Value="{StaticResource ButtonBackground}" />
                                                         <Setter Property="Background" Value="{StaticResource ButtonForeground}" />
                                                     </DataTrigger>
@@ -244,6 +267,18 @@
                                         </Style>
                                     </ToggleButton.Style>
                                 </ToggleButton>
+                            </Grid>
+
+                            <!--Undo/Redo Mask-->
+                            <Grid Width="{Binding ActualHeight, Mode=OneWay, RelativeSource={RelativeSource Self}}" Visibility="{Binding IsMaskEnabled, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <Button Command="{Binding MaskUndoCommand, Mode=OneWay}" ToolTip="{CommonControls:Localize Tooltip_MaskUndo}" ToolTipService.InitialShowDelay="500" ToolTipService.ShowOnDisabled="True">
+                                    <CommonControls:FontAwesome Icon="f0e2" IconStyle="SharpLight" />
+                                </Button>
+                            </Grid>
+                            <Grid Width="{Binding ActualHeight, Mode=OneWay, RelativeSource={RelativeSource Self}}" Visibility="{Binding IsMaskEnabled, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <Button Command="{Binding MaskRedoCommand, Mode=OneWay}" ToolTip="{CommonControls:Localize Tooltip_MaskRedo}" ToolTipService.InitialShowDelay="500" ToolTipService.ShowOnDisabled="True">
+                                    <CommonControls:FontAwesome Icon="f01e" IconStyle="SharpLight" />
+                                </Button>
                             </Grid>
 
                             <!--Clear Mask-->
@@ -273,7 +308,7 @@
 
                                 <!--Image-->
                                 <Grid x:Name="ImageContainer">
-                                    <Grid Background="{Binding CanvasColor, Converter={StaticResource ColorToBrushConverter}}" Visibility="{Binding IsResizeModified, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                    <Grid Background="{Binding CanvasColor, Converter={StaticResource ColorToBrushConverter}}" Visibility="{Binding Source, Converter={StaticResource NullVisibilityConverter}}" />
                                     <Canvas x:Name="ImageCanvas" Background="Transparent" Width="{Binding CanvasWidth}" Height="{Binding CanvasHeight}" Visibility="{Binding Source, Converter={StaticResource NullVisibilityConverter}}">
                                         <Border x:Name="ResizeContainer" Canvas.Left="0" Canvas.Top="0" Width="{Binding CanvasWidth}" Height="{Binding CanvasHeight}"  >
                                             <Image Source="{Binding Source.Image}" Stretch="Uniform" RenderOptions.BitmapScalingMode="Fant" />
@@ -285,6 +320,9 @@
 
                                     <!--Selection-->
                                     <Canvas x:Name="SelectionCanvas" Background="Transparent" Visibility="{Binding Source, Converter={StaticResource NullVisibilityConverter}}"/>
+
+                                    <!--Mask Layer-->
+                                    <Rectangle x:Name="MaskLayer" Fill="{Binding MaskColor, Converter={StaticResource ColorToBrushConverter}}" Visibility="Collapsed" IsHitTestVisible="False"/>
 
                                     <!--Mask-->
                                     <InkCanvas x:Name="MaskCanvas"
@@ -305,6 +343,14 @@
                             </Grid>
                         </Viewbox>
                     </Grid>
+
+                    <!--Crop Required-->
+                    <Border VerticalAlignment="Top" HorizontalAlignment="Center" Margin="6" Padding="8,3" Background="#C0000000" BorderBrush="{StaticResource DangerColour}" BorderThickness="1" IsHitTestVisible="False" Visibility="{Binding IsCropRequired, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <StackPanel Orientation="Horizontal">
+                            <CommonControls:FontAwesome Icon="f071" Size="12" Color="{StaticResource DangerColour}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding CropRequiredMessage}" Foreground="{StaticResource DangerColour}" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Border>
 
                     <!--DragDrop Notification-->
                     <Grid Visibility="{Binding AllowDrop, ElementName=DragDropContainer, Converter={StaticResource BooleanToVisibilityConverter}}" IsHitTestVisible="False" >
@@ -356,7 +402,17 @@
                                     <CommonControls:FontAwesome Icon="f0c7" IconStyle="Light" Size="15"/>
                                 </MenuItem.Icon>
                             </MenuItem>
-                            <MenuItem Header="{CommonControls:Localize Clear}" InputGestureText="Ctrl+Z" Command="{Binding ClearCommand}">
+                            <MenuItem Header="{CommonControls:Localize Clear}" Command="{Binding ClearCommand}">
+                                <MenuItem.Style>
+                                    <Style TargetType="{x:Type MenuItem}" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                        <Setter Property="InputGestureText" Value="Ctrl+Z" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsMaskEnabled}" Value="True">
+                                                <Setter Property="InputGestureText" Value="" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </MenuItem.Style>
                                 <MenuItem.Icon>
                                     <CommonControls:FontAwesome Icon="f2ed" IconStyle="Light" Size="15"/>
                                 </MenuItem.Icon>
@@ -419,6 +475,9 @@
                         <Setter Property="BorderBrush" Value="Transparent"/>
                         <Setter Property="BorderThickness" Value="1"/>
                         <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsCropRequired}" Value="True">
+                                <Setter Property="BorderBrush" Value="{StaticResource DangerColour}"/>
+                            </DataTrigger>
                             <MultiDataTrigger>
                                 <MultiDataTrigger.Conditions>
                                     <Condition Binding="{Binding IsLoadEnabled}" Value="True" />

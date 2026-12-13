@@ -362,33 +362,33 @@ namespace TensorStack.LlamaCpp
                 VendorType.Nvidia => new BackendConfig
                 {
                     Name = "cuda",
-                    Version = "13120",
+                    Version = "13171",
                     Directory = "LlamaCpp",
                     Requirements =
                     [
-                        "https://github.com/ggml-org/llama.cpp/releases/download/b13120/cudart-llama-bin-win-cuda-13.5-x64.zip",
-                        "https://github.com/ggml-org/llama.cpp/releases/download/b13120/llama-b13120-bin-win-cuda-13.5-x64.zip"
+                        "https://github.com/ggml-org/llama.cpp/releases/download/b13171/cudart-llama-bin-win-cuda-13.5-x64.zip",
+                        "https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-win-cuda-13.5-x64.zip"
                     ]
                 },
                 VendorType.AMD => new BackendConfig
                 {
                     Name = "rocm",
-                    Version = "13120",
+                    Version = "13171",
                     Directory = "LlamaCpp",
                     Requirements =
                     [
-                        "https://github.com/ggml-org/llama.cpp/releases/download/b13120/llama-b13120-bin-win-rocm-10.0-x64.zip",
+                        "https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-win-rocm-10.0-x64.zip",
                         "https://stable.repo.amd.com/rocm/core/tarball/therock-dist-windows-multiarch-10.1.0.tar.gz"
                     ]
                 },
                 _ => new BackendConfig
                 {
                     Name = "vulkan",
-                    Version = "13120",
+                    Version = "13171",
                     Directory = "LlamaCpp",
                     Requirements =
                     [
-                        "https://github.com/ggml-org/llama.cpp/releases/download/b13120/llama-b13120-bin-win-vulkan-x64.zip"
+                        "https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-win-vulkan-x64.zip"
                     ]
                 },
             };

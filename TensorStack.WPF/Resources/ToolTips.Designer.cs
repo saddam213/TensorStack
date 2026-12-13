@@ -250,6 +250,15 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Select object: click a part, drag a box around an object, hold Shift to remove.
+        /// </summary>
+        public static string Tooltip_EditSegmentMode {
+            get {
+                return ResourceManager.GetString("Tooltip_EditSegmentMode", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Select Mode.
         /// </summary>
         public static string Tooltip_EditSelectMode {
@@ -295,7 +304,7 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Mask Mode - Discard Mask.
+        ///   Looks up a localized string similar to Repaints the masked area. Click to keep the masked area and repaint the rest instead.
         /// </summary>
         public static string Tooltip_MaskModeDiscard {
             get {
@@ -304,11 +313,29 @@ namespace TensorStack.WPF.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Mask Mode - Keep Mask.
+        ///   Looks up a localized string similar to Keeps the masked area and repaints the rest. Click to repaint the masked area instead.
         /// </summary>
         public static string Tooltip_MaskModeKeep {
             get {
                 return ResourceManager.GetString("Tooltip_MaskModeKeep", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Redo (Ctrl+Y).
+        /// </summary>
+        public static string Tooltip_MaskRedo {
+            get {
+                return ResourceManager.GetString("Tooltip_MaskRedo", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Undo (Ctrl+Z).
+        /// </summary>
+        public static string Tooltip_MaskUndo {
+            get {
+                return ResourceManager.GetString("Tooltip_MaskUndo", resourceCulture);
             }
         }
         

@@ -505,7 +505,7 @@ namespace TensorStack.WPF.Controls
             if (!await captureDialog.ShowDialogAsync(MediaType.Video, captureOptions))
                 return;
 
-            Source = await VideoInputStream.CreateAsync(captureDialog.ResultFile);
+            Source = await CreateSourceAsync(captureDialog.MoveResultToHistory());
         }
 
 
@@ -521,7 +521,7 @@ namespace TensorStack.WPF.Controls
 
         /// <summary>
         /// Crops the source to a clip of the capture size, frame rate and frame count, the section and area of the video are chosen in the crop dialog.
-        /// The clip is in the temporary directory so it is not reported as a media import
+        /// The clip is a new creation, it is moved to the history folder and reported as a media import.
         /// </summary>
         private async Task CropSourceAsync()
         {
@@ -537,9 +537,23 @@ namespace TensorStack.WPF.Controls
             if (MediaState == MediaState.Play)
                 await PauseAsync();
 
-            var source = await DialogService.CropVideoAsync(Source, cropOptions);
-            if (source != null)
-                Source = source;
+            var cropVideoDialog = DialogService.GetDialog<CropVideoDialog>();
+            if (!await cropVideoDialog.ShowDialogAsync(Source, cropOptions))
+                return;
+
+            Source = await CreateSourceAsync(cropVideoDialog.MoveResultToHistory());
+        }
+
+
+        /// <summary>
+        /// Opens a video the app made, a crop or a capture, and reports it as a media import so it is kept in history.
+        /// </summary>
+        /// <param name="filename">The filename.</param>
+        private async Task<VideoInputStream> CreateSourceAsync(string filename)
+        {
+            var video = await VideoInputStream.CreateAsync(filename);
+            OnMediaImport?.Invoke(this, new MediaImportEventArgs(filename, video));
+            return video;
         }
 
 

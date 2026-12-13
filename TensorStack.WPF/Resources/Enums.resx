@@ -210,4 +210,7 @@
   <data name="ThemeType1" xml:space="preserve">
     <value>Light</value>
   </data>
+  <data name="ImageEditMode5" xml:space="preserve">
+    <value>Select Object</value>
+  </data>
 </root>

@@ -297,7 +297,7 @@ namespace TensorStack.WPF.Controls
             if (!await captureDialog.ShowDialogAsync(MediaType.Audio, captureOptions))
                 return;
 
-            Source = await AudioInputStream.CreateAsync(captureDialog.ResultFile);
+            Source = await CreateSourceAsync(captureDialog.MoveResultToHistory());
         }
 
 
@@ -313,7 +313,7 @@ namespace TensorStack.WPF.Controls
 
         /// <summary>
         /// Crops the source to a clip at the capture sample rate and channels, the section of the audio is chosen in the crop dialog.
-        /// The clip is in the temporary directory so it is not reported as a media import
+        /// The clip is a new creation, it is moved to the history folder and reported as a media import.
         /// </summary>
         private async Task CropAsync()
         {
@@ -327,9 +327,23 @@ namespace TensorStack.WPF.Controls
             if (MediaState == MediaState.Play)
                 await PauseAsync();
 
-            var source = await DialogService.CropAudioAsync(Source, cropOptions);
-            if (source != null)
-                Source = source;
+            var cropAudioDialog = DialogService.GetDialog<CropAudioDialog>();
+            if (!await cropAudioDialog.ShowDialogAsync(Source, cropOptions))
+                return;
+
+            Source = await CreateSourceAsync(cropAudioDialog.MoveResultToHistory());
+        }
+
+
+        /// <summary>
+        /// Opens audio the app made, a crop or a capture, and reports it as a media import so it is kept in history.
+        /// </summary>
+        /// <param name="filename">The filename.</param>
+        private async Task<AudioInputStream> CreateSourceAsync(string filename)
+        {
+            var audio = await AudioInputStream.CreateAsync(filename);
+            OnMediaImport?.Invoke(this, new MediaImportEventArgs(filename, audio));
+            return audio;
         }
 
 

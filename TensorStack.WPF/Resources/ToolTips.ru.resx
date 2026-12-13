@@ -160,10 +160,10 @@
     <value>Режим выделения</value>
   </data>
   <data name="Tooltip_MaskModeKeep" xml:space="preserve">
-    <value>Режим маски — оставить маску</value>
+    <value>Сохраняет область под маской и перерисовывает остальное. Нажмите, чтобы перерисовать область под маской</value>
   </data>
   <data name="Tooltip_MaskModeDiscard" xml:space="preserve">
-    <value>Режим маски — убрать маску</value>
+    <value>Перерисовывает область под маской. Нажмите, чтобы сохранить область под маской и перерисовать остальное</value>
   </data>
   <data name="Tooltip_ClearMask" xml:space="preserve">
     <value>Очистить маску</value>
@@ -227,5 +227,14 @@
   </data>
   <data name="Tooltip_CropAudioSection" xml:space="preserve">
     <value>Перетащите, чтобы выбрать фрагмент, колесо мыши или стрелки сдвигают его</value>
+  </data>
+  <data name="Tooltip_EditSegmentMode" xml:space="preserve">
+    <value>Выбор объекта: щёлкните часть, обведите объект рамкой, удерживайте Shift, чтобы убрать</value>
+  </data>
+  <data name="Tooltip_MaskUndo" xml:space="preserve">
+    <value>Отменить (Ctrl+Z)</value>
+  </data>
+  <data name="Tooltip_MaskRedo" xml:space="preserve">
+    <value>Повторить (Ctrl+Y)</value>
   </data>
 </root>

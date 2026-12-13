@@ -160,10 +160,10 @@
     <value>선택 모드</value>
   </data>
   <data name="Tooltip_MaskModeKeep" xml:space="preserve">
-    <value>마스크 모드 - 마스크 영역 유지</value>
+    <value>마스크한 영역은 유지하고 나머지를 다시 그립니다. 클릭하면 마스크한 영역을 다시 그립니다</value>
   </data>
   <data name="Tooltip_MaskModeDiscard" xml:space="preserve">
-    <value>마스크 모드 - 마스크 영역 제외</value>
+    <value>마스크한 영역을 다시 그립니다. 클릭하면 마스크한 영역은 유지하고 나머지를 다시 그립니다</value>
   </data>
   <data name="Tooltip_ClearMask" xml:space="preserve">
     <value>마스크 지우기</value>
@@ -227,5 +227,14 @@
   </data>
   <data name="Tooltip_CropAudioSection" xml:space="preserve">
     <value>드래그하여 구간 선택, 마우스 휠 또는 화살표 키로 이동</value>
+  </data>
+  <data name="Tooltip_EditSegmentMode" xml:space="preserve">
+    <value>개체 선택: 부분을 클릭하거나 개체 주위로 상자를 드래그하고, Shift를 누른 채로 제거합니다</value>
+  </data>
+  <data name="Tooltip_MaskUndo" xml:space="preserve">
+    <value>실행 취소 (Ctrl+Z)</value>
+  </data>
+  <data name="Tooltip_MaskRedo" xml:space="preserve">
+    <value>다시 실행 (Ctrl+Y)</value>
   </data>
 </root>

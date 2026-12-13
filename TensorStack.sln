@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TensorStack.Common", "Tenso
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TensorStack.Media", "TensorStack.Media\TensorStack.Media.csproj", "{1CB4A90F-24D8-43F3-A7C4-91DE6354F709}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TensorStack.LLM", "TensorStack.LLM\TensorStack.LLM.csproj", "{E87C7839-E176-4573-AA98-496810D63FD0}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TensorStack.WPF", "TensorStack.WPF\TensorStack.WPF.csproj", "{7857FE20-AE05-0406-1B43-6D71C008B379}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TensorStack.StableDiffusionCpp", "TensorStack.StableDiffusionCpp\TensorStack.StableDiffusionCpp.csproj", "{300A69DD-344F-4948-9B4A-AABFD244A1C4}"
@@ -16,6 +18,8 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TensorStack.LlamaCpp", "TensorStack.LlamaCpp\TensorStack.LlamaCpp.csproj", "{A1C7D2E4-5B3F-4E8A-9C61-2D4F7B8E3A10}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TensorStack.VisionCpp", "TensorStack.VisionCpp\TensorStack.VisionCpp.csproj", "{4F6DC2A9-357E-46C8-989A-5B0E1F3C7D21}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TensorStack.FastFlowLM", "TensorStack.FastFlowLM\TensorStack.FastFlowLM.csproj", "{6E2B9F47-8C1D-4A53-B0E6-3F7A5D9C2B18}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{02EA681E-C7D8-13C7-8484-4AC65E1B71E8}"
 	ProjectSection(SolutionItems) = preProject
@@ -72,6 +76,18 @@ Global
 		{4F6DC2A9-357E-46C8-989A-5B0E1F3C7D21}.Release_Installer|Any CPU.Build.0 = Release|Any CPU
 		{4F6DC2A9-357E-46C8-989A-5B0E1F3C7D21}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{4F6DC2A9-357E-46C8-989A-5B0E1F3C7D21}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E87C7839-E176-4573-AA98-496810D63FD0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E87C7839-E176-4573-AA98-496810D63FD0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E87C7839-E176-4573-AA98-496810D63FD0}.Release_Installer|Any CPU.ActiveCfg = Release|Any CPU
+		{E87C7839-E176-4573-AA98-496810D63FD0}.Release_Installer|Any CPU.Build.0 = Release|Any CPU
+		{E87C7839-E176-4573-AA98-496810D63FD0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E87C7839-E176-4573-AA98-496810D63FD0}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6E2B9F47-8C1D-4A53-B0E6-3F7A5D9C2B18}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6E2B9F47-8C1D-4A53-B0E6-3F7A5D9C2B18}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6E2B9F47-8C1D-4A53-B0E6-3F7A5D9C2B18}.Release_Installer|Any CPU.ActiveCfg = Release|Any CPU
+		{6E2B9F47-8C1D-4A53-B0E6-3F7A5D9C2B18}.Release_Installer|Any CPU.Build.0 = Release|Any CPU
+		{6E2B9F47-8C1D-4A53-B0E6-3F7A5D9C2B18}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6E2B9F47-8C1D-4A53-B0E6-3F7A5D9C2B18}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

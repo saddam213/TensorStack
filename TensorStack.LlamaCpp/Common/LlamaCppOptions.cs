@@ -1,3 +1,5 @@
+using TensorStack.LLM;
+
 namespace TensorStack.LlamaCpp.Common
 {
     public sealed record LlamaCppOptions

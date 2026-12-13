@@ -6,6 +6,7 @@ Basic .NET Wrapper API for [llama.cpp](https://github.com/ggml-org/llama.cpp)
 
 Runs GGUF language models (Qwen 3.x, Qwen 4, Gemma 4, Granite 4.2, Nemotron 3.5, LFM3, gpt-oss, Muse Glimmer, Inkling 2, Mistral Small 4) with streaming, thinking, tool calls and image/audio input.
 Thinking and tool calls are returned in the same normalized form for every model: `<think>...</think>` and `<tool_call>...</tool_call>`. A tool call is always one JSON object, `{"name":"...","arguments":{...}}`, whatever notation the model writes; it is held back until it is complete and then returned in one piece.
+The options, messages, prompt templates and tools are in [TensorStack.LLM](../TensorStack.LLM/README.md) (`TensorStack.LLM`, `TensorStack.LLM.Common`, `TensorStack.LLM.Tools`), shared with the other language model backends.
 
 
 ## Chat Example

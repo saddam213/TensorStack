@@ -4,6 +4,7 @@
     {
         string DirectoryTemp { get; }
         string DirectoryWorkspace { get; }
+        string DirectoryHistory { get; }
         double VolumeInput { get; set; }
         double VolumeOutput { get; set; }
         bool IsVolumeInputMute { get; set; }
@@ -23,6 +24,7 @@
     {
         public string DirectoryTemp { get; init; }
         public string DirectoryWorkspace { get; init; }
+        public string DirectoryHistory { get; init; }
         public double VolumeInput { get; set; } = 0.1;
         public double VolumeOutput { get; set; } = 0.1;
         public bool IsVolumeInputMute { get; set; }

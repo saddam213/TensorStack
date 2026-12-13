@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--Projects-->
+  <ItemGroup Condition=" '$(Configuration)' == 'Debug'">
+    <ProjectReference Include="..\TensorStack.Common\TensorStack.Common.csproj" />
+  </ItemGroup>
+
+  <!--Packages-->
+  <ItemGroup Condition=" '$(Configuration)' == 'Release'">
+    <PackageReference Include="TensorStack.Common" Version="$(Version)" />
+  </ItemGroup>
+
+  <!--Common-->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.1" />
+  </ItemGroup>
+
+  <!--Chat Templates-->
+  <ItemGroup>
+    <EmbeddedResource Include="Models\**\*.jinja" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!--Nuget Settings-->
+  <PropertyGroup>
+    <Title>$(AssemblyName)</Title>
+    <PackageId>$(AssemblyName)</PackageId>
+    <Product>$(AssemblyName)</Product>
+    <PackageIcon>Icon.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Description>Shared language model classes for the TensorStack backends: prompt formatters, chat templates, response parsing and tool calls</Description>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <None Remove="README.md" />
+    <None Remove="*/*/README.md" />
+    <None Remove="Icon.png" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'Release'">
+    <None Include="README.md">
+      <Pack>True</Pack>
+      <PackagePath>\</PackagePath>
+    </None>
+    <None Update="*/*/README.md">
+    </None>
+    <None Include="..\Assets\Icon.png">
+      <Pack>True</Pack>
+      <PackagePath>\</PackagePath>
+    </None>
+  </ItemGroup>
+
+</Project>

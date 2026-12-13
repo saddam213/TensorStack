@@ -19,6 +19,9 @@ namespace TensorStack.Common
         [Display(Name = "VisionCpp", ShortName = "Vision.cpp", Description = "Vision model inference using vision.cpp and ncnn")]
         VisionCpp = 50,
 
+        [Display(Name = "FastFlowLM", ShortName = "FastFlowLM", Description = "NPU language model inference using FastFlowLM")]
+        FastFlowLM = 60,
+
         // Deprecated
         HuggingFace = 10,
         PyTorch = 1000

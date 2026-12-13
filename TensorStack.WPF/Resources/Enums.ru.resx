@@ -210,4 +210,7 @@
   <data name="ThemeType1" xml:space="preserve">
     <value>Светлая</value>
   </data>
+  <data name="ImageEditMode5" xml:space="preserve">
+    <value>Выбор объекта</value>
+  </data>
 </root>

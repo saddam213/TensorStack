@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media.Imaging;
 using TensorStack.Common;
+using TensorStack.Common.Common;
 using TensorStack.WPF.Dialogs;
 using TensorStack.WPF.Image;
 using TensorStack.WPF.Resources;
@@ -309,12 +310,14 @@ namespace TensorStack.WPF.Controls
             if (!await captureDialog.ShowDialogAsync(MediaType.Image, captureOptions))
                 return;
 
-            using (var captureImage = captureDialog.GetImageResult())
-            {
-                var image = await LoadImageAsync(initialImage: captureImage.Image);
-                if (image != null)
-                    Source = image;
-            }
+            await captureDialog.GetResultFileAsync();
+            captureDialog.GetImageResult()?.Dispose();
+            var captureFile = captureDialog.MoveResultToHistory();
+            var image = await LoadImageAsync(captureFile);
+            if (image?.SourceFile != captureFile)
+                FileHelper.QueueDeleteFile(captureFile);
+            if (image != null)
+                Source = image;
         }
 
 
@@ -338,7 +341,7 @@ namespace TensorStack.WPF.Controls
             if (!await cropImageDialog.ShowDialogAsync(cropSource, new CropImageOptions { Width = CropWidth, Height = CropHeight }))
                 return;
 
-            Source = SetCropResult(cropSource, new ImageInput(cropImageDialog.GetImageResult()));
+            Source = SetCropResult(cropSource, await CreateCropResultAsync(cropImageDialog));
         }
 
 
@@ -349,6 +352,22 @@ namespace TensorStack.WPF.Controls
         protected virtual bool CanCropSource()
         {
             return HasSourceImage && CropWidth > 0 && CropHeight > 0 && IsLoadEnabled && IsInputEnabled;
+        }
+
+
+        /// <summary>
+        /// Creates the image of a crop, saved to the history folder and imported so it can be loaded again.
+        /// </summary>
+        /// <param name="cropImageDialog">The crop dialog that made the crop.</param>
+        /// <returns>The crop.</returns>
+        private async Task<ImageInput> CreateCropResultAsync(CropImageDialog cropImageDialog)
+        {
+            var imageFile = await cropImageDialog.SaveImageResultAsync();
+            var image = new ImageInput(cropImageDialog.GetImageResult(), imageFile);
+            if (!string.IsNullOrEmpty(imageFile))
+                OnMediaImport?.Invoke(this, new MediaImportEventArgs(imageFile, image));
+
+            return image;
         }
 
 
@@ -391,13 +410,7 @@ namespace TensorStack.WPF.Controls
                 var loadImageDialog = DialogService.GetDialog<CropImageDialog>();
                 if (await loadImageDialog.ShowDialogAsync(initialImage, new CropImageOptions { Width = CropWidth, Height = CropHeight }))
                 {
-                    var imageInput = SetCropResult(initialImage ?? loadImageDialog.InternalImage, new ImageInput(loadImageDialog.GetImageResult()));
-                    if (!string.IsNullOrEmpty(initialFilename))
-                        OnMediaImport?.Invoke(this, new MediaImportEventArgs(initialFilename, initialImage));
-                    else if (!string.IsNullOrEmpty(loadImageDialog.ImageFile))
-                        OnMediaImport?.Invoke(this, new MediaImportEventArgs(loadImageDialog.ImageFile, loadImageDialog.InternalImage));
-
-                    return imageInput;
+                    return SetCropResult(initialImage ?? loadImageDialog.InternalImage, await CreateCropResultAsync(loadImageDialog));
                 }
             }
             else if (initialImage is not null)

@@ -10,6 +10,8 @@ using System.Threading.Tasks;
 using TensorStack.Common;
 using TensorStack.Common.Tensor;
 using TensorStack.LlamaCpp.Common;
+using TensorStack.LLM;
+using TensorStack.LLM.Common;
 using TensorStack.Media.Audio;
 
 namespace TensorStack.LlamaCpp.Native
@@ -17,7 +19,6 @@ namespace TensorStack.LlamaCpp.Native
     internal sealed unsafe class LlamaCppContext : IDisposable
     {
         private const int SequenceId = 0;
-        private const int ContextHeadroom = 1024;
         private const int PromptTailTokens = 32;
         private const int MeasureContextSize = 1024;
         private const int ContextPadding = 256;
@@ -161,16 +162,11 @@ namespace TensorStack.LlamaCpp.Native
                     _logCallback?.Invoke(LogLevelType.Debug, $"Prompt evaluated, Tokens: {promptTokens}, Elapsed: {Stopwatch.GetElapsedTime(timestamp):c}");
 
                     // Generate
-                    var result = new StringBuilder();
-                    var decoder = _vocabulary.CreateDecoder();
-                    var toolCall = default(StringBuilder);
-                    var responsePrefix = prompt.ResponsePrefix;
+                    var response = new ResponseWriter(_formatter, _vocabulary.CreateDecoder(), prompt.ResponsePrefix, promptTokens, timestamp, tokenCallback);
                     var generatedTokens = new List<int>();
                     var maxTokens = options.MaxLength > 0 ? options.MaxLength : int.MaxValue;
-                    var tokenCount = 0;
-                    var reportedCount = 0;
                     var isStopped = false;
-                    while (tokenCount < maxTokens)
+                    while (response.TokenCount < maxTokens)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         var token = NativeApi.llama_sampler_sample(sampler.DangerousGetHandle(), context, -1);
@@ -181,21 +177,7 @@ namespace TensorStack.LlamaCpp.Native
                         }
 
                         // Text
-                        tokenCount++;
-                        var text = decoder.Decode(token);
-                        text = NormalizeToolCall(_formatter, text, ref toolCall);
-
-                        if (text.Length > 0 || toolCall != null)
-                        {
-                            text = responsePrefix + text;
-                            responsePrefix = string.Empty;
-                            result.Append(text);
-                            var elapsed = (float)Stopwatch.GetElapsedTime(timestamp).TotalMilliseconds;
-                            tokenCallback?.Invoke(text, promptTokens + tokenCount, reportedCount == 0 ? elapsed : elapsed / (tokenCount - reportedCount));
-                            reportedCount = tokenCount;
-                            timestamp = Stopwatch.GetTimestamp();
-                        }
-
+                        response.Write(token);
                         if (position + cellOffset >= _contextSize)
                         {
                             if (!GrowContext(promptChunks, generatedTokens, position + cellOffset, ref position, cancellationToken))
@@ -212,23 +194,8 @@ namespace TensorStack.LlamaCpp.Native
                         GetGeneratedCache().Add(token);
                     }
 
-                    var completion = NormalizeToolCall(_formatter, decoder.Complete(isStopped), ref toolCall);
-
-                    if (completion.Length > 0)
-                    {
-                        completion = responsePrefix + completion;
-                        result.Append(completion);
-                        tokenCallback?.Invoke(completion, promptTokens + tokenCount, 0);
-                    }
-
-                    if (toolCall != null && toolCall.Length > 0)
-                    {
-                        result.Append(toolCall);
-                        tokenCallback?.Invoke(toolCall.ToString(), promptTokens + tokenCount, 0);
-                    }
-
                     // Result
-                    return new TextInput(result.ToString()) { TokenCount = promptTokens + tokenCount };
+                    return response.Complete(isStopped);
                 }
                 finally
                 {
@@ -242,80 +209,6 @@ namespace TensorStack.LlamaCpp.Native
                     }
                 }
             }
-        }
-
-
-        /// <summary>
-        /// Holds back the text of a tool call until it is complete, then returns it converted by the formatter.
-        /// </summary>
-        /// <param name="formatter">The prompt formatter.</param>
-        /// <param name="text">The generated text.</param>
-        /// <param name="toolCall">The text of the tool call being generated, null outside a tool call.</param>
-        /// <returns>The text to output, empty while a tool call is held back.</returns>
-        private static string NormalizeToolCall(PromptFormatter formatter, string text, ref StringBuilder toolCall)
-        {
-            if (toolCall == null && !text.Contains(LlamaVocabulary.ToolCallStart, StringComparison.Ordinal))
-                return text;
-
-            var output = new StringBuilder();
-            var index = 0;
-            while (index < text.Length)
-            {
-                if (toolCall == null)
-                {
-                    var start = text.IndexOf(LlamaVocabulary.ToolCallStart, index, StringComparison.Ordinal);
-                    if (start < 0)
-                    {
-                        output.Append(text, index, text.Length - index);
-                        break;
-                    }
-
-                    start += LlamaVocabulary.ToolCallStart.Length;
-                    output.Append(text, index, start - index);
-                    toolCall = new StringBuilder();
-                    index = start;
-                    continue;
-                }
-
-                var end = text.IndexOf(LlamaVocabulary.ToolCallEnd, index, StringComparison.Ordinal);
-                var restart = GetToolCallRestart(text, index);
-                if (restart >= 0 && (end < 0 || restart < end))
-                {
-                    output.Append(toolCall).Append(text, index, restart - index);
-                    toolCall = null;
-                    index = restart;
-                    continue;
-                }
-
-                if (end < 0)
-                {
-                    toolCall.Append(text, index, text.Length - index);
-                    break;
-                }
-
-                toolCall.Append(text, index, end - index);
-                output.Append(formatter.NormalizeToolCall(toolCall.ToString())).Append(LlamaVocabulary.ToolCallEnd);
-                toolCall = null;
-                index = end + LlamaVocabulary.ToolCallEnd.Length;
-            }
-            return output.ToString();
-        }
-
-
-        /// <summary>
-        /// Gets the index of the text that ends an unclosed tool call, -1 when there is none.
-        /// </summary>
-        /// <param name="text">The generated text.</param>
-        /// <param name="index">The index to search from.</param>
-        /// <returns>The index, -1 when the text has neither.</returns>
-        private static int GetToolCallRestart(string text, int index)
-        {
-            var thinkEnd = text.IndexOf(LlamaVocabulary.ThinkEnd, index, StringComparison.Ordinal);
-            var start = text.IndexOf(LlamaVocabulary.ToolCallStart, index, StringComparison.Ordinal);
-            if (thinkEnd < 0 || start < 0)
-                return Math.Max(thinkEnd, start);
-
-            return Math.Min(thinkEnd, start);
         }
 
 
@@ -598,20 +491,7 @@ namespace TensorStack.LlamaCpp.Native
         /// <param name="tokens">The number of tokens in use.</param>
         private int GetContextTier(int tokens)
         {
-            if (_options.InitialContextSize <= 0)
-                return _maxContextSize;
-
-            var required = (long)tokens + ContextHeadroom;
-            var contextSize = (long)_options.InitialContextSize;
-            if (contextSize < required)
-            {
-                if (_options.ContextGrowthSize <= 0)
-                    return _maxContextSize;
-
-                var steps = (required - contextSize + _options.ContextGrowthSize - 1) / _options.ContextGrowthSize;
-                contextSize += steps * _options.ContextGrowthSize;
-            }
-            return (int)Math.Min(GetPaddedSize(contextSize), _maxContextSize);
+            return ContextTiers.GetSize(tokens, _options.InitialContextSize, _options.ContextGrowthSize, _maxContextSize, ContextPadding);
         }
 
 
@@ -631,11 +511,7 @@ namespace TensorStack.LlamaCpp.Native
         /// <param name="options">The options.</param>
         private List<ConversationMessage> GetMessages(GenerateTextOptions options)
         {
-            var messages = options.Conversation;
-            if (messages == null || messages.Count == 0)
-                messages = [new ConversationMessage(ConversationRole.User, options.Prompt ?? string.Empty)];
-
-            return [.. messages.Select(x => x with { Content = _vocabulary.Sanitize(x.Content) })];
+            return _vocabulary.SanitizeMessages(options);
         }
 
 

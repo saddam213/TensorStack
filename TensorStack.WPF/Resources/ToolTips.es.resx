@@ -160,10 +160,10 @@
     <value>Modo de selección</value>
   </data>
   <data name="Tooltip_MaskModeKeep" xml:space="preserve">
-    <value>Modo de máscara: conservar máscara</value>
+    <value>Conserva el área enmascarada y repinta el resto. Haz clic para repintar el área enmascarada</value>
   </data>
   <data name="Tooltip_MaskModeDiscard" xml:space="preserve">
-    <value>Modo de máscara: descartar máscara</value>
+    <value>Repinta el área enmascarada. Haz clic para conservar el área enmascarada y repintar el resto</value>
   </data>
   <data name="Tooltip_ClearMask" xml:space="preserve">
     <value>Limpiar máscara</value>
@@ -227,5 +227,14 @@
   </data>
   <data name="Tooltip_CropAudioSection" xml:space="preserve">
     <value>Arrastre para elegir la sección, la rueda del ratón o las flechas la mueven</value>
+  </data>
+  <data name="Tooltip_EditSegmentMode" xml:space="preserve">
+    <value>Seleccionar objeto: haz clic en una parte, arrastra un cuadro alrededor de un objeto, mantén Mayús para quitar</value>
+  </data>
+  <data name="Tooltip_MaskUndo" xml:space="preserve">
+    <value>Deshacer (Ctrl+Z)</value>
+  </data>
+  <data name="Tooltip_MaskRedo" xml:space="preserve">
+    <value>Rehacer (Ctrl+Y)</value>
   </data>
 </root>

@@ -38,8 +38,9 @@ namespace TensorStack.VisionCpp.Native
         /// Runs the model on an image.
         /// </summary>
         /// <param name="image">The image.</param>
+        /// <param name="args">The model arguments, a point (x, y) or box (x1, y1, x2, y2) for Segment Anything.</param>
         /// <returns>A [1, 1, H, W] tensor in the range 0 to 1 at the input size.</returns>
-        public Tensor<float> Run(ImageTensor image)
+        public Tensor<float> Run(ImageTensor image, int[] args = null)
         {
             lock (_syncLock)
             {
@@ -47,7 +48,9 @@ namespace TensorStack.VisionCpp.Native
                 var width = image.Width;
                 var height = image.Height;
                 var pixels = GetPixels(image);
+                var argCount = args?.Length ?? 0;
                 fixed (byte* pixelPtr = pixels)
+                fixed (int* argsPtr = args)
                 {
                     var input = new VisionCppApi.visp_image_view
                     {
@@ -58,7 +61,7 @@ namespace TensorStack.VisionCpp.Native
                         data = pixelPtr
                     };
                     var output = default(VisionCppApi.visp_image_view);
-                    if (VisionCppApi.visp_model_compute(_model, _family, &input, 1, null, 0, &output, out nint outputData) == 0)
+                    if (VisionCppApi.visp_model_compute(_model, _family, &input, 1, argsPtr, argCount, &output, out nint outputData) == 0)
                         throw new InvalidOperationException($"vision.cpp inference failed: {NativeLibraries.GetVisionCppError()}");
 
                     try

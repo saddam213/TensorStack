@@ -160,10 +160,10 @@
     <value>选择模式</value>
   </data>
   <data name="Tooltip_MaskModeKeep" xml:space="preserve">
-    <value>蒙版模式 - 保留蒙版</value>
+    <value>保留蒙版区域并重绘其余部分。单击可改为重绘蒙版区域</value>
   </data>
   <data name="Tooltip_MaskModeDiscard" xml:space="preserve">
-    <value>蒙版模式 - 丢弃蒙版</value>
+    <value>重绘蒙版区域。单击可改为保留蒙版区域并重绘其余部分</value>
   </data>
   <data name="Tooltip_ClearMask" xml:space="preserve">
     <value>清除蒙版</value>
@@ -227,5 +227,14 @@
   </data>
   <data name="Tooltip_CropAudioSection" xml:space="preserve">
     <value>拖动以选择片段，鼠标滚轮或方向键可移动</value>
+  </data>
+  <data name="Tooltip_EditSegmentMode" xml:space="preserve">
+    <value>选择对象：单击选择部分，拖动方框框选对象，按住 Shift 可移除</value>
+  </data>
+  <data name="Tooltip_MaskUndo" xml:space="preserve">
+    <value>撤销 (Ctrl+Z)</value>
+  </data>
+  <data name="Tooltip_MaskRedo" xml:space="preserve">
+    <value>重做 (Ctrl+Y)</value>
   </data>
 </root>

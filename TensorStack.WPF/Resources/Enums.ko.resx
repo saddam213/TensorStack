@@ -210,4 +210,7 @@
   <data name="ThemeType1" xml:space="preserve">
     <value>라이트</value>
   </data>
+  <data name="ImageEditMode5" xml:space="preserve">
+    <value>개체 선택</value>
+  </data>
 </root>

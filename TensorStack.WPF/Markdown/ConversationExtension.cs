@@ -2,6 +2,7 @@
 using Markdig.Parsers;
 using Markdig.Renderers;
 using Markdig.Syntax;
+using System;
 using TensorStack.WPF.Resources;
 
 namespace TensorStack.WPF.Services
@@ -33,6 +34,7 @@ namespace TensorStack.WPF.Services
 
     public sealed class ConversationBlockParser : BlockParser
     {
+        private const string ThinkClose = "</think>";
         private readonly string[] _stripTags;
 
         public ConversationBlockParser()
@@ -45,7 +47,7 @@ namespace TensorStack.WPF.Services
         {
             if (processor.Line.Match("<think>"))
             {
-                processor.NewBlocks.Push(new ThinkBlock(this, $"{Default.Thinking}...", "</think>") { Span = new SourceSpan(processor.Start, processor.Line.End) });
+                processor.NewBlocks.Push(new ThinkBlock(this, $"{Default.Thinking}...", ThinkClose) { Span = new SourceSpan(processor.Start, processor.Line.End) });
                 processor.GoToColumn(processor.Line.End + 1);
                 return BlockState.ContinueDiscard;
             }
@@ -88,6 +90,10 @@ namespace TensorStack.WPF.Services
                     return BlockState.None;
                 }
             }
+
+            if (processor.Line.AsSpan().Trim().SequenceEqual(ThinkClose))
+                processor.GoToColumn(processor.Line.End + 1);
+
             return BlockState.None;
         }
 

@@ -9,7 +9,9 @@ using TensorStack.Common.Hardware;
 using TensorStack.Common.Pipeline;
 using TensorStack.LlamaCpp.Common;
 using TensorStack.LlamaCpp.Native;
-using TensorStack.LlamaCpp.Tools;
+using TensorStack.LLM;
+using TensorStack.LLM.Common;
+using TensorStack.LLM.Tools;
 
 namespace TensorStack.LlamaCpp
 {
