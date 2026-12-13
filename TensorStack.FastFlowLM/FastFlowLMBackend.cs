@@ -157,6 +157,9 @@ namespace TensorStack.FastFlowLM
                     FileHelper.DeleteFile(download.Destination);
                 }
 
+                if (File.Exists(Path.Combine(directory, "model_list.json")))
+                    await InstallLibraryAsync(directory);
+
                 if (!Exists())
                 {
                     LogProgress("Environment Install Failed.");
@@ -175,6 +178,24 @@ namespace TensorStack.FastFlowLM
 
 
         /// <summary>
+        /// Adds the flmapi library to the runtime, a library that came with the runtime is kept.
+        /// </summary>
+        /// <param name="directory">The runtime directory.</param>
+        private static async Task InstallLibraryAsync(string directory)
+        {
+            var libraryFile = Path.Combine(directory, NativeApi.Library);
+            if (File.Exists(libraryFile))
+                return;
+
+            using (var resource = typeof(NativeApi).Assembly.GetManifestResourceStream(NativeApi.Library))
+            using (var library = File.Create(libraryFile))
+            {
+                await resource.CopyToAsync(library);
+            }
+        }
+
+
+        /// <summary>
         /// Gets the Vendor default configuration, FastFlowLM runs on AMD XDNA2 NPUs only.
         /// </summary>
         /// <param name="vendor">The vendor.</param>
@@ -187,7 +208,7 @@ namespace TensorStack.FastFlowLM
                 Directory = "FastFlowLM",
                 Requirements =
                 [
-                    "https://github.com/saddam213/Providers/releases/download/v4.3.0/Amuse_v4.3.0_fastflowlm-1.0.16-bin-win-npu-x64.zip"
+                    "https://github.com/ROCm/FastFlowLM/releases/download/v1.0.16/fastflowlm_1.0.16_windows_amd64.zip"
                 ]
             };
         }

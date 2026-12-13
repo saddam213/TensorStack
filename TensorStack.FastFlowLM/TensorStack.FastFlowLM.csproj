@@ -22,6 +22,12 @@
   </ItemGroup>
 
 
+  <!--Native, installed into the runtime folder by FastFlowLMBackend-->
+  <ItemGroup>
+    <EmbeddedResource Include="flmapi.dll" LogicalName="flmapi.dll" />
+  </ItemGroup>
+
+
   <!--Nuget Settings-->
   <PropertyGroup>
     <Title>$(AssemblyName)</Title>
