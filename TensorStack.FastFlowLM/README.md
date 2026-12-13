@@ -1,17 +1,10 @@
 # TensorStack.FastFlowLM
-Basic .NET Wrapper API for [FastFlowLM](https://github.com/ROCm/FastFlowLM), language models on AMD Ryzen AI (XDNA2) NPUs
+Basic .NET Wrapper API for [FastFlowLM](https://github.com/ROCm/FastFlowLM)
 
-Powered by FastFlowLM. The FastFlowLM runtime is MIT licensed, its NPU kernels and prebuilt engines are distributed unmodified under the FastFlowLM binary licence, which is installed with the runtime.
+Runs language and speech recognition models on AMD Ryzen AI (XDNA2) NPUs with streaming, thinking, tool calls and image/audio input. Requires NPU driver 32.0.203.311 or newer.
+The options, messages and tools are in [TensorStack.LLM](../TensorStack.LLM/README.md), shared with the other language model backends.
 
-Runs FastFlowLM q4nx language and speech recognition models with streaming, thinking, tool calls and image and audio input. A model is loaded in the process through `flmapi`, a C interface over the FastFlowLM engine that is included in this package.
-FastFlowLM renders the prompt with the chat template of the model, prepares its images and audio and keeps the conversation between calls. The response is generated token by token on this side, with the sampler, the output parsing and the tool call handling of [TensorStack.LLM](../TensorStack.LLM/README.md), the same as TensorStack.LlamaCpp uses; `FastFlowLMOptions.Template` selects the family, so the model families are the ones TensorStack.LLM has a template for.
-The context grows as it fills, from `InitialContextSize` in steps of `ContextGrowthSize` up to `ContextSize`. An engine that can grow in place does, for the others the conversation is saved, the engine is built again larger and the conversation is loaded into it.
-Thinking and tool calls are returned in the same normalized form as TensorStack.LlamaCpp: `<think>...</think>` and `<tool_call>...</tool_call>`. A tool call is always one JSON object, `{"name":"...","arguments":{...}}`.
-Speech recognition models (Whisper, Confucius R2T2) transcribe audio that is still arriving, a microphone for example, with `GenerateTextStreamAsync`: the audio since the last pause is transcribed again about once a second and each word is returned once two passes agree on it, so the text that is returned never changes. They transcribe a clip with `TranscribeAsync`; a model that reports its text in pieces does so as it works through the audio when `TranscribeOptions.ChunkDuration` is set.
-
-Requires an XDNA2 NPU and NPU driver 32.0.203.311 or newer.
-
-Installing the backend downloads the official FastFlowLM release and adds `flmapi.dll` from this package to it. `flmapi.dll` only works with the FastFlowLM version it was built against, 1.0.16. To use another version, build `flmapi.dll` for it from the [source](https://github.com/saddam213/Providers/tree/master/FastFlowLM) and add it to the zip in `BackendConfig.Requirements`: a library that comes with the runtime is used instead of the one in this package.
+Powered by FastFlowLM. Its NPU kernels and prebuilt engines are under the FastFlowLM binary licence, which is installed with the runtime.
 
 
 ## Chat Example
@@ -42,8 +35,50 @@ using (var backend = new FastFlowLMBackend(VendorType.AMD))
 }
 ```
 
+## Tool Call Example
+A tool is a class with a name, a description, its parameters and the code to run. `GenerateTextAsync` with tools runs the ones the model calls and generates again until it answers. `DateTimeTool` is included
+```csharp
+using (var backend = new FastFlowLMBackend(VendorType.AMD))
+{
+    await backend.InitializeAsync();
+
+    using (var pipeline = new FastFlowLMPipeline(backend))
+    {
+        await pipeline.LoadAsync(new FastFlowLMOptions
+        {
+            ModelPath = "models/Qwen3.5-4B-NPU2",
+            Template = PromptTemplate.Qwen35
+        });
+
+        var options = new GenerateTextOptions
+        {
+            Conversation = [new ConversationMessage(ConversationRole.User, "What day is it, and what is 12.5 multiplied by 34?")]
+        };
+        TextInput result = await pipeline.GenerateTextAsync(options, [new DateTimeTool(), new MultiplyTool()]);
+        Console.WriteLine(result.Text);
+    }
+}
+
+public sealed class MultiplyTool : ToolBase
+{
+    public override string Name => "multiply";
+    public override string Description => "Multiply two numbers.";
+    public override IReadOnlyList<ToolParameter> Parameters =>
+    [
+        new ToolParameter("a", ToolParameterType.Number, "The first number.", true),
+        new ToolParameter("b", ToolParameterType.Number, "The second number.", true)
+    ];
+
+    public override Task<string> ExecuteAsync(ToolCall call, CancellationToken cancellationToken = default)
+    {
+        var result = call.GetArgument<double>("a") * call.GetArgument<double>("b");
+        return Task.FromResult(SuccessResult(result));
+    }
+}
+```
+
 ## Transcribe Example
-A speech recognition model (Whisper) is loaded the same way and transcribes with `TranscribeAsync`, `IsTranscriptionModel` tells the two kinds apart
+A speech recognition model (Whisper) is loaded the same way and transcribes with `TranscribeAsync`, `IsTranscriptionModel` tells the two kinds apart. Use `GenerateTextStreamAsync` for live audio, a microphone for example
 ```csharp
 using (var pipeline = new FastFlowLMPipeline(backend))
 {
