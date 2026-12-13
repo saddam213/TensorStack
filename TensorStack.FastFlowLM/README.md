@@ -96,3 +96,6 @@ using (var pipeline = new FastFlowLMPipeline(backend))
 
 ## Models
 The model folder must be named as FastFlowLM names the model (the `name` in its `model_list.json`, e.g. `Qwen3.5-4B-NPU2`) and hold the files that list gives for it. The folder can be in any directory. The engine reads paths in the code page of the process: for folders with other characters in their names give the application a manifest with `activeCodePage` set to `UTF-8`, as Amuse.Host.FastFlowLM has.
+
+## Native Library
+The package includes `flmapi.dll`, a C interface over the FastFlowLM engine. It only works with the FastFlowLM version it was built against, the source is in [saddam213/Providers](https://github.com/saddam213/Providers/tree/master/FastFlowLM)
