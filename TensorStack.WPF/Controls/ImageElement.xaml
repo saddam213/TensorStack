@@ -13,6 +13,7 @@
         <KeyBinding Modifiers="Ctrl" Key="V"  Command="{Binding PasteSourceCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageElement}}, Mode=OneTime}" />
         <KeyBinding Modifiers="Ctrl" Key="Z"  Command="{Binding ClearCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageElement}}, Mode=OneTime}" />
         <KeyBinding Modifiers="Ctrl" Key="R" Command="{Binding CaptureSourceCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageElement}}, Mode=OneTime}" />
+        <KeyBinding Modifiers="Ctrl" Key="T" Command="{Binding CropSourceCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageElement}}, Mode=OneTime}" />
         <KeyBinding Modifiers="Ctrl" Key="F" Command="{Binding LoadOverlayCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageElement}}, Mode=OneTime}" />
         <KeyBinding Modifiers="Ctrl" Key="G"  Command="{Binding CopyOverlayCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageElement}}, Mode=OneTime}" />
         <KeyBinding Modifiers="Ctrl" Key="H" Command="{Binding SaveOverlayCommand, RelativeSource={RelativeSource AncestorType={x:Type CommonControls:ImageElement}}, Mode=OneTime}" />
@@ -50,6 +51,17 @@
                             Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}"
                             Visibility="{Binding IsCaptureEnabled, Converter={StaticResource BooleanToVisibilityConverter}}" >
                             <CommonControls:FontAwesome Icon="f030" />
+                        </Button>
+                    </Grid>
+                    <Grid Visibility="{Binding IsLoadEnabled, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <Button
+                            ToolTip="{CommonControls:Localize CropImage}"
+                            ToolTipService.Placement="Top"
+                            ToolTipService.InitialShowDelay="600"
+                            Command="{Binding CropSourceCommand}"
+                            Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}"
+                            Visibility="{Binding IsCropOptional, Converter={StaticResource BooleanToVisibilityConverter}}" >
+                            <CommonControls:FontAwesome Icon="f125" />
                         </Button>
                     </Grid>
                     <Button
@@ -190,6 +202,11 @@
                             <MenuItem Header="{CommonControls:Localize Capture}" InputGestureText="Ctrl+R" Command="{Binding CaptureSourceCommand}">
                                 <MenuItem.Icon>
                                     <CommonControls:FontAwesome Icon="f030" IconStyle="Light" Size="15" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="{CommonControls:Localize Crop}" InputGestureText="Ctrl+T" Command="{Binding CropSourceCommand}" Visibility="{Binding IsCropOptional, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <MenuItem.Icon>
+                                    <CommonControls:FontAwesome Icon="f125" IconStyle="Light" Size="15" />
                                 </MenuItem.Icon>
                             </MenuItem>
                             <MenuItem Header="{CommonControls:Localize Copy}" InputGestureText="Ctrl+C" Command="{Binding CopySourceCommand}">

@@ -29,11 +29,13 @@ namespace TensorStack.WPF.Controls
             CopySourceCommand = new AsyncRelayCommand(CopySourceAsync, CanCopySource);
             PasteSourceCommand = new AsyncRelayCommand(PasteSourceAsync, CanPasteSource);
             CaptureSourceCommand = new AsyncRelayCommand(CaptureSourceAsync, CanCaptureSource);
+            CropSourceCommand = new AsyncRelayCommand(CropSourceAsync, CanCropSource);
         }
 
         public static readonly DependencyProperty SourceProperty = DependencyProperty.Register(nameof(Source), typeof(ImageInput), typeof(ImageElementBase), new PropertyMetadata<ImageElementBase>((c) => c.OnValueChanged()));
         public static readonly DependencyProperty CropWidthProperty = DependencyProperty.Register(nameof(CropWidth), typeof(int), typeof(ImageElementBase), new PropertyMetadata<ImageElementBase>((c) => c.OnCropChanged()));
         public static readonly DependencyProperty CropHeightProperty = DependencyProperty.Register(nameof(CropHeight), typeof(int), typeof(ImageElementBase), new PropertyMetadata<ImageElementBase>((c) => c.OnCropChanged()));
+        public static readonly DependencyProperty IsCropOptionalProperty = DependencyProperty.Register(nameof(IsCropOptional), typeof(bool), typeof(ImageElementBase), new PropertyMetadata<ImageElementBase>((c) => c.OnCropChanged()));
         public static readonly DependencyProperty IsToolbarEnabledProperty = DependencyProperty.Register(nameof(IsToolbarEnabled), typeof(bool), typeof(ImageElementBase), new PropertyMetadata(true));
         public static readonly DependencyProperty IsLoadEnabledProperty = DependencyProperty.Register(nameof(IsLoadEnabled), typeof(bool), typeof(ImageElementBase), new PropertyMetadata(true));
         public static readonly DependencyProperty IsCaptureEnabledProperty = DependencyProperty.Register(nameof(IsCaptureEnabled), typeof(bool), typeof(ImageElementBase), new PropertyMetadata(true));
@@ -62,6 +64,15 @@ namespace TensorStack.WPF.Controls
         {
             get { return (int)GetValue(CropHeightProperty); }
             set { SetValue(CropHeightProperty, value); }
+        }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the source keeps its own size until it is cropped with the crop button, otherwise it is cropped when it is loaded.
+        /// </summary>
+        public bool IsCropOptional
+        {
+            get { return (bool)GetValue(IsCropOptionalProperty); }
+            set { SetValue(IsCropOptionalProperty, value); }
         }
 
         public bool IsToolbarEnabled
@@ -130,12 +141,13 @@ namespace TensorStack.WPF.Controls
         public AsyncRelayCommand CopySourceCommand { get; }
         public AsyncRelayCommand PasteSourceCommand { get; }
         public AsyncRelayCommand CaptureSourceCommand { get; }
+        public AsyncRelayCommand CropSourceCommand { get; }
         public bool HasSourceImage => Source != null;
 
         /// <summary>
         /// Gets a value indicating whether the source no longer matches the crop size, so it needs to be cropped again.
         /// </summary>
-        public bool IsCropRequired => HasSourceImage && CropWidth > 0 && CropHeight > 0 && (Source.Width != CropWidth || Source.Height != CropHeight);
+        public bool IsCropRequired => !IsCropOptional && HasSourceImage && CropWidth > 0 && CropHeight > 0 && (Source.Width != CropWidth || Source.Height != CropHeight);
 
         /// <summary>
         /// Gets the message shown when the source needs to be cropped again.
@@ -393,7 +405,7 @@ namespace TensorStack.WPF.Controls
         /// <returns>ImageInput</returns>
         protected virtual async Task<ImageInput> LoadImageAsync(string initialFilename = null, BitmapSource initialImage = null)
         {
-            if (CropWidth > 0 && CropHeight > 0)
+            if (!IsCropOptional && CropWidth > 0 && CropHeight > 0)
             {
                 if (!string.IsNullOrEmpty(initialFilename))
                     initialImage = await ImageService.LoadFromFileAsync(initialFilename);
