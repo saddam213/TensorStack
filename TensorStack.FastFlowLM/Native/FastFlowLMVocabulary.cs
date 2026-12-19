@@ -27,16 +27,16 @@ namespace TensorStack.FastFlowLM.Native
         public FastFlowLMVocabulary(nint model, string modelDirectory, PromptFormatter formatter)
         {
             _model = model;
-            _tokenCount = NativeApi.ThrowOnError(NativeApi.flm_vocab_size(model), "read the vocabulary");
-            _beginToken = NativeApi.flm_bos_id(model);
+            _tokenCount = NativeApi.ThrowOnError(NativeApi.sf_vocab_size(model), "read the vocabulary");
+            _beginToken = NativeApi.sf_bos_id(model);
 
             // End tokens
             var count = 0;
-            NativeApi.flm_eos_ids(model, null, ref count);
+            NativeApi.sf_eos_ids(model, null, ref count);
             var endTokens = new int[count];
             fixed (int* endTokensPtr = endTokens)
             {
-                NativeApi.ThrowOnError(NativeApi.flm_eos_ids(model, endTokensPtr, ref count), "read the end tokens");
+                NativeApi.ThrowOnError(NativeApi.sf_eos_ids(model, endTokensPtr, ref count), "read the end tokens");
             }
             _endTokens.UnionWith(endTokens);
 
@@ -60,14 +60,14 @@ namespace TensorStack.FastFlowLM.Native
         {
             text ??= string.Empty;
             var count = 0;
-            var result = NativeApi.flm_tokenize(_model, text, null, ref count);
+            var result = NativeApi.sf_tokenize(_model, text, null, ref count);
             if (result != NativeApi.ErrorBuffer)
                 NativeApi.ThrowOnError(result, "tokenize the prompt");
 
             var tokens = new int[count];
             fixed (int* tokensPtr = tokens)
             {
-                NativeApi.ThrowOnError(NativeApi.flm_tokenize(_model, text, tokensPtr, ref count), "tokenize the prompt");
+                NativeApi.ThrowOnError(NativeApi.sf_tokenize(_model, text, tokensPtr, ref count), "tokenize the prompt");
             }
 
             // A begin token the tokenizer put in front is not part of the text
@@ -102,7 +102,7 @@ namespace TensorStack.FastFlowLM.Native
             var count = buffer.Length;
             fixed (byte* bufferPtr = buffer)
             {
-                var result = NativeApi.flm_token_text(_model, token, bufferPtr, ref count);
+                var result = NativeApi.sf_token_text(_model, token, bufferPtr, ref count);
                 if (result >= 0)
                     return count;
                 if (result != NativeApi.ErrorBuffer)
@@ -113,7 +113,7 @@ namespace TensorStack.FastFlowLM.Native
             buffer = new byte[count];
             fixed (byte* bufferPtr = buffer)
             {
-                return NativeApi.flm_token_text(_model, token, bufferPtr, ref count) >= 0 ? count : 0;
+                return NativeApi.sf_token_text(_model, token, bufferPtr, ref count) >= 0 ? count : 0;
             }
         }
 

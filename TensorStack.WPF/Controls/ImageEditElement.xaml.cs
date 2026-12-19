@@ -55,6 +55,7 @@ namespace TensorStack.WPF.Controls
         {
             MaskDrawSize = 20;
             SelectionSize = 4;
+            Progress = new ProgressInfo();
             _maskUndo = new List<MaskEdit>();
             _maskRedo = new List<MaskEdit>();
             MaskEditingMode = InkCanvasEditingMode.None;

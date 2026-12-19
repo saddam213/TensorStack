@@ -10,7 +10,7 @@ using TensorStack.LLM.Common;
 namespace TensorStack.FastFlowLM.Native
 {
     /// <summary>
-    /// A language model loaded on the NPU through the flmapi library.
+    /// A language model loaded on the NPU through the StrixFlow library.
     /// </summary>
     internal sealed unsafe class FastFlowLMContext : IDisposable
     {
@@ -52,10 +52,10 @@ namespace TensorStack.FastFlowLM.Native
                 if (_maxContextSize <= 0)
                     throw new Exception("The model has no context size.");
 
-                NativeApi.ThrowOnError(NativeApi.flm_model_load(modelDirectory, modelInfo, GetContextTier(0), out var model), "load the model");
+                NativeApi.ThrowOnError(NativeApi.sf_model_load(modelDirectory, modelInfo, GetContextTier(0), out var model), "load the model");
                 _modelHandle = new FastFlowLMModelSafeHandle(model);
-                _isResizeSupported = NativeApi.flm_context_resize_supported(model) == 1;
-                _isStateSupported = NativeApi.flm_state_supported(model) == 1;
+                _isResizeSupported = NativeApi.sf_context_resize_supported(model) == 1;
+                _isStateSupported = NativeApi.sf_state_supported(model) == 1;
                 UpdateContextSize(GetContextTier(0));
 
                 // Vocabulary, the formatter reads the output: stop tokens, thinking and tool calls. FastFlowLM writes the prompt
@@ -97,9 +97,13 @@ namespace TensorStack.FastFlowLM.Native
 
             // Prompt, rendered and evaluated by FastFlowLM
             var timestamp = Stopwatch.GetTimestamp();
-            var request = ChatRequest.Create(options, _vocabulary.SanitizeMessages(options), _isVisionSupported, _isAudioSupported);
-            cancellationToken.ThrowIfCancellationRequested();
-            var prompt = EvaluatePrompt(model, request, cancellationToken);
+            NativeApi.ChatResult prompt;
+            using (var media = new MediaBuffers())
+            {
+                var request = ChatRequest.Create(options, _vocabulary.SanitizeMessages(options), _isVisionSupported, _isAudioSupported, media);
+                cancellationToken.ThrowIfCancellationRequested();
+                prompt = EvaluatePrompt(model, request, media.ToArray(), cancellationToken);
+            }
             var promptTokens = prompt.PromptTokens;
             var contextTokens = prompt.ContextLength;
             _logCallback?.Invoke(LogLevelType.Debug, $"Prompt evaluated, Tokens: {promptTokens}, Reused: {prompt.CachedTokens}, Context: {contextTokens} of {_contextSize}, Elapsed: {Stopwatch.GetElapsedTime(timestamp):c}");
@@ -135,7 +139,7 @@ namespace TensorStack.FastFlowLM.Native
                 }
 
                 // Next
-                NativeApi.ThrowOnError(NativeApi.flm_decode(model, token, out _logits, out _logitCount), "evaluate a token");
+                NativeApi.ThrowOnError(NativeApi.sf_decode(model, token, out _logits, out _logitCount), "evaluate a token");
                 contextTokens++;
             }
 
@@ -160,14 +164,20 @@ namespace TensorStack.FastFlowLM.Native
         /// </summary>
         /// <param name="model">The native model.</param>
         /// <param name="request">The request.</param>
+        /// <param name="media">The image and audio buffers the request refers to, pinned.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
-        private NativeApi.ChatResult EvaluatePrompt(nint model, string request, CancellationToken cancellationToken)
+        private NativeApi.ChatResult EvaluatePrompt(nint model, string request, NativeApi.Media[] media, CancellationToken cancellationToken)
         {
             using (var callback = new NativeCallback(cancellationToken))
             {
                 while (true)
                 {
-                    var result = NativeApi.flm_chat_prefill(model, request, NativeCallback.IsCancelled, callback.User, out var prompt);
+                    int result;
+                    NativeApi.ChatResult prompt;
+                    fixed (NativeApi.Media* mediaPtr = media)
+                    {
+                        result = NativeApi.sf_chat_prefill(model, request, mediaPtr, media.Length, NativeCallback.IsCancelled, callback.User, out prompt);
+                    }
                     _logits = prompt.Logits;
                     _logitCount = prompt.LogitCount;
                     cancellationToken.ThrowIfCancellationRequested();
@@ -177,9 +187,9 @@ namespace TensorStack.FastFlowLM.Native
                     if (result != NativeApi.ErrorContextFull || _contextSize >= _maxContextSize)
                         NativeApi.ThrowOnError(result, "evaluate the prompt");
 
-                    // The size of the prompt without its images and audio is known, they are what a further step is for
+                    // PromptTokens leaves out the images and audio: grow at least to its tier and at least one growth step, so they fit on a later try
                     var nextSize = Math.Min(_contextSize + GetGrowthSize(), _maxContextSize);
-                    MoveContext(Math.Max(nextSize, GetContextTier(prompt.PromptTokens)));
+                    ResizeContext(Math.Max(nextSize, GetContextTier(prompt.PromptTokens)));
                 }
             }
         }
@@ -218,7 +228,7 @@ namespace TensorStack.FastFlowLM.Native
             if (!_isResizeSupported && !_isStateSupported)
                 return false;
 
-            return MoveContext(GetContextTier(tokens)) && tokens < _contextSize;
+            return ResizeContext(GetContextTier(tokens)) && tokens < _contextSize;
         }
 
 
@@ -227,7 +237,7 @@ namespace TensorStack.FastFlowLM.Native
         /// </summary>
         /// <param name="contextSize">The context size.</param>
         /// <returns><c>true</c> when the context holds the evaluated conversation, <c>false</c> when it is empty.</returns>
-        private bool MoveContext(int contextSize)
+        private bool ResizeContext(int contextSize)
         {
             if (contextSize <= _contextSize)
                 return true;
@@ -235,10 +245,10 @@ namespace TensorStack.FastFlowLM.Native
             var model = _modelHandle.DangerousGetHandle();
             var timestamp = Stopwatch.GetTimestamp();
             var previousSize = _contextSize;
-            var tokens = NativeApi.flm_context_length(model);
+            var tokens = NativeApi.sf_context_length(model);
             if (_isResizeSupported)
             {
-                NativeApi.ThrowOnError(NativeApi.flm_context_resize(model, contextSize), "grow the context");
+                NativeApi.ThrowOnError(NativeApi.sf_context_resize(model, contextSize), "grow the context");
                 UpdateContextSize(contextSize);
                 _logCallback?.Invoke(LogLevelType.Info, $"Context resized in place, Context Size: {_contextSize}, Previous: {previousSize}, Tokens: {tokens}, Elapsed: {Stopwatch.GetElapsedTime(timestamp):c}");
                 return true;
@@ -252,16 +262,16 @@ namespace TensorStack.FastFlowLM.Native
             {
                 if (_isStateSupported && tokens > 0)
                 {
-                    NativeApi.ThrowOnError(NativeApi.flm_state_save(model, 0, out var saved), "save the context");
+                    NativeApi.ThrowOnError(NativeApi.sf_state_save(model, 0, out var saved), "save the context");
                     state = new FastFlowLMStateSafeHandle(saved);
                 }
 
-                NativeApi.ThrowOnError(NativeApi.flm_engine_recreate(model, contextSize), "resize the context");
+                NativeApi.ThrowOnError(NativeApi.sf_engine_recreate(model, contextSize), "resize the context");
                 UpdateContextSize(contextSize);
 
-                var isRestored = state != null && NativeApi.flm_state_load(model, state.DangerousGetHandle()) == tokens;
+                var isRestored = state != null && NativeApi.sf_state_load(model, state.DangerousGetHandle()) == tokens;
                 if (state != null && !isRestored)
-                    NativeApi.ThrowOnError(NativeApi.flm_context_clear(model), "clear the context");
+                    NativeApi.ThrowOnError(NativeApi.sf_context_clear(model), "clear the context");
 
                 _logCallback?.Invoke(LogLevelType.Info, $"Context resized, Context Size: {_contextSize}, Previous: {previousSize}, Tokens: {(isRestored ? tokens : 0)}, Elapsed: {Stopwatch.GetElapsedTime(timestamp):c}");
                 return isRestored;
@@ -279,7 +289,7 @@ namespace TensorStack.FastFlowLM.Native
         /// <param name="requestedSize">The context size that was asked for.</param>
         private void UpdateContextSize(int requestedSize)
         {
-            _contextSize = NativeApi.ThrowOnError(NativeApi.flm_context_capacity(_modelHandle.DangerousGetHandle()), "read the context size");
+            _contextSize = NativeApi.ThrowOnError(NativeApi.sf_context_capacity(_modelHandle.DangerousGetHandle()), "read the context size");
             if (_contextSize < requestedSize)
             {
                 // The model holds less than its catalogue says, this is its limit

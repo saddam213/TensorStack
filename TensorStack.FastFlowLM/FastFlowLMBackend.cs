@@ -3,6 +3,7 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using TensorStack.Common;
 using TensorStack.Common.Common;
@@ -12,10 +13,13 @@ using TensorStack.FastFlowLM.Native;
 namespace TensorStack.FastFlowLM
 {
     /// <summary>
-    /// Installs the FastFlowLM runtime into its environment folder
+    /// Installs the FastFlowLM runtime into its environment folder and adds StrixFlow.dll to it.
     /// </summary>
-    public class FastFlowLMBackend : Backend, IVendorBackend
+    public sealed class FastFlowLMBackend : Backend, IVendorBackend
     {
+        private const string InstallMutex = "Local\\TensorStack.FastFlowLM.Install";
+        private const string LegacyLibrary = "flmapi.dll";
+        private const string RuntimeFile = "model_list.json";
         private ILogger _logger;
 
         /// <summary>
@@ -40,7 +44,7 @@ namespace TensorStack.FastFlowLM
         /// Initializes the backend.
         /// </summary>
         /// <param name="logger">The logger.</param>
-        protected void Initialize(ILogger logger)
+        private void Initialize(ILogger logger)
         {
             _logger = logger;
         }
@@ -57,7 +61,7 @@ namespace TensorStack.FastFlowLM
         /// <returns><c>true</c> if exists, <c>false</c> otherwise.</returns>
         public override bool Exists()
         {
-            return File.Exists(Path.Combine(GetDirectory(), NativeApi.Library));
+            return File.Exists(Path.Combine(GetDirectory(), NativeApi.LibraryFile));
         }
 
 
@@ -76,12 +80,14 @@ namespace TensorStack.FastFlowLM
 
 
         /// <summary>
-        /// Load an existing environment.
+        /// Load an existing environment: the library of this assembly is added to an installed runtime first, so a
+        /// newer package replaces the library an earlier one installed, and a runtime without it gets it without a
+        /// download.
         /// </summary>
         /// <returns><c>true</c> if loaded, <c>false</c> otherwise.</returns>
         public override Task<bool> LoadAsync()
         {
-            return Task.FromResult(Exists());
+            return Task.Run(() => WithInstallLock(() => AddLibrary(GetDirectory())));
         }
 
 
@@ -92,7 +98,7 @@ namespace TensorStack.FastFlowLM
         /// <returns><c>true</c> if created/updated, <c>false</c> otherwise.</returns>
         public override Task<bool> SetupAsync(BackendStatus status)
         {
-            return Task.Run(() => SetupInternalAsync(status));
+            return Task.Run(() => WithInstallLock(() => SetupInternal(status)));
         }
 
 
@@ -118,15 +124,16 @@ namespace TensorStack.FastFlowLM
 
 
         /// <summary>
-        /// Setup the Environment.
+        /// Setup the Environment, inside the install lock: the runtime is downloaded only when it is not installed, and
+        /// the library of this assembly is added to it either way.
         /// </summary>
         /// <param name="status">The status.</param>
-        private async Task<bool> SetupInternalAsync(BackendStatus status)
+        private bool SetupInternal(BackendStatus status)
         {
-            if (status == BackendStatus.Load)
-                return Exists();
-
             var directory = GetDirectory();
+            if (status == BackendStatus.Load)
+                return AddLibrary(directory);
+
             var tempDirectory = Path.Combine(directory, "temp");
             try
             {
@@ -137,18 +144,22 @@ namespace TensorStack.FastFlowLM
                     LogProgress("Environment Uninstalled.");
                 }
 
-                if (Exists())
+                // Installed runtime: the library of this assembly replaces that of another build, or is added
+                if (IsRuntimeInstalled(directory))
                 {
+                    var isAdded = AddLibrary(directory);
                     LogProgress("Environment Already Installed.");
-                    return true;
+                    return isAdded;
                 }
 
+                // Download
                 Directory.CreateDirectory(tempDirectory);
                 LogProgress("Download Environment...");
                 var downloads = Config.Requirements.Select(x => new FileDownload(x, Path.Combine(tempDirectory, Path.GetFileName(x)))).ToArray();
-                await DownloadAsync(downloads);
+                DownloadAsync(downloads).GetAwaiter().GetResult();
                 LogProgress("Download Environment Complete.");
 
+                // Install
                 LogProgress("Installing Environment...");
                 foreach (var download in downloads)
                 {
@@ -157,10 +168,7 @@ namespace TensorStack.FastFlowLM
                     FileHelper.DeleteFile(download.Destination);
                 }
 
-                if (File.Exists(Path.Combine(directory, "model_list.json")))
-                    await InstallLibraryAsync(directory);
-
-                if (!Exists())
+                if (!AddLibrary(directory))
                 {
                     LogProgress("Environment Install Failed.");
                     FileHelper.DeleteDirectory(directory);
@@ -178,20 +186,113 @@ namespace TensorStack.FastFlowLM
 
 
         /// <summary>
-        /// Adds the flmapi library to the runtime, a library that came with the runtime is kept.
+        /// Runs an install step while holding the install lock all processes share, so hosts that start together take
+        /// turns: one downloads and installs, the others then find the runtime installed. The lock is taken and released
+        /// on the calling thread, the step runs synchronously.
+        /// </summary>
+        /// <param name="step">The install step.</param>
+        private static bool WithInstallLock(Func<bool> step)
+        {
+            using (var mutex = new Mutex(false, InstallMutex))
+            {
+                var isOwner = false;
+                try
+                {
+                    try
+                    {
+                        isOwner = mutex.WaitOne();
+                    }
+                    catch (AbandonedMutexException)
+                    {
+                        isOwner = true;
+                    }
+
+                    return step();
+                }
+                finally
+                {
+                    if (isOwner)
+                        mutex.ReleaseMutex();
+                }
+            }
+        }
+
+
+        /// <summary>
+        /// Whether the FastFlowLM runtime is installed in the directory (its model list is there), with or without the
+        /// StrixFlow library.
         /// </summary>
         /// <param name="directory">The runtime directory.</param>
-        private static async Task InstallLibraryAsync(string directory)
+        private static bool IsRuntimeInstalled(string directory)
         {
-            var libraryFile = Path.Combine(directory, NativeApi.Library);
-            if (File.Exists(libraryFile))
-                return;
+            return File.Exists(Path.Combine(directory, RuntimeFile));
+        }
 
-            using (var resource = typeof(NativeApi).Assembly.GetManifestResourceStream(NativeApi.Library))
-            using (var library = File.Create(libraryFile))
+
+        /// <summary>
+        /// Adds the StrixFlow library of this assembly, with the NPU kernels of the image, music and video models inside,
+        /// to an installed runtime. Call inside the install lock.
+        /// </summary>
+        /// <param name="directory">The runtime directory.</param>
+        /// <returns><c>true</c> when the runtime has the library now.</returns>
+        private bool AddLibrary(string directory)
+        {
+            if (IsRuntimeInstalled(directory))
+                CopyLibrary(directory);
+
+            return Exists();
+        }
+
+
+        /// <summary>
+        /// Adds the StrixFlow library to the runtime. The native calls of this assembly are made for its own library,
+        /// so a library of another build that came with the runtime or an earlier install is replaced, and the library's
+        /// former name (flmapi.dll) is removed.
+        /// </summary>
+        /// <param name="directory">The runtime directory.</param>
+        private static void CopyLibrary(string directory)
+        {
+            FileHelper.DeleteFile(Path.Combine(directory, LegacyLibrary));
+            var libraryFile = Path.Combine(directory, NativeApi.LibraryFile);
+            using (var resource = typeof(NativeApi).Assembly.GetManifestResourceStream(NativeApi.LibraryFile))
             {
-                await resource.CopyToAsync(library);
+                if (IsSameFile(resource, libraryFile))
+                    return;
+
+                resource.Position = 0;
+                using (var file = File.Create(libraryFile))
+                {
+                    resource.CopyTo(file);
+                }
             }
+        }
+
+
+        /// <summary>
+        /// Whether a file holds exactly the bytes of a stream, compared a block at a time (the library is about 90 MB).
+        /// </summary>
+        /// <param name="stream">The stream, at its start.</param>
+        /// <param name="filename">The file.</param>
+        private static bool IsSameFile(Stream stream, string filename)
+        {
+            var file = new FileInfo(filename);
+            if (!file.Exists || file.Length != stream.Length)
+                return false;
+
+            var expected = new byte[1 << 20];
+            var actual = new byte[1 << 20];
+            using (var fileStream = file.OpenRead())
+            {
+                int count;
+                while ((count = stream.Read(expected, 0, expected.Length)) > 0)
+                {
+                    fileStream.ReadExactly(actual, 0, count);
+                    if (!expected.AsSpan(0, count).SequenceEqual(actual.AsSpan(0, count)))
+                        return false;
+                }
+            }
+
+            return true;
         }
 
 
@@ -208,7 +309,7 @@ namespace TensorStack.FastFlowLM
                 Directory = "FastFlowLM",
                 Requirements =
                 [
-                    "https://github.com/ROCm/FastFlowLM/releases/download/v1.0.16/fastflowlm_1.0.16_windows_amd64.zip"
+                    $"https://github.com/ROCm/FastFlowLM/releases/download/v{NativeApi.UpstreamVersion}/fastflowlm_{NativeApi.UpstreamVersion}_windows_amd64.zip"
                 ]
             };
         }

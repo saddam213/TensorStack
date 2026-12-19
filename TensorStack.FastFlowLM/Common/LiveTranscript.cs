@@ -27,10 +27,10 @@ namespace TensorStack.FastFlowLM.Common
         private readonly List<string> _returnedKeys = new List<string>();
         private string[] _previousWords = [];
         private float _noiseLevel = float.MaxValue;
-        private int _measuredCount;
-        private int _speechCount;
-        private int _silentCount;
-        private int _transcribedCount;
+        private int _measuredSamples;
+        private int _speechSamples;
+        private int _trailingSilenceSamples;
+        private int _transcribedSamples;
         private char _lastCharacter;
 
         /// <summary>
@@ -50,7 +50,7 @@ namespace TensorStack.FastFlowLM.Common
         /// <summary>
         /// Gets a value indicating whether enough audio has arrived to transcribe again.
         /// </summary>
-        public bool IsUpdateDue => _samples.Count - _transcribedCount >= StepSeconds * _sampleRate;
+        public bool IsUpdateDue => _samples.Count - _transcribedSamples >= StepSeconds * _sampleRate;
 
 
         /// <summary>
@@ -63,10 +63,10 @@ namespace TensorStack.FastFlowLM.Common
 
             // Speech is what stands out from the noise of the microphone, measured a frame at a time
             var frameSize = (int)(FrameSeconds * _sampleRate);
-            while (_samples.Count - _measuredCount >= frameSize)
+            while (_samples.Count - _measuredSamples >= frameSize)
             {
                 var sum = 0.0;
-                for (int i = _measuredCount; i < _measuredCount + frameSize; i++)
+                for (int i = _measuredSamples; i < _measuredSamples + frameSize; i++)
                 {
                     sum += _samples[i] * _samples[i];
                 }
@@ -74,15 +74,15 @@ namespace TensorStack.FastFlowLM.Common
                 // The quietest frames are the noise but no less than silence, the level rises slowly so it follows a room that gets louder
                 var level = (float)Math.Sqrt(sum / frameSize);
                 _noiseLevel = Math.Max(SilenceLevel / SpeechRatio, Math.Min(level, _noiseLevel * NoiseRise));
-                _measuredCount += frameSize;
+                _measuredSamples += frameSize;
                 if (level > _noiseLevel * SpeechRatio)
                 {
-                    _speechCount += frameSize;
-                    _silentCount = 0;
+                    _speechSamples += frameSize;
+                    _trailingSilenceSamples = 0;
                 }
                 else
                 {
-                    _silentCount += frameSize;
+                    _trailingSilenceSamples += frameSize;
                 }
             }
         }
@@ -101,7 +101,7 @@ namespace TensorStack.FastFlowLM.Common
 
             // Nothing was said, the end of the silence is kept so the start of the next word is not lost
             var seconds = (float)_samples.Count / _sampleRate;
-            if (_returnedKeys.Count == 0 && _speechCount == 0)
+            if (_returnedKeys.Count == 0 && _speechSamples == 0)
             {
                 Reset(isComplete ? 0 : Math.Min(_samples.Count, (int)(KeptSilenceSeconds * _sampleRate)));
                 return string.Empty;
@@ -110,10 +110,10 @@ namespace TensorStack.FastFlowLM.Common
             // Words
             var text = (transcribe([.. _samples]) ?? string.Empty).Trim();
             var words = GetWords(text);
-            _transcribedCount = _samples.Count;
+            _transcribedSamples = _samples.Count;
 
             // A pause or a long stretch of speech completes the text, until then the words this pass and the last agree on are final
-            var isPause = seconds >= MinimumSeconds && _silentCount >= PauseSeconds * _sampleRate;
+            var isPause = seconds >= MinimumSeconds && _trailingSilenceSamples >= PauseSeconds * _sampleRate;
             var isFinished = isComplete || isPause || seconds >= MaximumSeconds;
             var count = isFinished ? words.Length : GetAgreedCount(words, _previousWords);
             var start = GetReturnedCount(words);
@@ -232,11 +232,11 @@ namespace TensorStack.FastFlowLM.Common
         private void Reset(int keptCount)
         {
             _samples.RemoveRange(0, _samples.Count - keptCount);
-            _measuredCount = _samples.Count;
-            _speechCount = 0;
+            _measuredSamples = _samples.Count;
+            _speechSamples = 0;
             _previousWords = [];
             _returnedKeys.Clear();
-            _transcribedCount = 0;
+            _transcribedSamples = 0;
         }
     }
 }

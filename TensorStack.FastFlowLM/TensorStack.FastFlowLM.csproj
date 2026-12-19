@@ -22,9 +22,9 @@
   </ItemGroup>
 
 
-  <!--Native, installed into the runtime folder by FastFlowLMBackend-->
+  <!--Native, with the NPU kernels of the image, music and video models inside, installed into the runtime folder by FastFlowLMBackend-->
   <ItemGroup>
-    <EmbeddedResource Include="flmapi.dll" LogicalName="flmapi.dll" />
+    <EmbeddedResource Include="StrixFlow.dll" LogicalName="StrixFlow.dll" />
   </ItemGroup>
 
 

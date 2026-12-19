@@ -3,7 +3,7 @@ using Microsoft.Win32.SafeHandles;
 namespace TensorStack.FastFlowLM.Native
 {
     /// <summary>
-    /// Owns a native flm_model: tokenizer, engine and NPU device of one loaded model.
+    /// Owns a native sf_model: tokenizer, engine and NPU device of one loaded model.
     /// </summary>
     internal sealed class FastFlowLMModelSafeHandle : SafeHandleZeroOrMinusOneIsInvalid
     {
@@ -22,14 +22,14 @@ namespace TensorStack.FastFlowLM.Native
         /// </summary>
         protected override bool ReleaseHandle()
         {
-            NativeApi.flm_model_free(handle);
+            NativeApi.sf_model_free(handle);
             return true;
         }
     }
 
 
     /// <summary>
-    /// Owns a native flm_whisper: one loaded Whisper speech recognition model.
+    /// Owns a native sf_whisper: one loaded Whisper speech recognition model.
     /// </summary>
     internal sealed class FastFlowLMWhisperSafeHandle : SafeHandleZeroOrMinusOneIsInvalid
     {
@@ -48,14 +48,40 @@ namespace TensorStack.FastFlowLM.Native
         /// </summary>
         protected override bool ReleaseHandle()
         {
-            NativeApi.flm_whisper_free(handle);
+            NativeApi.sf_whisper_free(handle);
             return true;
         }
     }
 
 
     /// <summary>
-    /// Owns a native flm_saved_state: one saved context of an engine.
+    /// Owns a native sf_image: the weights, kernels and NPU contexts of one loaded image, audio or video model.
+    /// </summary>
+    internal sealed class FastFlowLMImageSafeHandle : SafeHandleZeroOrMinusOneIsInvalid
+    {
+        /// <summary>
+        /// Initializes a new instance of the <see cref="FastFlowLMImageSafeHandle"/> class.
+        /// </summary>
+        /// <param name="image">The native image model.</param>
+        public FastFlowLMImageSafeHandle(nint image) : base(true)
+        {
+            SetHandle(image);
+        }
+
+
+        /// <summary>
+        /// When overridden in a derived class, executes the code required to free the handle.
+        /// </summary>
+        protected override bool ReleaseHandle()
+        {
+            NativeApi.sf_image_free(handle);
+            return true;
+        }
+    }
+
+
+    /// <summary>
+    /// Owns a native sf_saved_state: one saved context of an engine.
     /// </summary>
     internal sealed class FastFlowLMStateSafeHandle : SafeHandleZeroOrMinusOneIsInvalid
     {
@@ -74,7 +100,7 @@ namespace TensorStack.FastFlowLM.Native
         /// </summary>
         protected override bool ReleaseHandle()
         {
-            NativeApi.flm_state_free(handle);
+            NativeApi.sf_state_free(handle);
             return true;
         }
     }

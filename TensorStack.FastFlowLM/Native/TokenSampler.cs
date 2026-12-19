@@ -117,7 +117,7 @@ namespace TensorStack.FastFlowLM.Native
 
 
         /// <summary>
-        /// Draws a token from the candidates left by top k, top p and min p at the temperature.
+        /// Draws a token from the candidates left by top k, typical p, top p and min p at the temperature.
         /// </summary>
         /// <param name="logits">The logits.</param>
         private int GetSampled(float[] logits)
@@ -146,9 +146,9 @@ namespace TensorStack.FastFlowLM.Native
 
             // Typical p, top p and min p work on the probabilities before the temperature
             if (_typicalP > 0 && _typicalP < 1f)
-                count = GetTypical(count);
+                count = KeepTypical(count);
 
-            GetProbabilities(count, 1f);
+            ComputeProbabilities(count, 1f);
             if (_topP > 0 && _topP < 1f)
             {
                 var kept = 0;
@@ -172,7 +172,7 @@ namespace TensorStack.FastFlowLM.Native
             }
 
             // Temperature and draw
-            GetProbabilities(count, _temperature);
+            ComputeProbabilities(count, _temperature);
             var target = _random.NextDouble();
             var running = 0.0;
             for (int i = 0; i < count; i++)
@@ -190,9 +190,9 @@ namespace TensorStack.FastFlowLM.Native
         /// </summary>
         /// <param name="count">The number of candidates.</param>
         /// <returns>The number of candidates kept, still sorted high to low.</returns>
-        private int GetTypical(int count)
+        private int KeepTypical(int count)
         {
-            GetProbabilities(count, 1f);
+            ComputeProbabilities(count, 1f);
             var entropy = 0.0;
             for (int i = 0; i < count; i++)
             {
@@ -232,7 +232,7 @@ namespace TensorStack.FastFlowLM.Native
         /// </summary>
         /// <param name="count">The number of candidates.</param>
         /// <param name="temperature">The temperature.</param>
-        private void GetProbabilities(int count, float temperature)
+        private void ComputeProbabilities(int count, float temperature)
         {
             var maximum = _candidateLogits[0];
             var sum = 0.0;
